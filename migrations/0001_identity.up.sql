@@ -5,12 +5,15 @@ CREATE TABLE users (
     id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     -- Uygulama e-postayi kucuk harfe cevirerek yazar; boylece UNIQUE kisiti
     -- "Ayse@demo" ile "ayse@demo"yu ayni hesap sayar.
-    email         text NOT NULL UNIQUE CHECK (email = lower(email)),
+    email         text NOT NULL UNIQUE CHECK (email <> '' AND email = lower(email)),
     name          text NOT NULL,
-    password_hash text NOT NULL,
+    password_hash text NOT NULL CHECK (password_hash <> ''),
     -- Bir kullanicinin birden fazla rolu olabilir (takim lideri: editor + approver).
+    -- Tek boyutlu olmali: '{{editor}}' gibi bir dizi Go'da []string'e okunamaz.
+    -- Ayni rolun iki kez yazilmasini uygulama engeller (CHECK icinde alt sorgu olmaz).
     roles         text[] NOT NULL CHECK (
-                      cardinality(roles) >= 1
+                      array_ndims(roles) = 1
+                      AND cardinality(roles) >= 1
                       AND roles <@ ARRAY['editor', 'approver']::text[]
                   ),
     created_at    timestamptz NOT NULL

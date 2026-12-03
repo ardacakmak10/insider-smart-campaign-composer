@@ -38,6 +38,9 @@ func MigrateUp(databaseURL string, src fs.FS) error {
 // MigrationStatus, DB'de uygulanmis surumu (current), src'deki en yeni surumu
 // (latest) ve yarim kalmis bir migration olup olmadigini (dirty) doner.
 // Hic migration uygulanmamis bir DB icin current = 0 doner.
+// current > latest olabilir: DB, bu binary'den daha yeni bir surumle migrate
+// edilmistir (eski imaja geri donulmus). Bu da uyumsuzluktur; DB'nin hazir
+// sayilmasi icin kosul tam olarak current == latest && !dirty olmalidir.
 func MigrationStatus(ctx context.Context, pool *pgxpool.Pool, src fs.FS) (current uint, latest uint, dirty bool, err error) {
 	latest, err = latestVersion(src)
 	if err != nil {

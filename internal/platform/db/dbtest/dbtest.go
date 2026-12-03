@@ -1,5 +1,5 @@
 // Package dbtest, entegrasyon testlerine her test icin ayri, bos bir Postgres
-// veritabani verir. Testler birbirinin verisini gormez ve paralel calisabilir.
+// veritabani verir. Testler birbirinin verisini gormez.
 package dbtest
 
 import (
@@ -36,14 +36,13 @@ func New(t *testing.T) (string, *pgxpool.Pool) {
 		t.Fatalf("dbtest: veritabani yaratilamadi: %v", err)
 	}
 
-	dbURL := withDatabase(t, adminURL, name)
-	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		t.Fatalf("dbtest: havuz kurulamadi: %v", err)
-	}
-
+	// Temizlik, veritabani yaratilir yaratilmaz kaydedilir: asagidaki adimlardan
+	// biri basarisiz olsa da veritabani geride kalmaz.
+	var pool *pgxpool.Pool
 	t.Cleanup(func() {
-		pool.Close()
+		if pool != nil {
+			pool.Close()
+		}
 		conn, err := pgx.Connect(context.Background(), adminURL)
 		if err != nil {
 			t.Logf("dbtest: temizlik icin baglanilamadi: %v", err)
@@ -54,6 +53,12 @@ func New(t *testing.T) (string, *pgxpool.Pool) {
 			t.Logf("dbtest: veritabani silinemedi: %v", err)
 		}
 	})
+
+	dbURL := withDatabase(t, adminURL, name)
+	pool, err = pgxpool.New(ctx, dbURL)
+	if err != nil {
+		t.Fatalf("dbtest: havuz kurulamadi: %v", err)
+	}
 	return dbURL, pool
 }
 
