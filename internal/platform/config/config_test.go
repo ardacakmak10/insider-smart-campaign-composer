@@ -70,6 +70,18 @@ func TestLoad_RejectsMalformedDuration(t *testing.T) {
 	assert.Contains(t, err.Error(), "SESSION_TTL")
 }
 
+func TestLoad_RejectsUnknownLogLevel(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"LOG_LEVEL": "xyz"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "LOG_LEVEL")
+}
+
+func TestLoad_RejectsMalformedBoolean(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"COOKIE_SECURE": "belki"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "COOKIE_SECURE")
+}
+
 func TestConfig_LogValueRedactsAPIKey(t *testing.T) {
 	c, err := config.Load(env(map[string]string{"ANTHROPIC_API_KEY": "sk-secret-123"}))
 	require.NoError(t, err)

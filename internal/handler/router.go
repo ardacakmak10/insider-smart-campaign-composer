@@ -28,7 +28,9 @@ func NewRouter(d Deps) http.Handler {
 	r.Method(http.MethodGet, "/metrics", metricsHandler(d.Metrics))
 
 	r.Route("/api", func(api chi.Router) {
-		api.Use(AccessLog(d.Logger), RequireJSON)
+		// Recover, AccessLog'un icinde de calisir: panik olan istek de 500
+		// statusuyle access loga duser. Distaki Recover /api disini korur.
+		api.Use(AccessLog(d.Logger), Recover(d.Logger), RequireJSON)
 		api.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			WriteError(w, http.StatusNotFound, "not_found", "Boyle bir adres yok", nil)
 		})

@@ -2,6 +2,8 @@ package service_test
 
 import (
 	"context"
+	"net"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,8 +57,10 @@ func TestDBReadiness_FailsWhenDBIsNewerThanBinary(t *testing.T) {
 }
 
 func TestReadiness_TimesOut(t *testing.T) {
-	// 10.255.255.1 cevap vermeyen bir adres: baglanti denemesi asili kalir.
-	pool, err := pgxpool.New(context.Background(), "postgres://u:p@10.255.255.1:5432/x?sslmode=disable")
+	// Baglantiyi kabul edip hic cevap vermeyen yerel bir sunucu: Postgres'in
+	// asili kaldigi durumu her ortamda ayni sekilde taklit eder.
+	addr := silentListener(t)
+	pool, err := pgxpool.New(context.Background(), "postgres://u:p@"+addr+"/x?sslmode=disable")
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	r := service.NewDBReadiness(pool, migrations.FS, 200*time.Millisecond)
@@ -64,5 +68,36 @@ func TestReadiness_TimesOut(t *testing.T) {
 	start := time.Now()
 	err = r.Ready(context.Background())
 	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded, "hata zaman asimindan gelmeli")
 	assert.Less(t, time.Since(start), time.Second, "readyz asili kalmamali")
+}
+
+// silentListener, gelen baglantilari kabul eder ama hicbir sey yazmaz.
+// Baglantilar test bitince kapanir.
+func silentListener(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	var mu sync.Mutex
+	var conns []net.Conn
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			conns = append(conns, c)
+			mu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range conns {
+			_ = c.Close()
+		}
+	})
+	return ln.Addr().String()
 }

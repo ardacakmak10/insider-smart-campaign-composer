@@ -119,3 +119,9 @@ func (s *statusWriter) Flush() {
 		f.Flush()
 	}
 }
+
+// Unwrap, http.ResponseController'in (ornegin SSE'de yazma suresini uzatmak
+// icin) alttaki writer'a ulasmasini saglar.
+func (s *statusWriter) Unwrap() http.ResponseWriter {
+	return s.ResponseWriter
+}

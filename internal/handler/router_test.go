@@ -172,3 +172,44 @@ func TestRecover_ReturnsJSON500AndLogs(t *testing.T) {
 	assert.NotContains(t, body.Error.Message, "beklenmedik", "panik ayrintisi istemciye sizmamali")
 	assert.Contains(t, logs.String(), "beklenmedik", "panik loglanmali")
 }
+
+func TestStatusWriter_UnwrapReachesUnderlyingWriter(t *testing.T) {
+	// SSE uclari (plan 04 ve 07) yazma suresini http.ResponseController ile
+	// uzatir; bu, sarmalanmis writer'a Unwrap uzerinden ulasabilmeyi gerektirir.
+	var gotErr error
+	h := handler.AccessLog(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			gotErr = http.NewResponseController(w).EnableFullDuplex()
+		}))
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+
+	resp, err := http.Get(srv.URL)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.NoError(t, gotErr, "ResponseController alttaki writer'a ulasabilmeli")
+}
+
+func TestPanicInAPI_IsAccessLoggedAs500(t *testing.T) {
+	var logs bytes.Buffer
+	// Config service verilmedi: /api/config handler'i nil pointer ile panik yapar.
+	h := handler.NewRouter(handler.Deps{
+		Readiness: fakeReadiness{},
+		Metrics:   metrics.NewRegistry(),
+		Logger:    slog.New(slog.NewJSONHandler(&logs, nil)),
+	})
+
+	rec := do(t, h, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	var accessLine map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		var m map[string]any
+		require.NoError(t, json.Unmarshal([]byte(line), &m))
+		if m["msg"] == "http" {
+			accessLine = m
+		}
+	}
+	require.NotNil(t, accessLine, "panik olan istek de access loga dusmeli: %s", logs.String())
+	assert.EqualValues(t, http.StatusInternalServerError, accessLine["status"])
+}
