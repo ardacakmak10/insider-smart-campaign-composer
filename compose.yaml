@@ -1,0 +1,60 @@
+# Uygulama: `docker compose up`. .env dosyasi zorunlu degil; yoksa varsayilanlar
+# ve mock LLM modu kullanilir (.env.example'a bakin).
+name: scc
+
+x-app-env: &app-env
+  env_file:
+    - path: .env
+      required: false
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scc
+      POSTGRES_PASSWORD: scc
+      POSTGRES_DB: scc
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scc -d scc"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Migration'lari uygular ve cikar. api bu servis basariyla bitmeden baslamaz.
+  migrate:
+    <<: *app-env
+    build: .
+    image: scc:local
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Disari port acmaz; arayuz ve /api nginx (web servisi) uzerinden gelir.
+  api:
+    <<: *app-env
+    image: scc:local
+    pull_policy: never
+    command: ["api"]
+    environment:
+      DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+      # Healthcheck bu porta bakar; .env'den degistirilmesin diye sabit.
+      HTTP_ADDR: ":8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/scc", "healthcheck", "http://localhost:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
