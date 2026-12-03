@@ -2,6 +2,10 @@ TEST_COMPOSE := docker compose -f compose.test.yaml
 
 .PHONY: test test-backend test-frontend
 
+# Iki hedef ayni compose projesini (scc-test) kullanir ve sonunda kapatir;
+# make -j ile paralel calisirlarsa birbirinin container'ini kapatabilirler.
+.NOTPARALLEL:
+
 test: test-backend test-frontend
 
 # Go testleri (birim + gercek Postgres'e karsi entegrasyon). Cikista test DB'si silinir.

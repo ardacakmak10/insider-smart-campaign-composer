@@ -2,11 +2,6 @@
 # ve mock LLM modu kullanilir (.env.example'a bakin).
 name: scc
 
-x-app-env: &app-env
-  env_file:
-    - path: .env
-      required: false
-
 services:
   db:
     image: postgres:16-alpine
@@ -23,13 +18,14 @@ services:
       retries: 30
 
   # Migration'lari uygular ve cikar. api bu servis basariyla bitmeden baslamaz.
+  # .env'nin tamamini almaz (API key'e ihtiyaci yok); yalnizca gerekenler verilir.
   migrate:
-    <<: *app-env
     build: .
     image: scc:local
     command: ["migrate"]
     environment:
       DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       db:
         condition: service_healthy
@@ -37,10 +33,12 @@ services:
 
   # Disari port acmaz; arayuz ve /api nginx (web servisi) uzerinden gelir.
   api:
-    <<: *app-env
     image: scc:local
     pull_policy: never
     command: ["api"]
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
       # Healthcheck bu porta bakar; .env'den degistirilmesin diye sabit.

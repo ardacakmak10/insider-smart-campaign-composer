@@ -45,7 +45,12 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   if (res.status === 204) {
     return undefined as T
   }
-  return (await res.json()) as T
+  try {
+    return (await res.json()) as T
+  } catch {
+    // 2xx geldi ama govde JSON degil (ornegin yanlis yonlenmis bir HTML sayfasi).
+    throw new ApiError(res.status, 'network_error', 'Sunucudan beklenmeyen bir cevap geldi')
+  }
 }
 
 async function toApiError(res: Response): Promise<ApiError> {

@@ -92,3 +92,14 @@ func TestConfig_LogValueRedactsAPIKey(t *testing.T) {
 	assert.NotContains(t, buf.String(), "sk-secret-123")
 	assert.Contains(t, buf.String(), "[redacted]")
 }
+
+func TestConfig_LogValueWritesReadableDurations(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("config", "config", c)
+
+	assert.Contains(t, buf.String(), `"session_ttl":"8h0m0s"`)
+	assert.Contains(t, buf.String(), `"lease_duration":"30s"`)
+}

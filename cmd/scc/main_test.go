@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"net"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func noEnv(string) string { return "" }
@@ -40,4 +43,31 @@ func TestRun_MigrateRequiresDatabaseURL(t *testing.T) {
 func TestRun_HealthcheckRequiresURL(t *testing.T) {
 	var out bytes.Buffer
 	assert.Equal(t, 2, run(context.Background(), []string{"healthcheck"}, noEnv, &out))
+}
+
+func TestRun_APIFailsFastWhenPortBusy(t *testing.T) {
+	// Port doluysa sunucu "basladi" demeden ve DB'ye gitmeden hata vermeli.
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = busy.Close() })
+	env := map[string]string{
+		"DATABASE_URL": "postgres://u:p@127.0.0.1:1/x?sslmode=disable",
+		"HTTP_ADDR":    busy.Addr().String(),
+	}
+	var out bytes.Buffer
+
+	code := run(context.Background(), []string{"api"}, func(k string) string { return env[k] }, &out)
+
+	assert.Equal(t, 1, code)
+	assert.Contains(t, out.String(), "address already in use")
+}
+
+func TestNewHTTPServer_SetsTimeouts(t *testing.T) {
+	srv := newHTTPServer(":0", http.NotFoundHandler())
+	assert.Positive(t, srv.ReadHeaderTimeout)
+	// ReadTimeout bilerek yok: Go'da uzun SSE cevaplarinda istegin context'ini
+	// iptal edebilir. Yavas govdeye karsi nginx istegi tamponlar.
+	assert.Zero(t, srv.ReadTimeout)
+	assert.Positive(t, srv.IdleTimeout)
+	assert.Zero(t, srv.WriteTimeout, "SSE uzun sureli yazar; yazma suresi sinirlanmamali")
 }

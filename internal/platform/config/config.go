@@ -112,11 +112,11 @@ func (c Config) LogValue() slog.Value {
 		slog.String("llm_mode", string(c.LLM.Mode)),
 		slog.String("llm_model", c.LLM.Model),
 		slog.String("anthropic_api_key", key),
-		slog.Duration("session_ttl", c.Session.TTL),
+		slog.String("session_ttl", c.Session.TTL.String()),
 		slog.Bool("cookie_secure", c.Session.CookieSecure),
 		slog.Int("rate_limit_per_sec", c.Delivery.RatePerSec),
-		slog.Duration("lease_duration", c.Delivery.LeaseDuration),
-		slog.Duration("provider_timeout", c.Delivery.ProviderTimeout),
+		slog.String("lease_duration", c.Delivery.LeaseDuration.String()),
+		slog.String("provider_timeout", c.Delivery.ProviderTimeout.String()),
 	)
 }
 

@@ -48,4 +48,12 @@ describe('apiFetch', () => {
     mockFetch(200, { llm_mode: 'mock' })
     await expect(apiFetch('/config')).resolves.toEqual({ llm_mode: 'mock' })
   })
+
+  it('maps non-JSON 2xx to network_error', async () => {
+    // /api yanlis yonlenirse 200 ile HTML gelebilir; bu da ApiError olmali.
+    mockFetch(200, '<html></html>', 'text/html')
+    const p = apiFetch('/x')
+    await expect(p).rejects.toBeInstanceOf(ApiError)
+    await expect(p).rejects.toMatchObject({ status: 200, code: 'network_error' })
+  })
 })

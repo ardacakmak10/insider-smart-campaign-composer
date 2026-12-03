@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"regexp"
+	"runtime/debug"
 	"time"
 )
 
@@ -40,12 +42,17 @@ type ctxKey int
 
 const requestIDKey ctxKey = 0
 
-// RequestID, her istege bir kimlik verir: istemci X-Request-ID gonderdiyse o,
-// gondermediyse rastgele bir deger. Kimlik cevap basligina ve log satirlarina yazilir.
+// safeRequestID, istemcinin gonderebilecegi kimlik bicimidir. Disindaki her
+// deger yok sayilir; boylece cevap basligina ve loglara rastgele bayt gitmez.
+var safeRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// RequestID, her istege bir kimlik verir: istemci gecerli bir X-Request-ID
+// gonderdiyse o, gondermediyse rastgele bir deger. Kimlik cevap basligina ve
+// log satirlarina yazilir.
 func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := r.Header.Get("X-Request-ID")
-		if id == "" || len(id) > 64 {
+		if !safeRequestID.MatchString(id) {
 			id = newRequestID()
 		}
 		w.Header().Set("X-Request-ID", id)
@@ -65,21 +72,26 @@ func newRequestID() string {
 	return hex.EncodeToString(b)
 }
 
-// Recover, handler'daki bir panigi yakalar, ayrintisini loglar ve istemciye
-// ayrinti sizdirmadan tek formatta 500 doner.
+// Recover, handler'daki bir panigi yakalar, ayrintisini (stack dahil) loglar ve
+// istemciye ayrinti sizdirmadan tek formatta 500 doner. Cevap yazilmaya
+// baslanmissa (ornegin SSE akisi) govdeye hata eklenmez; baglanti kapanir.
 func Recover(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 			defer func() {
 				if p := recover(); p != nil {
 					if p == http.ErrAbortHandler {
 						panic(p)
 					}
-					log.Error("panic", "panic", p, "path", r.URL.Path, "request_id", RequestIDFrom(r.Context()))
-					WriteError(w, http.StatusInternalServerError, "internal", "Beklenmeyen bir hata olustu", nil)
+					log.Error("panic", "panic", p, "path", r.URL.Path,
+						"request_id", RequestIDFrom(r.Context()), "stack", string(debug.Stack()))
+					if !sw.wroteHeader {
+						WriteError(sw, http.StatusInternalServerError, "internal", "Beklenmeyen bir hata olustu", nil)
+					}
 				}
 			}()
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(sw, r)
 		})
 	}
 }
@@ -103,14 +115,24 @@ func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
+// statusWriter, yazilan statusu ve cevabin baslayip baslamadigini izler.
 type statusWriter struct {
 	http.ResponseWriter
-	status int
+	status      int
+	wroteHeader bool
 }
 
 func (s *statusWriter) WriteHeader(code int) {
-	s.status = code
+	if !s.wroteHeader {
+		s.status = code
+		s.wroteHeader = true
+	}
 	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(b []byte) (int, error) {
+	s.wroteHeader = true
+	return s.ResponseWriter.Write(b)
 }
 
 // Flush, SSE gibi akan cevaplarin tamponlanmadan gitmesi icin gerekir.

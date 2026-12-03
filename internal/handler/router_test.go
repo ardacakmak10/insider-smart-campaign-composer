@@ -213,3 +213,62 @@ func TestPanicInAPI_IsAccessLoggedAs500(t *testing.T) {
 	require.NotNil(t, accessLine, "panik olan istek de access loga dusmeli: %s", logs.String())
 	assert.EqualValues(t, http.StatusInternalServerError, accessLine["status"])
 }
+
+func TestRequestID_RejectsUnsafeClientValue(t *testing.T) {
+	h, _ := newRouter(t, fakeReadiness{})
+	req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	req.Header.Set("X-Request-ID", "bad id<script>")
+
+	got := do(t, h, req).Header().Get("X-Request-ID")
+	assert.NotEqual(t, "bad id<script>", got, "guvenli olmayan karakterler kabul edilmemeli")
+	assert.Regexp(t, `^[0-9a-f]{16}$`, got, "yerine yeni kimlik uretilmeli")
+}
+
+func TestRecover_DoesNotWriteErrorBodyAfterHeadersSent(t *testing.T) {
+	// SSE gibi akan bir cevapta panik olursa akisa JSON hata govdesi eklenmemeli.
+	var logs bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&logs, nil))
+	streams := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("data: 1\n\n"))
+		panic("akis ortasinda")
+	})
+	rec := httptest.NewRecorder()
+
+	handler.Recover(log)(streams).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "data: 1\n\n", rec.Body.String(), "akisa hata govdesi eklenmemeli")
+	assert.Contains(t, logs.String(), "akis ortasinda")
+}
+
+func TestRecover_LogsStackTrace(t *testing.T) {
+	var logs bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&logs, nil))
+	panics := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("beklenmedik") })
+
+	handler.Recover(log)(panics).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+
+	assert.Contains(t, logs.String(), `"stack"`)
+	assert.Contains(t, logs.String(), "goroutine")
+}
+
+func TestRequireJSON_RejectsTextPlainPost(t *testing.T) {
+	// HTML formu enctype="text/plain" ile de gonderebilir; bu da reddedilmeli.
+	h, _ := newRouter(t, fakeReadiness{})
+	req := httptest.NewRequest(http.MethodPost, "/api/anything", strings.NewReader(`{"a":1}`))
+	req.Header.Set("Content-Type", "text/plain")
+
+	assert.Equal(t, http.StatusUnsupportedMediaType, do(t, h, req).Code)
+}
+
+func TestRequireJSON_RejectsChunkedFormPost(t *testing.T) {
+	// Uzunlugu bilinmeyen (chunked) govde de govde sayilmali.
+	h, _ := newRouter(t, fakeReadiness{})
+	req := httptest.NewRequest(http.MethodPost, "/api/anything", strings.NewReader("a=b"))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	assert.Equal(t, http.StatusUnsupportedMediaType, do(t, h, req).Code)
+}
