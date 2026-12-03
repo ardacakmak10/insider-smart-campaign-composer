@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Mockup 2 — Liste, onay ve canlı dashboard</title>
+<style>
+  :root { --bg:#f6f7f9; --line:#dfe3e8; --ink:#1d2330; --mut:#6b7280; --acc:#2f6fed; --warn:#b45309; --warnbg:#fff7e6; --ok:#15803d; --okbg:#ecfdf3; --err:#b91c1c; --errbg:#fef2f2; --gray:#eef1f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); background:var(--bg); padding:24px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--mut); margin:0 0 20px; }
+  .sec { background:#fff; border:1px solid var(--line); border-radius:10px; margin-bottom:28px; overflow:hidden; }
+  .sec-h { padding:12px 16px; border-bottom:1px solid var(--line); }
+  .sec-h b { font-size:15px; } .sec-h span { color:var(--mut); margin-left:8px; }
+  .frame { padding:16px; background:#eef1f5; }
+  .app { background:#fff; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .nav { display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-bottom:1px solid var(--line); font-size:13px; }
+  .tag { font-size:11px; padding:2px 8px; border-radius:99px; background:var(--warnbg); color:var(--warn); border:1px solid #f5d19a; }
+  .who { color:var(--mut); }
+  .body { padding:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--mut); font-weight:500; font-size:12px; border-bottom:1px solid var(--line); padding:6px 8px; }
+  td { border-bottom:1px solid var(--gray); padding:8px; }
+  .st { font-size:11px; padding:2px 8px; border-radius:99px; white-space:nowrap; }
+  .s-draft { background:var(--gray); color:var(--mut); }
+  .s-pend { background:var(--warnbg); color:var(--warn); }
+  .s-appr { background:#e8efff; color:var(--acc); }
+  .s-send { background:#e0f2fe; color:#0369a1; }
+  .s-done { background:var(--okbg); color:var(--ok); }
+  .s-rej { background:var(--errbg); color:var(--err); }
+  .btn { display:inline-block; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:#fff; font-size:13px; }
+  .btn.p { background:var(--acc); color:#fff; border-color:var(--acc); }
+  .btn.r { color:var(--err); border-color:#f3b4b4; }
+  .btn.dis { opacity:.45; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:14px; }
+  .box { border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:12px; }
+  .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); margin-bottom:6px; }
+  .rule { background:#f3f6fb; border-radius:6px; padding:8px; font-size:13px; }
+  .brief { font-size:13px; color:#374151; background:#fafafa; border-left:3px solid var(--line); padding:6px 10px; }
+  .msg { border:1px solid var(--line); border-radius:6px; padding:8px; font-size:13px; }
+  .meta { font-size:12px; color:var(--mut); margin-top:4px; display:flex; justify-content:space-between; }
+  .var { background:#e8efff; color:var(--acc); border-radius:4px; padding:0 3px; font-family:ui-monospace,monospace; font-size:12px; }
+  .prev { font-size:12px; color:var(--mut); margin-top:6px; }
+  .foot { border-top:1px solid var(--line); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; background:#fafbfc; }
+  .foot small { color:var(--mut); }
+  .kpis { display:grid; grid-template-columns: repeat(6,1fr); gap:8px; margin-bottom:12px; }
+  .kpi { border:1px solid var(--line); border-radius:8px; padding:8px; }
+  .kpi b { display:block; font-size:20px; }
+  .kpi small { color:var(--mut); font-size:12px; }
+  .bar { height:10px; border-radius:99px; background:var(--gray); overflow:hidden; display:flex; margin:6px 0 2px; }
+  .bar i { display:block; height:100%; }
+  .chan { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:10px; }
+  .chan-h { display:flex; justify-content:space-between; font-size:13px; }
+  .pause { font-size:12px; background:var(--warnbg); color:var(--warn); border:1px solid #f5d19a; border-radius:6px; padding:4px 8px; margin-top:6px; }
+  .spark { display:flex; align-items:flex-end; gap:2px; height:44px; border-bottom:1px dashed var(--line); position:relative; margin-top:8px; }
+  .spark i { flex:1; background:#93b4f7; }
+  .lim { position:absolute; left:0; right:0; border-top:1px dashed var(--err); font-size:10px; color:var(--err); }
+  .legend { font-size:12px; color:var(--mut); display:flex; gap:12px; flex-wrap:wrap; }
+  .legend span::before { content:""; display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; background:var(--c); vertical-align:-1px; }
+  .note { font-size:13px; color:var(--mut); padding:10px 16px; border-top:1px solid var(--line); }
+  .note ul { margin:4px 0 0 18px; padding:0; }
+  .ev { font-size:12px; color:var(--mut); }
+  .ev div { padding:2px 0; }
+</style>
+</head>
+<body>
+<h1>Liste, onay ve canlı gönderim ekranları</h1>
+<p class="sub">Bunlar seçenek değil, önerdiğim tasarım. Neyi değiştirmek, eklemek ya da çıkarmak istediğini söyle.</p>
+
+<!-- ============ 1. Liste ============ -->
+<div class="sec">
+  <div class="sec-h"><b>1 · Kampanya listesi</b><span>Herkesin giriş sonrası gördüğü ana sayfa</span></div>
+  <div class="frame"><div class="app">
+    <div class="nav"><b>Smart Campaign Composer</b><span><span class="tag">Mock LLM modu</span> &nbsp;<span class="who">mehmet@demo (approver)</span></span></div>
+    <div class="body">
+      <div style="display:flex;justify-content:space-between;margin-bottom:8px"><span><span class="btn">Tümü</span> <span class="btn p">Onay bekleyen (2)</span> <span class="btn">Gönderiliyor</span></span><span class="btn dis" title="Approver kampanya oluşturamaz">+ Yeni kampanya</span></div>
+      <table>
+        <tr><th>Kampanya</th><th>Oluşturan</th><th>Durum</th><th>Kitle</th><th>İlerleme</th><th>Güncelleme</th></tr>
+        <tr><td>İstanbul sepet hatırlatma %30</td><td>ayse@demo</td><td><span class="st s-pend">Onay bekliyor</span></td><td>SMS 412 · E-posta 380</td><td>—</td><td>2 dk önce</td></tr>
+        <tr><td>Ankara hafta sonu kampanyası</td><td>can@demo</td><td><span class="st s-send">Gönderiliyor</span></td><td>SMS 1.204</td><td>68%</td><td>şimdi</td></tr>
+        <tr><td>Yeni üyelere hoş geldin</td><td>ayse@demo</td><td><span class="st s-done">Tamamlandı</span></td><td>E-posta 950</td><td>100%</td><td>dün</td></tr>
+        <tr><td>Kış indirimi</td><td>can@demo</td><td><span class="st s-rej">Reddedildi</span></td><td>SMS 3.010</td><td>—</td><td>dün</td></tr>
+      </table>
+    </div>
+  </div></div>
+  <div class="note"><ul>
+    <li>Butonların görünürlüğü role göre değişir (yalnız approver rolü olan "Yeni kampanya" göremez/kullanamaz; takım lideri görür), ama asıl kontrol backend'de.</li>
+    <li>"Gönderiliyor" satırı varken liste 5 sn'de bir yeniden çekilir (polling, D40); SSE yalnızca kampanya dashboard'ında.</li>
+  </ul></div>
+</div>
+
+<!-- ============ 2. Onay ============ -->
+<div class="sec">
+  <div class="sec-h"><b>2 · Approver inceleme ekranı</b><span>Oluşturma ekranının (B) salt-okunur hali + onay/ret</span></div>
+  <div class="frame"><div class="app">
+    <div class="nav"><b>İstanbul sepet hatırlatma %30</b><span><span class="st s-pend">Onay bekliyor</span> &nbsp;<span class="who">mehmet@demo (approver)</span></span></div>
+    <div class="body"><div class="grid">
+      <div>
+        <div class="box">
+          <div class="lbl">Editor'ün brief'i</div>
+          <div class="brief">Son 30 günde sepetine ürün ekleyip alışveriş yapmayan İstanbul'daki VIP müşterilere %30 indirim hatırlatması gönder. Samimi ama kısa olsun.</div>
+        </div>
+        <div class="box">
+          <div class="lbl">Gönderilecek kitle (backend açıklaması)</div>
+          <div class="rule">Şehir <b>İstanbul</b> VE son <b>30</b> günde <b>sepete ekleme var</b> VE son <b>30</b> günde <b>satın alma yok</b> VE son <b>90</b> günde <b>5+ satın alma var</b> <span style="color:var(--mut)">(öneriden eklendi: "VIP müşteriler")</span></div>
+          <div class="meta"><span>SMS 128 (izinsiz hariç 11) · E-posta 117 (izinsiz hariç 8)</span><span></span></div>
+        </div>
+        <div class="box">
+          <div class="lbl">Geçmiş</div>
+          <div class="ev">
+            <div>14:02 · ayse@demo oluşturdu</div>
+            <div>14:05 · ayse@demo "VIP" önerisini ekledi</div>
+            <div>14:07 · ayse@demo onaya gönderdi</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="box">
+          <div class="lbl">SMS</div>
+          <div class="msg">Merhaba <span class="var">{{first_name}}</span>, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirim seni bekliyor: kod SEPET30</div>
+          <div class="meta"><span class="ok" style="color:var(--ok)">✓ doğrulandı</span><span>en kötü durumda 124 / 160</span></div>
+          <div class="prev">Örnek alıcı ile önizleme: "Merhaba Elif, sepetindeki ürünler…" · <u>başka alıcı</u></div>
+        </div>
+        <div class="box">
+          <div class="lbl">E-posta</div>
+          <div class="msg"><b>Konu:</b> <span class="var">{{first_name}}</span>, sepetin seni unutmadı 🛒 %30 indirim</div>
+          <div class="meta"><span style="color:var(--ok)">✓ doğrulandı</span><span>en kötü durumda 52 / 80</span></div>
+          <div class="msg" style="margin-top:6px;color:#374151">Merhaba <span class="var">{{first_name}}</span>,<br>Sepetine eklediğin ürünler hâlâ seni bekliyor…</div>
+        </div>
+      </div>
+    </div></div>
+    <div class="foot"><small>Onayladığında alıcı listesi dondurulur; içerik kilitlenir.</small><span><span class="btn r">Reddet (gerekçe zorunlu)</span> <span class="btn p">Onayla</span></span></div>
+  </div></div>
+  <div class="note"><ul>
+    <li>Takım lideri (<code>zeynep@demo</code>, editor + approver) kendi kampanyasına bakıyorsa butonlar <b>pasif</b> görünür ve "Kendi kampanyanızı onaylayamazsınız" yazar; backend yine 403 döner (D33).</li>
+    <li>Onaydan sonra aynı ekranda "Gönderimi başlat" butonu çıkar (onayla ve başlat ayrı adımlar, D6).</li>
+    <li>Örnek alıcı önizlemesi gerçek bir seed kullanıcısıyla render eder; boş isimde yedek metni gösterir.</li>
+  </ul></div>
+</div>
+
+<!-- ============ 3. Dashboard ============ -->
+<div class="sec">
+  <div class="sec-h"><b>3 · Canlı gönderim dashboard'u</b><span>Kampanya detayında, gönderim başlayınca görünür; SSE ile ~1 sn'de bir güncellenir</span></div>
+  <div class="frame"><div class="app">
+    <div class="nav"><b>Ankara hafta sonu kampanyası</b><span><span class="st s-send">Gönderiliyor</span> &nbsp;<span class="who" style="color:var(--ok)">● canlı</span> &nbsp;<span class="btn r">Gönderimi durdur</span></span></div>
+    <div class="body">
+      <div class="kpis">
+        <div class="kpi"><b>1.204</b><small>Toplam</small></div>
+        <div class="kpi"><b style="color:var(--ok)">812</b><small>Gönderildi</small></div>
+        <div class="kpi"><b>301</b><small>Kuyrukta</small></div>
+        <div class="kpi"><b style="color:var(--warn)">64</b><small>Yeniden denenecek</small></div>
+        <div class="kpi"><b style="color:var(--err)">21</b><small>Başarısız</small></div>
+        <div class="kpi"><b style="color:var(--mut)">6</b><small>İzin geri çekildi</small></div>
+      </div>
+      <div class="chan">
+        <div class="chan-h"><b>SMS</b><span style="color:var(--mut)">son 60 sn ortalama 87 msg/sn · limit 100</span></div>
+        <div class="bar"><i style="width:67%;background:var(--ok)"></i><i style="width:5%;background:#f59e0b"></i><i style="width:2%;background:var(--err)"></i><i style="width:1%;background:#9ca3af"></i></div>
+        <div class="legend"><span style="--c:var(--ok)">gönderildi</span><span style="--c:#f59e0b">retry</span><span style="--c:var(--err)">başarısız</span><span style="--c:#9ca3af">izin yok</span><span style="--c:var(--gray)">kuyrukta</span></div>
+        <div class="spark">
+          <span class="lim" style="bottom:40px">100/sn</span>
+          <i style="height:30px"></i><i style="height:34px"></i><i style="height:38px"></i><i style="height:39px"></i><i style="height:36px"></i><i style="height:0px"></i><i style="height:0px"></i><i style="height:0px"></i><i style="height:22px"></i><i style="height:35px"></i><i style="height:38px"></i><i style="height:39px"></i><i style="height:37px"></i><i style="height:38px"></i><i style="height:39px"></i><i style="height:36px"></i>
+        </div>
+        <div class="pause">⏸ 14:21:07'de provider 429 döndü → kanal 3 sn durduruldu (Retry-After)</div>
+      </div>
+      <div class="box" style="margin:0">
+        <div class="lbl">Son hatalar</div>
+        <div class="ev">
+          <div>14:21:07 · SMS · 429 rate limit · 312 mesaj bekletildi</div>
+          <div>14:20:51 · SMS · 503 → retry #2, 4 sn sonra</div>
+          <div>14:20:12 · SMS · +90 5** *** ** 12 · 400 geçersiz numara → başarısız (kalıcı)</div>
+        </div>
+      </div>
+    </div>
+  </div></div>
+  <div class="note"><ul>
+    <li>Sayılar DB'deki <code>deliveries</code> durumlarının özetinden gelir; "İzin geri çekildi" ayrı kalem (D7).</li>
+    <li>Saniye başına grafik, rate limit'in (100/sn) gerçekten uygulandığını gözle gösterir; 429 duraklaması grafikte boşluk olarak görünür.</li>
+    <li>Aynı sayılar <code>/metrics</code> endpoint'inde de bulunur.</li>
+    <li>Bağlantı göstergesi: <span style="color:var(--ok)">● canlı</span> / <span style="color:var(--warn)">● yeniden bağlanılıyor</span> / <span style="color:var(--err)">● bağlantı yok</span>. Her SSE bağlantısının ilk olayı güncel özetin tamamıdır.</li>
+    <li>Alıcı bilgileri backend'de maskelenir; API ham telefon/e-posta dönmez.</li>
+  </ul></div>
+</div>
+<div class="sec">
+  <div class="sec-h"><b>4 · Bitiş özeti</b><span>Gönderim tamamlanınca (veya durdurulunca) dashboard'un üstünde</span></div>
+  <div class="frame"><div class="app"><div class="body">
+    <div class="kpis" style="grid-template-columns:repeat(5,1fr);margin:0">
+      <div class="kpi"><b style="color:var(--ok)">1.171</b><small>Gönderildi</small></div>
+      <div class="kpi"><b style="color:var(--err)">27</b><small>Başarısız</small></div>
+      <div class="kpi"><b style="color:var(--mut)">6</b><small>İzin yok</small></div>
+      <div class="kpi"><b style="color:var(--mut)">0</b><small>İptal (durdurma)</small></div>
+      <div class="kpi"><b>00:14:52</b><small>Toplam süre</small></div>
+    </div>
+  </div></div></div>
+</div>
+</body>
+</html>
