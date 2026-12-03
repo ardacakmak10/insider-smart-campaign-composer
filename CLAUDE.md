@@ -7,12 +7,15 @@ Kararlar: [DECISIONS.md](DECISIONS.md).
 
 ## Komutlar
 
-Makinede Go ve Node yok; her şey Docker içinde çalışır.
+Gereken tek şey Docker. Go veya Node kurulu olmak zorunda değil; `make` hedefleri her şeyi
+container'da çalıştırır. Yerelde Go varsa hook onu kullanır.
 
 - `make up`: uygulamayı derleyip başlatır (`http://localhost:8000`). `make down` durdurur.
 - `make test`: tüm testler (`make test-backend` + `make test-frontend`). API key gerekmez.
 - `make test-backend`: Go testleri, gerçek Postgres'e karşı (`compose.test.yaml`).
 - `make test-frontend`: `vue-tsc` tip kontrolü ve vitest.
+- `make smoke`: stack'i ayrı bir projede (port 18000) kurup HTTP üzerinden uçtan uca kontrol eder;
+  loglara kişisel veri düşmediğini de doğrular. nginx veya compose değişince çalıştır.
 
 ## Katmanlar (backend)
 
@@ -56,6 +59,10 @@ kuralın dışındadır.
 - `ANTHROPIC_API_KEY` hiçbir log satırına yazılmaz (`config.Config.LogValue` redakte eder).
 - Telefon ve e-posta loglarda maskelenir (`domain.MaskPhone`, `domain.MaskEmail`); sorgu dizesi
   loglanmaz (D23).
+- Kişisel veri (e-posta, telefon, ad, token) URL'de taşınmaz: ne path'te ne sorgu dizesinde.
+  URL'ler tarayıcı geçmişine, proxy loglarına ve `Referer` başlığına düşer. Böyle bir değer
+  gerekiyorsa POST gövdesinde gönderilir ya da opak bir id ile path'te gösterilir (D47). Log
+  ayarları bunun ikinci savunma hattıdır.
 - `.env` commit'lenmez; yeni ayar `.env.example`'a varsayılanıyla eklenir.
 
 ## Kararlar ve bağımlılıklar

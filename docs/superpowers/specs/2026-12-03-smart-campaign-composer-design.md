@@ -571,7 +571,8 @@ Kampanyada hâlâ `pending` satırı olan `COUNT` müşterinin o kanaldaki iznin
   - 429 + `Retry-After`.
   - 500/503.
 - Davranışlar env ile ayarlanır (D30). `accepted_response_lost` senaryosu dahil.
-- `GET /sent?to=…`: gönderilen mesajlar. `DELETE /sent`: test sıfırlama. `GET /healthz`.
+- `GET /sent`: gönderilen tüm mesajlar (filtreyi test yapar; alıcı URL'e konmaz, D47).
+  `DELETE /sent`: test sıfırlama. `GET /healthz`.
 
 ## 11. Frontend
 

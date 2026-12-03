@@ -553,3 +553,17 @@ mock-provider (healthz) → worker
   otomatik gösteriyor. `require` ilk hatada testi durduruyor. Bedeli tek bir test bağımlılığı.
 - **Not:** Bağımlılık kullanıcıya sorulmadan eklendi; sonradan onaylandı. Bundan sonra her yeni
   bağımlılık, alternatifiyle birlikte önce kullanıcıya sorulur.
+
+## D47. Kişisel veri URL'de taşınmaz
+- **Kural:** E-posta, telefon, ad veya token gibi kişisel veriler URL'de (path ya da sorgu
+  dizesi) yer almaz. Gerekiyorsa POST gövdesinde gönderilir ya da path'te opak bir id ile
+  gösterilir (`/campaigns/{id}`, `?customer_id=`).
+- **Neden:** URL'ler tarayıcı geçmişine, proxy ve sunucu loglarına ve `Referer` başlığına
+  düşer. Log ayarlarını doğru yapmak (D23) ikinci savunma hattıdır; birinci hat veriyi URL'e
+  hiç koymamaktır.
+- **Tetikleyen:** Son inceleme, nginx'in hata logunun sorgu dizesini olduğu gibi yazdığını
+  buldu. Kontrolde bugünkü kodda URL'de kişisel veri taşıyan bir uç çıkmadı; tasarımda bir tane
+  vardı: mock provider'ın `GET /sent?to=…` ucu alıcının telefonunu/e-postasını sorgu dizesine
+  koyuyordu. `GET /sent` (tüm liste; filtreyi test yapar) olarak değiştirildi.
+- **Kontrol:** `make smoke` benzersiz bir değeri sorgu dizesine koyup başarılı, nginx 404 ve api
+  kapalı yollarını dener; değer herhangi bir loga düşerse test başarısız olur.

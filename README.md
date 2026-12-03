@@ -30,6 +30,14 @@ make test
 Go testleri (gerçek Postgres'e karşı), frontend tip kontrolü ve frontend testleri container
 içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez.
 
+```bash
+make smoke
+```
+
+Uçtan uca duman testi: uygulamayı ayrı bir compose projesinde (port 18000) kurar, HTTP üzerinden
+kontrol eder ve siler. Sorgu dizesine konan kişisel verinin hiçbir loga düşmediğini de doğrular.
+Çalışan `make up` stack'ine dokunmaz; makinede `curl` gerekir.
+
 ## Mimari
 
 Ayrıntılar tasarım dokümanında:
