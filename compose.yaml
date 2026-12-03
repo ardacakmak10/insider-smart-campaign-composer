@@ -54,5 +54,23 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # Arayuz ve /api proxy'si. Yalnizca bu makineden erisilir (127.0.0.1).
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    image: scc-web:local
+    ports:
+      - "127.0.0.1:8000:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
 volumes:
   pgdata:
