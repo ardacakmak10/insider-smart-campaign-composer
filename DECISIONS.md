@@ -544,3 +544,12 @@ mock-provider (healthz) → worker
   - `gofmt` + `go vet` hook'u: Go dosyası düzenlendikten sonra çalışır, biçim ve basit hataları
     commit'ten önce yakalar.
 - Başka skill, agent veya kural ancak uygulama sırasında gerçek bir ihtiyaç doğarsa eklenir.
+
+## D46. Go testlerinde testify
+- **Alternatif:** Yalnızca standart kütüphanedeki `testing` paketi (`if got != want { t.Fatalf(...) }`).
+- **Seçilen:** `github.com/stretchr/testify` (`assert`, `require`). Yalnızca test kodunda kullanılır;
+  üretim binary'sine girmez.
+- **Neden:** Karşılaştırmalar tek satırda okunuyor, hata mesajları beklenen ve gelen değeri
+  otomatik gösteriyor. `require` ilk hatada testi durduruyor. Bedeli tek bir test bağımlılığı.
+- **Not:** Bağımlılık kullanıcıya sorulmadan eklendi; sonradan onaylandı. Bundan sonra her yeni
+  bağımlılık, alternatifiyle birlikte önce kullanıcıya sorulur.
