@@ -1,6 +1,6 @@
 TEST_COMPOSE := docker compose -f compose.test.yaml
 
-.PHONY: up down test test-backend test-frontend
+.PHONY: up down test test-backend test-frontend smoke
 
 # Iki hedef ayni compose projesini (scc-test) kullanir ve sonunda kapatir;
 # make -j ile paralel calisirlarsa birbirinin container'ini kapatabilirler.
@@ -23,3 +23,8 @@ test-backend:
 # Frontend: tip kontrolu (vue-tsc) ve vitest testleri.
 test-frontend:
 	@$(TEST_COMPOSE) run --rm web-test; status=$$?; $(TEST_COMPOSE) down --remove-orphans >/dev/null 2>&1; exit $$status
+
+# Uctan uca duman testi: stack'i ayri bir projede (scc-smoke, port 18000) kurar,
+# kontrolleri yapar ve siler. Calisan `make up` stack'ine dokunmaz.
+smoke:
+	@sh scripts/smoke.sh
