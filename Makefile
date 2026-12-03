@@ -1,10 +1,18 @@
 TEST_COMPOSE := docker compose -f compose.test.yaml
 
-.PHONY: test test-backend test-frontend
+.PHONY: up down test test-backend test-frontend
 
 # Iki hedef ayni compose projesini (scc-test) kullanir ve sonunda kapatir;
 # make -j ile paralel calisirlarsa birbirinin container'ini kapatabilirler.
 .NOTPARALLEL:
+
+# Uygulamayi derleyip arka planda baslatir: http://localhost:8000
+up:
+	docker compose up -d --build
+
+# Uygulamayi durdurur. Veritabani (pgdata volume'u) korunur.
+down:
+	docker compose down
 
 test: test-backend test-frontend
 
