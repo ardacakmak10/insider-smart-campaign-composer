@@ -1,5 +1,5 @@
-// Package logger, uygulamanın JSON logger'ını kurar. Kişisel veri loglanmadan
-// önce domain.MaskPhone / domain.MaskEmail ile maskelenir (DECISIONS D23).
+// Package logger, uygulamanin JSON logger'ini kurar. Kisisel veri loglanmadan
+// once domain.MaskPhone / domain.MaskEmail ile maskelenir (DECISIONS D23).
 package logger
 
 import (

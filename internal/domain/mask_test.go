@@ -10,8 +10,8 @@ import (
 
 func TestMaskPhone(t *testing.T) {
 	assert.Equal(t, "+90 5** *** ** 12", domain.MaskPhone("+905321234512"))
-	assert.Equal(t, "***", domain.MaskPhone("12"), "beklenmeyen kısa girdi ham dönmemeli")
-	assert.Equal(t, "***", domain.MaskPhone("905321234512"), "+ ile başlamayan girdi ham dönmemeli")
+	assert.Equal(t, "***", domain.MaskPhone("12"), "beklenmeyen kisa girdi ham donmemeli")
+	assert.Equal(t, "***", domain.MaskPhone("905321234512"), "+ ile baslamayan girdi ham donmemeli")
 	assert.Equal(t, "", domain.MaskPhone(""))
 }
 

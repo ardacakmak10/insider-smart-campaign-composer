@@ -1,4 +1,4 @@
-// Package config, uygulama ayarlarını ortam değişkenlerinden okur ve doğrular.
+// Package config, uygulama ayarlarini ortam degiskenlerinden okur ve dogrular.
 package config
 
 import (
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// LLMMode, LLM çağrılarının gerçek API'ye mi mock'a mı gittiğini belirtir.
+// LLMMode, LLM cagrilarinin gercek API'ye mi mock'a mi gittigini belirtir.
 type LLMMode string
 
 const (
@@ -38,7 +38,7 @@ type SessionConfig struct {
 	CookieSecure bool
 }
 
-// DeliveryConfig, gönderim worker'ının ayarlarıdır (tasarım dokümanı §10).
+// DeliveryConfig, gonderim worker'inin ayarlaridir (tasarim dokumani bolum 10).
 type DeliveryConfig struct {
 	RatePerSec         int
 	Burst              int
@@ -52,8 +52,8 @@ type DeliveryConfig struct {
 	Concurrency        int
 }
 
-// Load, ayarları getenv'den okur. Eksik değerler için varsayılanlar kullanılır;
-// hatalı değerlerin hepsi tek bir hatada toplanır.
+// Load, ayarlari getenv'den okur. Eksik degerler icin varsayilanlar kullanilir;
+// hatali degerlerin hepsi tek bir hatada toplanir.
 func Load(getenv func(string) string) (Config, error) {
 	r := reader{getenv: getenv}
 
@@ -90,17 +90,17 @@ func Load(getenv func(string) string) (Config, error) {
 		},
 	}
 
-	// Lease, provider çağrısı bitmeden dolarsa aynı mesaj başka bir worker'a
+	// Lease, provider cagrisi bitmeden dolarsa ayni mesaj baska bir worker'a
 	// verilebilir (DECISIONS D7).
 	if c.Delivery.LeaseDuration <= c.Delivery.ProviderTimeout {
-		r.errs = append(r.errs, fmt.Errorf("LEASE_DURATION (%s) PROVIDER_TIMEOUT'tan (%s) uzun olmalı",
+		r.errs = append(r.errs, fmt.Errorf("LEASE_DURATION (%s) PROVIDER_TIMEOUT'tan (%s) uzun olmali",
 			c.Delivery.LeaseDuration, c.Delivery.ProviderTimeout))
 	}
 
 	return c, errors.Join(r.errs...)
 }
 
-// LogValue, config loglanırken API key'in yazılmasını engeller.
+// LogValue, config loglanirken API key'in yazilmasini engeller.
 func (c Config) LogValue() slog.Value {
 	key := "[unset]"
 	if c.LLM.APIKey != "" {
@@ -120,7 +120,7 @@ func (c Config) LogValue() slog.Value {
 	)
 }
 
-// reader, değerleri okurken oluşan hataları toplar.
+// reader, degerleri okurken olusan hatalari toplar.
 type reader struct {
 	getenv func(string) string
 	errs   []error
@@ -140,7 +140,7 @@ func (r *reader) duration(name string, def time.Duration) time.Duration {
 	}
 	d, err := time.ParseDuration(v)
 	if err != nil || d <= 0 {
-		r.errs = append(r.errs, fmt.Errorf("%s: geçersiz süre %q (ör. 30s, 5m)", name, v))
+		r.errs = append(r.errs, fmt.Errorf("%s: gecersiz sure %q (or. 30s, 5m)", name, v))
 		return def
 	}
 	return d
@@ -153,7 +153,7 @@ func (r *reader) integer(name string, def int) int {
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n <= 0 {
-		r.errs = append(r.errs, fmt.Errorf("%s: pozitif tam sayı olmalı, %q verildi", name, v))
+		r.errs = append(r.errs, fmt.Errorf("%s: pozitif tam sayi olmali, %q verildi", name, v))
 		return def
 	}
 	return n
@@ -166,7 +166,7 @@ func (r *reader) boolean(name string, def bool) bool {
 	}
 	b, err := strconv.ParseBool(v)
 	if err != nil {
-		r.errs = append(r.errs, fmt.Errorf("%s: true/false olmalı, %q verildi", name, v))
+		r.errs = append(r.errs, fmt.Errorf("%s: true/false olmali, %q verildi", name, v))
 		return def
 	}
 	return b
@@ -179,7 +179,7 @@ func (r *reader) level(name string, def slog.Level) slog.Level {
 	}
 	var l slog.Level
 	if err := l.UnmarshalText([]byte(v)); err != nil {
-		r.errs = append(r.errs, fmt.Errorf("%s: debug, info, warn veya error olmalı, %q verildi", name, v))
+		r.errs = append(r.errs, fmt.Errorf("%s: debug, info, warn veya error olmali, %q verildi", name, v))
 		return def
 	}
 	return l

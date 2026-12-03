@@ -1,4 +1,4 @@
-# Test ortamı: `make test` bunu kullanır. Makinede yalnızca Docker gerekir.
+# Test ortami: `make test` bunu kullanir. Makinede yalnizca Docker gerekir.
 name: scc-test
 
 services:

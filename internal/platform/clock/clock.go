@@ -1,4 +1,4 @@
-// Package clock, zamanı inject edilebilir hale getirir. SQL now() kullanmaz;
+// Package clock, zamani inject edilebilir hale getirir. SQL now() kullanmaz;
 // zaman her zaman buradan parametre olarak gelir (DECISIONS D27).
 package clock
 
@@ -11,12 +11,12 @@ type Clock interface {
 	Now() time.Time
 }
 
-// System, gerçek saattir; her zaman UTC döner.
+// System, gercek saattir; her zaman UTC doner.
 type System struct{}
 
 func (System) Now() time.Time { return time.Now().UTC() }
 
-// Fake, testler için elle ilerletilen saattir. Eşzamanlı kullanıma güvenlidir.
+// Fake, testler icin elle ilerletilen saattir. Eszamanli kullanima guvenlidir.
 type Fake struct {
 	mu sync.Mutex
 	t  time.Time

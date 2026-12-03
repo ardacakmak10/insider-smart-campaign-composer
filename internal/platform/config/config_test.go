@@ -12,7 +12,7 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
 )
 
-// env, testlerde os.Getenv yerine geçen sahte bir okuyucu döner.
+// env, testlerde os.Getenv yerine gecen sahte bir okuyucu doner.
 func env(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
