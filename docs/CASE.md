@@ -68,8 +68,9 @@ Tasarım ve kod bu kurallara uymak zorunda:
   bilinçli index; gerekçesi DECISIONS.md'de.
 - **DB seeder + factory:** Seed verisi factory ile üretilir (deterministik seed, tekrar çalıştırılabilir).
 - **Her şey dockerize:** Servisler, seed, testler.
-- **AI geliştirme yapılandırması:** `CLAUDE.md`, `.claude/` altında skills / agents / rules,
-  superpowers iş akışı. Projeye özgü olmalı ve teslimde güncel tutulmalı.
+- **AI geliştirme yapılandırması:** `CLAUDE.md` ve superpowers iş akışı. `.claude/` altındaki
+  skill / agent / hook'lar yalnızca gerçekten işe yarıyorsa eklenir; case maili bunu zorunlu
+  tutmuyor ("kullanıyorsan", "yalnızca kullanmış olmak için eklemeni beklemiyoruz"). Bkz. D45.
 - *(Opsiyonel)* Deploy.
 
 ## Bonus (isteğe bağlı)
