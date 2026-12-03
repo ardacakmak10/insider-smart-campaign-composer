@@ -1,0 +1,82 @@
+package config_test
+
+import (
+	"bytes"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
+)
+
+// env, testlerde os.Getenv yerine geçen sahte bir okuyucu döner.
+func env(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestLoad_EmptyEnvUsesDefaultsAndMockMode(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+
+	assert.Equal(t, ":8080", c.HTTPAddr)
+	assert.Equal(t, slog.LevelInfo, c.LogLevel)
+	assert.Equal(t, config.LLMModeMock, c.LLM.Mode)
+	assert.Equal(t, "claude-opus-5-5", c.LLM.Model)
+	assert.Equal(t, 8*time.Hour, c.Session.TTL)
+	assert.False(t, c.Session.CookieSecure)
+	assert.Equal(t, 100, c.Delivery.RatePerSec)
+	assert.Equal(t, 10, c.Delivery.Burst)
+	assert.Equal(t, 5*time.Second, c.Delivery.ProviderTimeout)
+	assert.Equal(t, 30*time.Second, c.Delivery.LeaseDuration)
+	assert.Equal(t, 5, c.Delivery.MaxAttempts)
+	assert.Equal(t, time.Second, c.Delivery.BackoffBase)
+	assert.Equal(t, 60*time.Second, c.Delivery.BackoffMax)
+	assert.Equal(t, 60*time.Second, c.Delivery.RetryAfterCap)
+	assert.Equal(t, 10*time.Minute, c.Delivery.MaxRateLimitedWait)
+	assert.Equal(t, 32, c.Delivery.Concurrency)
+}
+
+func TestLoad_KeyMeansAnthropicMode(t *testing.T) {
+	c, err := config.Load(env(map[string]string{"ANTHROPIC_API_KEY": "sk-test"}))
+	require.NoError(t, err)
+
+	assert.Equal(t, config.LLMModeAnthropic, c.LLM.Mode)
+	assert.Equal(t, "sk-test", c.LLM.APIKey)
+}
+
+func TestLoad_WhitespaceKeyMeansMock(t *testing.T) {
+	c, err := config.Load(env(map[string]string{"ANTHROPIC_API_KEY": "   "}))
+	require.NoError(t, err)
+
+	assert.Equal(t, config.LLMModeMock, c.LLM.Mode)
+	assert.Empty(t, c.LLM.APIKey)
+}
+
+func TestLoad_RejectsLeaseNotLongerThanTimeout(t *testing.T) {
+	_, err := config.Load(env(map[string]string{
+		"LEASE_DURATION":   "5s",
+		"PROVIDER_TIMEOUT": "5s",
+	}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "LEASE_DURATION")
+}
+
+func TestLoad_RejectsMalformedDuration(t *testing.T) {
+	_, err := config.Load(env(map[string]string{"SESSION_TTL": "abc"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "SESSION_TTL")
+}
+
+func TestConfig_LogValueRedactsAPIKey(t *testing.T) {
+	c, err := config.Load(env(map[string]string{"ANTHROPIC_API_KEY": "sk-secret-123"}))
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("config", "config", c)
+
+	assert.NotContains(t, buf.String(), "sk-secret-123")
+	assert.Contains(t, buf.String(), "[redacted]")
+}

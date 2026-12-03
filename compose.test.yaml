@@ -1,0 +1,33 @@
+# Test ortamı: `make test` bunu kullanır. Makinede yalnızca Docker gerekir.
+name: scc-test
+
+services:
+  db-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  go-test:
+    image: golang:1.27.4
+    working_dir: /src
+    volumes:
+      - .:/src
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+    environment:
+      TEST_DATABASE_URL: postgres://postgres:postgres@db-test:5432/postgres?sslmode=disable
+    depends_on:
+      db-test:
+        condition: service_healthy
+    command: ["go", "test", "./..."]
+
+volumes:
+  gomod:
+  gocache:
