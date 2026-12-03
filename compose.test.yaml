@@ -28,6 +28,16 @@ services:
         condition: service_healthy
     command: ["go", "test", "./..."]
 
+  web-test:
+    image: node:26.14.0-alpine
+    working_dir: /app
+    volumes:
+      - ./web:/app
+      # node_modules container'da kalir; bilgisayardaki web/ klasorune yazilmaz.
+      - webmodules:/app/node_modules
+    command: ["sh", "-c", "npm ci --no-fund --no-audit && npx vue-tsc --noEmit && npx vitest run"]
+
 volumes:
+  webmodules:
   gomod:
   gocache:

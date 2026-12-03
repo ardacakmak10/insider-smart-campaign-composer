@@ -8,6 +8,6 @@ test: test-backend test-frontend
 test-backend:
 	@$(TEST_COMPOSE) run --rm go-test; status=$$?; $(TEST_COMPOSE) down --remove-orphans >/dev/null 2>&1; exit $$status
 
-# Frontend testleri Task 6'da eklenir.
+# Frontend: tip kontrolu (vue-tsc) ve vitest testleri.
 test-frontend:
-	@echo "frontend testleri henuz yok"
+	@$(TEST_COMPOSE) run --rm web-test; status=$$?; $(TEST_COMPOSE) down --remove-orphans >/dev/null 2>&1; exit $$status
