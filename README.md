@@ -1,0 +1,79 @@
+# Smart Campaign Composer
+
+Pazarlamacının doğal dilde yazdığı bir kampanya brief'inden Claude ile hedef kitle (segment) ve
+SMS / e-posta içeriği üreten; dört göz onayından sonra kampanyayı kuyruk üzerinden bir mesaj
+sağlayıcısına gönderen ve gönderimi canlı bir dashboard'da izleten uygulama.
+
+> Bu README proje ilerledikçe doldurulur. Demo adımları sonraki planlarda eklenecek.
+
+## Kurulum
+
+Gereken tek şey Docker (Docker Desktop veya Docker Engine + Compose v2).
+
+```bash
+docker compose up -d --build
+```
+
+Arayüz: <http://localhost:8000>. Aynı komut `make up` ile de çalışır; durdurmak için
+`make down` (veritabanı korunur).
+
+`.env` dosyası zorunlu değil. Yoksa tüm ayarlar varsayılanlarıyla ve **mock LLM modunda**
+çalışır; arayüzün başlığında `Mock LLM modu` etiketi görünür. Ayarları değiştirmek için
+`.env.example`'ı `.env` olarak kopyalayın.
+
+## Testler
+
+```bash
+make test
+```
+
+Go testleri (gerçek Postgres'e karşı), frontend tip kontrolü ve frontend testleri container
+içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez.
+
+```bash
+make smoke
+```
+
+Uçtan uca duman testi: uygulamayı ayrı bir compose projesinde (port 18000) kurar, HTTP üzerinden
+kontrol eder ve siler. Sorgu dizesine konan kişisel verinin hiçbir loga düşmediğini de doğrular.
+Çalışan `make up` stack'ine dokunmaz; makinede `curl` gerekir.
+
+## Mimari
+
+Ayrıntılar tasarım dokümanında:
+[docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md](docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md)
+(bölüm 5: mimari diyagramı). Kararların gerekçeleri [DECISIONS.md](DECISIONS.md) içinde.
+
+- **web:** nginx; Vue arayüzünü sunar ve `/api/` isteklerini api'ye iletir (tek origin).
+- **api:** Go (`scc api`); HTTP API.
+- **migrate:** Go (`scc migrate`); veritabanı migration'larını uygular ve çıkar.
+- **db:** Postgres 16.
+
+Servislerin `/healthz`, `/readyz` ve `/metrics` uçları yalnızca compose ağı içinden erişilebilir.
+
+## Demo adımları
+
+_Sonraki planlarda eklenecek._
+
+## Sorun giderme
+
+**api "unhealthy" kalıyor, logda `migration ... yarim kalmis (dirty)` yazıyor.** Bir migration
+yarıda kesilmiş demektir; api uyumsuz bir şemayla çalışmamak için hazır durumuna geçmez. Demo
+veritabanında en kolay çözüm veritabanını sıfırlamaktır (tüm veri silinir):
+
+```bash
+docker compose down -v && docker compose up -d --build
+```
+
+## AI ile geliştirme
+
+- [CLAUDE.md](CLAUDE.md): Claude'un bu repoda uyduğu kurallar.
+- `.claude/hooks/go-format.sh`: Go dosyası düzenlenince `gofmt` ve `go vet`.
+- [ai-sessions/](ai-sessions/): geliştirme oturumlarının ham export'ları (kişisel bilgiler maskeli).
+
+## Bilinen sınırlamalar
+
+<!-- Bu bölüm silinmez. Yeni sınırlamalar ilgili özellik yazıldıkça eklenir. -->
+
+- Uygulama gerçek Claude API ile denenmedi; tüm geliştirme ve testler mock LLM ile yapıldı. Gerçek adapter, sahte bir HTTP sunucusuyla test edildi.
+- Tarayıcı tabanlı uçtan uca test yok.

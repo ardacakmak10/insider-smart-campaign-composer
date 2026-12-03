@@ -1,0 +1,13 @@
+.git
+.env
+.env.*
+!.env.example
+.superpowers
+.claude
+ai-sessions
+docs
+**/node_modules
+**/dist
+**/coverage
+*.log
+.DS_Store

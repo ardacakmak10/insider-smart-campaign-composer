@@ -1,0 +1,77 @@
+# Uygulama: `docker compose up`. .env dosyasi zorunlu degil; yoksa varsayilanlar
+# ve mock LLM modu kullanilir (.env.example'a bakin).
+name: scc
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: scc
+      POSTGRES_PASSWORD: scc
+      POSTGRES_DB: scc
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scc -d scc"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Migration'lari uygular ve cikar. api bu servis basariyla bitmeden baslamaz.
+  # .env'nin tamamini almaz (API key'e ihtiyaci yok); yalnizca gerekenler verilir.
+  migrate:
+    build: .
+    image: scc:local
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  # Disari port acmaz; arayuz ve /api nginx (web servisi) uzerinden gelir.
+  api:
+    image: scc:local
+    pull_policy: never
+    command: ["api"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+      # Healthcheck bu porta bakar; .env'den degistirilmesin diye sabit.
+      HTTP_ADDR: ":8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/scc", "healthcheck", "http://localhost:8080/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  # Arayuz ve /api proxy'si. Yalnizca bu makineden erisilir (127.0.0.1).
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    image: scc-web:local
+    ports:
+      # WEB_PORT yalnizca smoke testi icin (ayri projede 18000); varsayilan 8000.
+      - "127.0.0.1:${WEB_PORT:-8000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
