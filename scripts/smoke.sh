@@ -55,6 +55,16 @@ done
 b=$(curl -s "$BASE/api/yok")
 case "$b" in *'"code":"not_found"'*) pass "/api 404 tek hata formatinda" ;; *) fail "/api 404: $b" ;; esac
 
+loc=$(curl -s -D - -o /dev/null "$BASE/api" | tr -d '\r' | grep -i '^location:' | cut -d' ' -f2)
+[ "$loc" = "/api/" ] && pass "yonlendirme portu korur (Location: /api/)" || fail "yonlendirme: Location=$loc"
+
+big=$(head -c 2000000 /dev/zero | tr '\0' 'a' | curl -s -X POST -H 'Content-Type: application/json' \
+  --data-binary @- -w '\n%{http_code}' "$BASE/api/anything")
+case "$big" in
+  *'"code":"payload_too_large"'*413) pass "buyuk govde 413 ve tek hata formatinda" ;;
+  *) fail "buyuk govde: $(printf '%s' "$big" | tail -n 1) $(printf '%s' "$big" | head -c 80)" ;;
+esac
+
 # --- log gizliligi (D23, D47) ---
 # Hassas degeri sorgu dizesine koyup hem basarili hem hatali yollari dener:
 # api ayakta, olmayan statik dosya (nginx 404) ve api kapaliyken (nginx 5xx).
@@ -62,8 +72,22 @@ curl -s -o /dev/null "$BASE/api/config?email=$SECRET_EMAIL"
 curl -s -o /dev/null "$BASE/campaigns/5?email=$SECRET_EMAIL"
 curl -s -o /dev/null "$BASE/assets/yok.js?email=$SECRET_EMAIL"
 compose stop api >/dev/null 2>&1
-curl -s -o /dev/null "$BASE/api/config?email=$SECRET_EMAIL"
+down=$(curl -s -m 30 -w '\n%{http_code} %{time_total}' "$BASE/api/config?email=$SECRET_EMAIL")
 compose start api >/dev/null 2>&1
+
+# --- api kapaliyken cevap (bu blok yukaridaki istegin sonucunu kontrol eder) ---
+down_body=$(printf '%s' "$down" | sed '$d')
+down_status=$(printf '%s' "$down" | tail -n 1 | cut -d' ' -f1)
+down_time=$(printf '%s' "$down" | tail -n 1 | cut -d' ' -f2 | cut -d. -f1)
+case "$down_body" in
+  *'"code":"upstream_unavailable"'*) pass "api kapaliyken /api tek hata formatinda ($down_status)" ;;
+  *) fail "api kapaliyken /api cevabi JSON degil: $down_status $(printf '%s' "$down_body" | head -c 80)" ;;
+esac
+[ "${down_time:-99}" -lt 10 ] && pass "api kapaliyken cevap ${down_time}s icinde" || fail "api kapaliyken cevap ${down_time}s surdu"
+
+wait_healthy api || fail "api yeniden baslamadi"
+body=$(curl -s "$BASE/api/config")
+[ "$body" = '{"llm_mode":"mock"}' ] && pass "api yeniden baslayinca nginx tekrar ulasir" || fail "api yeniden basladiktan sonra: $body"
 
 logs=$(compose logs --no-color 2>&1)
 if printf '%s' "$logs" | grep -q "$TOKEN"; then
