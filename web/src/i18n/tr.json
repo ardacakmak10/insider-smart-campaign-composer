@@ -70,6 +70,21 @@
     "ownCampaign": "Kendi kampanyanızı onaylayamazsınız (dört göz kuralı).",
     "notPending": "Kampanya onay beklemiyor."
   },
+  "start": {
+    "notApprover": "Gönderimi başlatmak için onaylayıcı rolü gerekir.",
+    "ownCampaign": "Kendi kampanyanızı başlatamazsınız",
+    "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir."
+  },
+  "send": {
+    "title": "Gönderim",
+    "ready": "Kampanya onaylandı; gönderim başlatılmayı bekliyor.",
+    "start": "Gönderimi başlat",
+    "startConfirm": "Gönderim başlasın mı? Mesajlar izinli alıcılara hemen gitmeye başlar.",
+    "sending": "Gönderim sürüyor",
+    "stop": "Gönderimi durdur",
+    "stopConfirm": "Durdurulan gönderim yeniden başlatılamaz; birkaç mesaj yine de gidebilir. Durdurulsun mu?",
+    "at": "{status}: {at}"
+  },
   "status": {
     "draft": "Taslak",
     "pending_approval": "Onay bekliyor",

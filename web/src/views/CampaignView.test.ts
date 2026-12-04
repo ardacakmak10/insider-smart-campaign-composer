@@ -12,6 +12,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
 const zeynep = { id: 4, email: 'zeynep@demo', name: 'Zeynep', roles: ['editor', 'approver'] }
+const mehmet = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
 
 const base = {
   id: 5, name: 'Sepet', created_by: 1, created_by_name: 'Ayse', version: 3, channels: ['sms'], brief: 'b',
@@ -107,4 +108,85 @@ it('aborts the content stream when leaving the page', async () => {
   expect(signal.aborted).toBe(false)
   w.unmount()
   expect(signal.aborted).toBe(true)
+})
+
+it('shows start to an approver, disabled with a reason to the team lead on their own, and not to an editor', async () => {
+  const m = await setup(mehmet, { status: 'approved' })
+  expect(m.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
+
+  const z = await setup(zeynep, { created_by: 4, status: 'approved' })
+  expect(z.get('[data-test="start"]').attributes('disabled')).toBeDefined()
+  expect(z.get('[data-test="start-reason"]').text()).toBe(tr.start.ownCampaign)
+
+  const a = await setup(ayse, { status: 'approved' })
+  expect(a.find('[data-test="start"]').exists()).toBe(false)
+})
+
+it('asks before starting and sends nothing when cancelled', async () => {
+  const confirm = vi.fn((_message?: string) => false)
+  vi.stubGlobal('confirm', confirm)
+  const w = await setup(mehmet, { status: 'approved' }, {
+    'POST /api/campaigns/5/start': () => json(200, { campaign: { ...base, status: 'sending' } }),
+  })
+  await w.get('[data-test="start"]').trigger('click')
+  await flushPromises()
+  expect(confirm).toHaveBeenCalledWith(tr.send.startConfirm)
+  expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/start')).toBe(false)
+
+  confirm.mockReturnValue(true)
+  await w.get('[data-test="start"]').trigger('click')
+  await flushPromises()
+  expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/start')).toBe(true)
+  expect(w.text()).toContain(tr.send.sending)
+})
+
+it('lets the owner stop a sending campaign after warning it cannot be restarted', async () => {
+  const confirm = vi.fn((_message?: string) => false)
+  vi.stubGlobal('confirm', confirm)
+  const w = await setup(ayse, { status: 'sending' }, {
+    'POST /api/campaigns/5/stop': () => json(200, { campaign: { ...base, status: 'stopped' } }),
+  })
+  expect(w.text()).toContain(tr.send.sending)
+  await w.get('[data-test="stop"]').trigger('click')
+  await flushPromises()
+  expect(confirm.mock.calls[0]?.[0]).toContain('Durdurulan g\u00f6nderim yeniden ba\u015flat\u0131lamaz; birka\u00e7 mesaj yine de gidebilir')
+  expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/stop')).toBe(false)
+
+  confirm.mockReturnValue(true)
+  await w.get('[data-test="stop"]').trigger('click')
+  await flushPromises()
+  expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/stop')).toBe(true)
+  expect(w.find('[data-test="stop"]').exists()).toBe(false)
+})
+
+it('does not offer stop to an editor who is not the owner', async () => {
+  const w = await setup({ ...ayse, id: 9 }, { status: 'sending' })
+  expect(w.find('[data-test="stop"]').exists()).toBe(false)
+})
+
+it('shows when a campaign completed', async () => {
+  const w = await setup(ayse, { status: 'completed' }, {})
+  expect(w.get('[data-test="send-state"]').text()).toContain(tr.status.completed)
+})
+
+it('shows render_too_long with the field and its length', async () => {
+  const w = await setup(mehmet, { status: 'pending_approval' }, {
+    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { sms_body: '168/160' } } }),
+  })
+  await w.get('[data-test="approve"]').trigger('click')
+  await flushPromises()
+  const alert = w.get('[role="alert"]').text()
+  expect(alert).toContain(tr.errors.render_too_long)
+  expect(alert).toContain(`${tr.composer.content.sms_body}: 168/160`)
+})
+
+it('shows audience_empty with the channel', async () => {
+  const w = await setup(mehmet, { status: 'pending_approval', channels: ['sms', 'email'] }, {
+    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'audience_empty', message: 'x', fields: { 'audience.email': 'empty' } } }),
+  })
+  await w.get('[data-test="approve"]').trigger('click')
+  await flushPromises()
+  const alert = w.get('[role="alert"]').text()
+  expect(alert).toContain(tr.errors.audience_empty)
+  expect(alert).toContain(tr.channels.email)
 })

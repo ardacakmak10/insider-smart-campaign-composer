@@ -154,3 +154,20 @@ it('goes back to idle when the stream is aborted', async () => {
   expect(s.stream).toBe('idle')
   expect(s.streamError).toBeNull()
 })
+
+it('starts and stops with a bodyless POST and takes the returned campaign', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'sending', version: 4 } }))
+  await s.start()
+  expect(fn.mock.calls[1]?.[0]).toBe('/api/campaigns/5/start')
+  expect(fn.mock.calls[1]?.[1]?.method).toBe('POST')
+  expect(fn.mock.calls[1]?.[1]?.body).toBeUndefined()
+  expect(s.campaign?.status).toBe('sending')
+
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'stopped', version: 5 } }))
+  await s.stop()
+  expect(fn.mock.calls[2]?.[0]).toBe('/api/campaigns/5/stop')
+  expect(fn.mock.calls[2]?.[1]?.method).toBe('POST')
+  expect(s.campaign?.status).toBe('stopped')
+})

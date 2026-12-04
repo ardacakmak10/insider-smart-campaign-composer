@@ -31,3 +31,12 @@ export function decideBlockReason(u: User, c: Owned): string | null {
   if (c.status !== 'pending_approval') return 'decide.notPending'
   return null
 }
+
+// startBlockReason, kullanicinin neden gonderimi baslatamayacagini tr.json
+// anahtari olarak doner; baslatabiliyorsa null. Kural onayla aynidir (D21).
+export function startBlockReason(u: User, c: Owned): string | null {
+  if (!has(u, 'approver')) return 'start.notApprover'
+  if (c.created_by === u.id) return 'start.ownCampaign'
+  if (c.status !== 'approved') return 'start.notApproved'
+  return null
+}

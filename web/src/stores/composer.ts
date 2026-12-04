@@ -63,6 +63,9 @@ export const useComposerStore = defineStore('composer', () => {
   // Karar onaylayicinin inceledigi surumle gider (D53).
   const approve = () => versioned('/approve')
   const reject = (reason: string) => versioned('/reject', { reason })
+  // Baslat ve durdur surume bagli degildir (D55); govde gonderilmez.
+  const start = () => call('/start', { method: 'POST' })
+  const stop = () => call('/stop', { method: 'POST' })
 
   async function events(): Promise<CampaignEvent[]> {
     const res = await apiFetch<{ events: CampaignEvent[] }>(`/campaigns/${current().id}/events`)
@@ -129,6 +132,6 @@ export const useComposerStore = defineStore('composer', () => {
   return {
     campaign, stream, streamError, live,
     load, patch, generateSegment, acceptSuggestion, generateContent, confirmContent,
-    submit, approve, reject, events,
+    submit, approve, reject, start, stop, events,
   }
 })
