@@ -16,7 +16,7 @@ const props = defineProps<{
   readonly: boolean
   errors: FieldError[] | null
 }>()
-const emit = defineEmits<{ 'update:field': [field: ContentField, value: string] }>()
+const emit = defineEmits<{ 'update:field': [field: ContentField, value: string]; commit: [] }>()
 
 const tab = ref<Channel>(props.channels[0] ?? 'sms')
 watch(() => props.channels, (chs) => {
@@ -52,6 +52,7 @@ const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === f)?.m
         :value="values[f] ?? ''"
         :readonly="readonly"
         @input="emit('update:field', f, ($event.target as HTMLTextAreaElement).value)"
+        @change="emit('commit')"
       />
       <small :data-test="`counter-${f}`" :class="{ over: length(f) > LIMITS[f] }">
         {{ t('composer.content.counter', { n: length(f), max: LIMITS[f] }) }}

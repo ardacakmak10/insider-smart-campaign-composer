@@ -347,3 +347,46 @@ it('follows a scheduled campaign live and reloads when it starts', async () => {
   expect(w.get('[data-test="send-state"]').text()).toContain(tr.send.sending)
   expect(w.find('[data-test="dashboard"]').exists()).toBe(true)
 })
+
+// --- otomatik kayit (plan 09) ---
+it('saves an edited field when it loses focus', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+  })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  await field.trigger('change')
+  await flushPromises()
+  const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, sms_body: 'Yeni' })
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeUndefined()
+})
+
+it('saves the name when it loses focus', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, name: 'Yeni ad' } }),
+  })
+  const name = w.get('[data-test="name"]')
+  await name.setValue('Yeni ad')
+  await name.trigger('change')
+  await flushPromises()
+  const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, name: 'Yeni ad' })
+})
+
+// Review Focus 1: the blur save and the button click race.
+it('waits for the pending save before composing', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, sms_body: 'Yeni', status: 'pending_approval' } }),
+  })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  void field.trigger('change')
+  void w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  const calls = w.fn.mock.calls.filter(([, i]) => i?.method).map(([u, i]) => `${i?.method} ${u}`)
+  expect(calls).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+  const submit = w.fn.mock.calls.find(([u]) => u === '/api/campaigns/5/submit')
+  expect(JSON.parse(submit?.[1]?.body as string)).toEqual({ version: 4 })
+})

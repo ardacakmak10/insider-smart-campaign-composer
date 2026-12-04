@@ -136,6 +136,7 @@ onBeforeUnmount(() => streamCtrl?.abort())
 
 // flow tek butonun akisidir: kaydet, kitle, icerik, onaya gonder (D62).
 async function flow() {
+  await pendingSave
   streamCtrl = new AbortController()
   const fields = { ...edits, brief: brief.value } as EditFields
   await composer.compose(fields, streamCtrl.signal)
@@ -153,6 +154,25 @@ const accept = (i: number) => run(async () => {
   await composer.acceptSuggestion(i)
   if (unmapped.value.length === 0) await flow()
 })
+
+// autosave alandan cikinca duzenlemeyi kaydeder; butonu pasiflestirmez. Kayitlar
+// sirayla gider ve akis bekleyen kaydi bekler: ayni version'la iki istek gitmez.
+// Kayit surerken yazilan karakter kaybolmasin diye yalnizca degeri ayni kalan alan duzenlemeden cikar.
+let pendingSave: Promise<void> = Promise.resolve()
+function autosave() {
+  if (!editable.value || busy.value || streaming.value || !dirty.value) return
+  pendingSave = pendingSave.then(async () => {
+    // Siradaki kayit, sirasi geldiginde kalan duzenlemeyi alir; kalmadiysa istek gitmez.
+    if (!dirty.value) return
+    const snap = { ...edits }
+    try {
+      await composer.patch(snap as EditFields)
+      for (const [k, v] of Object.entries(snap)) if (edits[k as keyof typeof edits] === v) delete edits[k as keyof typeof edits]
+    } catch (e) {
+      error.value = describe(e)
+    }
+  })
+}
 
 // edit, kayitli degerden farkli olani duzenleme sayar; ayni degere donen alan
 // duzenlemeden cikar (degismeyen kayit onay bekleyen kampanyayi taslaga cekmesin).
@@ -219,6 +239,7 @@ onMounted(async () => {
           :placeholder="t('composer.name')"
           :aria-label="t('composer.name')"
           @input="edit('name', ($event.target as HTMLInputElement).value)"
+          @change="autosave"
         />
         <h1 v-else>{{ c.name || t('list.untitled') }}</h1>
         <span class="status">{{ t(`status.${c.status}`) }}</span>
@@ -261,6 +282,7 @@ onMounted(async () => {
             :readonly="!editable || streaming"
             :errors="streaming ? null : c.content_errors"
             @update:field="edit"
+            @commit="autosave"
           />
         </section>
 
