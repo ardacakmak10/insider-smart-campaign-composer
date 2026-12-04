@@ -26,7 +26,7 @@ func newSeeder(t *testing.T) (seed.Seeder, *pgxpool.Pool, *clock.Fake) {
 	url, pool := dbtest.New(t)
 	require.NoError(t, db.MigrateUp(url, migrations.FS))
 	clk := clock.NewFake(seedT0)
-	return seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234"}, pool, clk
+	return seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234", Customers: 50}, pool, clk
 }
 
 func count(t *testing.T, pool *pgxpool.Pool, table string) int {
@@ -59,6 +59,9 @@ func TestSeeder_CreatesDemoAccountsThatCanLogIn(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, sum.Skipped)
 	assert.Equal(t, 4, sum.Users)
+	assert.Equal(t, 50, sum.Customers)
+	assert.Equal(t, 50, count(t, pool, "customers"))
+	assert.Equal(t, sum.Events, count(t, pool, "customer_events"))
 
 	users := repository.NewUserStore(pool)
 	authSvc := service.NewAuthService(users, repository.NewSessionStore(pool), clk, time.Hour, service.NewLoginLimiter(10, clk))
@@ -79,6 +82,7 @@ func TestSeeder_IsIdempotent(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, sum.Skipped)
 	assert.Equal(t, 4, count(t, pool, "users"))
+	assert.Equal(t, 50, count(t, pool, "customers"))
 }
 
 func TestSeeder_ResetReseeds(t *testing.T) {
@@ -97,4 +101,52 @@ func TestSeeder_ResetReseeds(t *testing.T) {
 	assert.False(t, sum.Skipped)
 	assert.Equal(t, 4, count(t, pool, "users"))
 	assert.Equal(t, 0, count(t, pool, "sessions"))
+	assert.Equal(t, 50, count(t, pool, "customers"))
+}
+
+// Musteri id'leri e-postadaki numarayla ayni olmali; seed'den sonra eklenen
+// musteri id cakismasi yasamamali.
+func TestSeeder_CustomerIDsMatchEmailsAndSequenceAdvances(t *testing.T) {
+	s, pool, _ := newSeeder(t)
+	_, err := s.Run(context.Background(), false)
+	require.NoError(t, err)
+
+	var email string
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT email FROM customers WHERE id = 42`).Scan(&email))
+	assert.Contains(t, email, "musteri00042@")
+
+	var id int64
+	require.NoError(t, pool.QueryRow(context.Background(),
+		`INSERT INTO customers (first_name, last_name, email, phone, city, birth_date, language,
+		   created_at, sms_consent, email_consent, consent_updated_at)
+		 VALUES ('Yeni', 'Musteri', 'yeni@example.com', '+905329999999', 'Ankara', '1990-01-01', 'tr',
+		   $1, true, true, $1) RETURNING id`, seedT0).Scan(&id))
+	assert.Equal(t, int64(51), id)
+}
+
+// Bolum 14'teki ornek brief'in derlenmis sorgusu; seed her kanalda yuzlerce
+// kisilik kitle vermeli (D42).
+func TestSeeder_ExampleBriefAudienceIsHundredsPerChannel(t *testing.T) {
+	s, pool, _ := newSeeder(t)
+	s.Customers = 5000
+	_, err := s.Run(context.Background(), false)
+	require.NoError(t, err)
+
+	anchor := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, consent := range []string{"sms_consent", "email_consent"} {
+		var n int
+		require.NoError(t, pool.QueryRow(context.Background(), `
+			SELECT count(*) FROM customers c
+			WHERE c.`+consent+`
+			  AND c.city = $1
+			  AND EXISTS (SELECT 1 FROM customer_events e
+			              WHERE e.customer_id = c.id AND e.type = 'cart_add'
+			                AND e.occurred_at >= $2::timestamptz - make_interval(days => $3))
+			  AND NOT EXISTS (SELECT 1 FROM customer_events e
+			              WHERE e.customer_id = c.id AND e.type = 'purchase'
+			                AND e.occurred_at >= $2::timestamptz - make_interval(days => $3))`,
+			"\u0130stanbul", anchor, 30).Scan(&n))
+		assert.GreaterOrEqual(t, n, 200, consent)
+		assert.Less(t, n, 1000, consent)
+	}
 }

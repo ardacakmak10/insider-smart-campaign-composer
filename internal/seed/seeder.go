@@ -3,6 +3,7 @@ package seed
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/auth"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
@@ -13,13 +14,18 @@ type Seeder struct {
 	Store        repository.SeedStore
 	Clock        clock.Clock
 	DemoPassword string
+	// Customers: uretilecek musteri sayisi (scc seed: DefaultCustomers).
+	Customers int
 }
 
 // Summary, bir seed calismasinin sonucudur. Skipped: veri zaten vardi, hicbir
 // sey yazilmadi.
 type Summary struct {
-	Skipped bool
-	Users   int
+	Skipped   bool
+	Users     int
+	Customers int
+	Events    int
+	Anchor    time.Time
 }
 
 // Run, demo verisini yazar. reset=false iken kullanici varsa dokunmaz; boylece
@@ -54,6 +60,18 @@ func (s Seeder) Run(ctx context.Context, reset bool) (Summary, error) {
 			}
 			sum.Users++
 		}
+
+		// Anchor: bugunun basi (UTC). Olaylar buna gore "son 30 gun" vb. dagilir;
+		// gunler gectikce pencereler kayar, `make reseed` veriyi tazeler.
+		sum.Anchor = now.UTC().Truncate(24 * time.Hour)
+		data := Generate(s.Customers, sum.Anchor)
+		if err := tx.CopyCustomers(ctx, data.Customers); err != nil {
+			return fmt.Errorf("musteriler yazilamadi: %w", err)
+		}
+		if err := tx.CopyEvents(ctx, data.Events); err != nil {
+			return fmt.Errorf("musteri olaylari yazilamadi: %w", err)
+		}
+		sum.Customers, sum.Events = len(data.Customers), len(data.Events)
 		return nil
 	})
 	if err != nil {

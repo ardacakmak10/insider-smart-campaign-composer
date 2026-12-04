@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
@@ -21,7 +22,8 @@ func runSeed(ctx context.Context, cfg config.Config, log *slog.Logger, reset boo
 	}
 	defer pool.Close()
 
-	s := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clock.System{}, DemoPassword: cfg.Seed.DemoPassword}
+	s := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clock.System{}, DemoPassword: cfg.Seed.DemoPassword,
+		Customers: seed.DefaultCustomers}
 	sum, err := s.Run(ctx, reset)
 	if err != nil {
 		return err
@@ -30,6 +32,7 @@ func runSeed(ctx context.Context, cfg config.Config, log *slog.Logger, reset boo
 		log.Info("seed atlandi: veri zaten var (sifirlamak icin: make reseed)")
 		return nil
 	}
-	log.Info("seed tamam", "reset", reset, "users", sum.Users)
+	log.Info("seed tamam", "reset", reset, "users", sum.Users, "customers", sum.Customers,
+		"events", sum.Events, "anchor", sum.Anchor.Format(time.DateOnly))
 	return nil
 }

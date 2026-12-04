@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -123,8 +124,46 @@ func TestMigrations_UpDownUp(t *testing.T) {
 	var tables int
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT count(*) FROM information_schema.tables
-		 WHERE table_schema = 'public' AND table_name IN ('users', 'sessions')`).Scan(&tables))
+		 WHERE table_schema = 'public' AND table_name IN ('users', 'sessions', 'customers', 'customer_events')`).Scan(&tables))
 	assert.Equal(t, 0, tables, "down tum tablolari silmeli")
 
 	require.NoError(t, m.Up(), "down'dan sonra up tekrar calismali")
+}
+
+func TestMigrations_CustomerChecks(t *testing.T) {
+	ctx := context.Background()
+	url, pool := dbtest.New(t)
+	require.NoError(t, db.MigrateUp(url, migrations.FS))
+
+	customer := func(id int, first, phone, lang string) error {
+		_, err := pool.Exec(ctx,
+			`INSERT INTO customers (id, first_name, last_name, email, phone, city, birth_date, language,
+			   created_at, sms_consent, email_consent, consent_updated_at)
+			 VALUES ($1, $2, 'Test', $5, $3, 'Ankara', '1990-01-01', $4,
+			   '2026-01-01T00:00:00Z', true, true, '2026-01-01T00:00:00Z')`,
+			id, first, phone, lang, fmt.Sprintf("m%d@example.com", id))
+		return err
+	}
+	require.NoError(t, customer(1, "", "+905321234567", "tr"), "bos first_name kabul edilmeli")
+	assert.Error(t, customer(2, "Ali", "+905321234568", "de"), "gecersiz dil reddedilmeli")
+	assert.Error(t, customer(3, "Ali", "05321234569", "tr"), "E.164 olmayan telefon reddedilmeli")
+
+	event := func(typ string, amount any) error {
+		_, err := pool.Exec(ctx,
+			`INSERT INTO customer_events (customer_id, type, occurred_at, amount)
+			 VALUES (1, $1, '2026-11-20T10:00:00Z', $2::numeric)`, typ, amount)
+		return err
+	}
+	assert.NoError(t, event("purchase", "149.90"))
+	assert.Error(t, event("purchase", nil), "tutarsiz purchase reddedilmeli")
+	assert.Error(t, event("purchase", "0"), "sifir tutarli purchase reddedilmeli")
+	assert.Error(t, event("cart_add", "10"), "purchase disinda tutar reddedilmeli")
+	assert.Error(t, event("refund", nil), "gecersiz olay tipi reddedilmeli")
+	assert.NoError(t, event("product_view", nil))
+
+	_, err := pool.Exec(ctx, `DELETE FROM customers WHERE id = 1`)
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM customer_events`).Scan(&n))
+	assert.Equal(t, 0, n, "musteri silinince olaylari da silinmeli")
 }
