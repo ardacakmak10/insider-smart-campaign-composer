@@ -31,3 +31,11 @@ func TestBodyHTML_EscapesAndKeepsLineBreaks(t *testing.T) {
 	got := content.BodyHTML("<script>x</script> & \"q\"\r\nikinci\nucuncu")
 	assert.Equal(t, "&lt;script&gt;x&lt;/script&gt; &amp; &#34;q&#34;<br>ikinci<br>ucuncu", got)
 }
+
+func TestEffectiveLengths(t *testing.T) {
+	got := content.EffectiveLengths(content.Lengths{})
+	assert.Equal(t, content.Lengths{FirstName: 18, City: 10}, got, "fallback texts")
+	got = content.EffectiveLengths(content.Lengths{FirstName: 30, City: 4})
+	assert.Equal(t, content.Lengths{FirstName: 30, City: 10}, got)
+	assert.Equal(t, content.WorstCaseLength("{{first_name}} {{city}}", content.Lengths{FirstName: 30}), 30+1+10)
+}

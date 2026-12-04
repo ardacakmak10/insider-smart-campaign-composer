@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"html"
 	"strings"
+	"unicode/utf8"
 )
 
 //go:embed data/fallbacks.json
@@ -64,4 +65,14 @@ func valueOr(v, name string) string {
 func BodyHTML(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	return strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
+}
+
+// EffectiveLengths her placeholder icin limit kontrolunde sayilan uzunluktur:
+// max(kitledeki en uzun deger, yedek metin) (D20). Arayuzdeki canli sayac da
+// bunu kullanir.
+func EffectiveLengths(l Lengths) Lengths {
+	return Lengths{
+		FirstName: max(l.FirstName, utf8.RuneCountInString(Fallback(PlaceholderFirstName))),
+		City:      max(l.City, utf8.RuneCountInString(Fallback(PlaceholderCity))),
+	}
 }

@@ -57,8 +57,8 @@ type Content struct {
 
 // Lengths segment kitlesindeki en uzun placeholder degerlerinin rune sayisidir.
 type Lengths struct {
-	FirstName int
-	City      int
+	FirstName int `json:"first_name"`
+	City      int `json:"city"`
 }
 
 // FieldError bir icerik alanindaki dogrulama hatasidir. Message ASCII'dir.
@@ -144,13 +144,14 @@ func Validate(c Content, channels []string, l Lengths) []FieldError {
 // WorstCaseLength metnin rune sayisidir; her izinli placeholder yerine
 // max(kitledeki en uzun deger, yedek metin) uzunlugu sayilir (D20).
 func WorstCaseLength(text string, l Lengths) int {
+	eff := EffectiveLengths(l)
 	n := 0
 	for _, part := range split(text) {
 		switch part.placeholder {
 		case PlaceholderFirstName:
-			n += max(l.FirstName, utf8.RuneCountInString(Fallback(PlaceholderFirstName)))
+			n += eff.FirstName
 		case PlaceholderCity:
-			n += max(l.City, utf8.RuneCountInString(Fallback(PlaceholderCity)))
+			n += eff.City
 		default:
 			n += utf8.RuneCountInString(part.text)
 		}
