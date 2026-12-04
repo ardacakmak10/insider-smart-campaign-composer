@@ -54,11 +54,12 @@ func (a campaignAPI) statsStream(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if settled(st) {
-			<-ctx.Done()
-			return
+			t.Stop()
 		}
 		select {
 		case <-ctx.Done():
+			return
+		case <-a.shutdown:
 			return
 		case <-t.C:
 		}

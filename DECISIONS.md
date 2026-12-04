@@ -754,3 +754,22 @@ mock-provider (healthz) → worker
 - **CI:** GitHub Actions her push ve pull request'te yalnızca `make test`'i çalıştırır (Docker
   içinde, API key'siz). Smoke CI'da çalışmaz; nginx ya da compose değişince yerelde çalıştırılır.
 - **Tetikleyen:** Plan 08.
+
+## D61. Plan 07 ve 08 incelemelerinden ertelenen düzeltmeler
+- **Zamanlama sırası:** `scheduled_at` kontrolü yetki, kayıt ve durum kontrolünden sonra yapılır;
+  editör ya da olmayan kampanya geçmiş saatle de 403/404 alır. `"scheduled_at": null` alanın hiç
+  gelmemesiyle aynıdır: gönderim hemen başlar (D60).
+- **Saat seçici:** Panel açıkken saat 30 sn'de bir ilerler; seçilen saat geçerse "Zamanla" pasifleşir.
+  Zamanlanmış kampanyayı durdururken uyarı, henüz mesaj gitmediğini söyler.
+- **429 bandı:** Bant Retry-After'ın tamamını değil, `paused_until`'a kalan süreyi gösterir.
+- **Bağlantı:** Akış ilk kez açılırken "Bağlanılıyor…" yazar; "Yeniden bağlanılıyor…" yalnızca kopmadan
+  sonradır.
+- **İzin geri çekme:** Atlanan (`skipped_no_consent`) satırın önceki hata kodu silinir; son hali hata
+  olmadığı için "Son hatalar"da görünmez.
+- **Devralma:** Yeni dispatcher kanalın 429 duraklamasını okuyamazsa lock'u bırakır ve sonraki adımda
+  baştan dener; duraklama okunmadan claim etmez (D59).
+- **Kapanış:** api kapanırken açık canlı özet akışları hemen biter; kapanış onları beklemez.
+  Tarayıcının `EventSource`'u yeni api'ye yeniden bağlanır.
+- **Smoke:** Hem zamanlanmış hem gönderimi süren kampanyanın durdurulması HTTP üzerinden denenir.
+- **Tetikleyen:** Plan 07 ve 08 son incelemelerinin Minor bulguları. Kullanıcı hepsinin yapılmasını
+  istedi.

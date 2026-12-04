@@ -29,6 +29,8 @@ type Deps struct {
 	StatsInterval time.Duration
 	// SSEHeartbeat icerik akisinda bos bekleme yorumlarinin araligi; 0 ise 15 sn.
 	SSEHeartbeat time.Duration
+	// Shutdown kapaninca acik canli ozet akislari biter; kapanis onlari beklemez.
+	Shutdown <-chan struct{}
 }
 
 func NewRouter(d Deps) http.Handler {
@@ -57,7 +59,7 @@ func NewRouter(d Deps) http.Handler {
 			authed.Use(RequireAuth(d.Auth, d.Logger))
 			authed.Post("/auth/logout", logout(d.Auth, d.CookieSecure, d.Logger))
 			authed.Get("/me", me)
-			authed.Route("/campaigns", campaignAPI{svc: d.Campaigns, statsSvc: d.Stats, statsEvery: d.StatsInterval, log: d.Logger, heartbeat: d.SSEHeartbeat}.routes)
+			authed.Route("/campaigns", campaignAPI{svc: d.Campaigns, statsSvc: d.Stats, statsEvery: d.StatsInterval, shutdown: d.Shutdown, log: d.Logger, heartbeat: d.SSEHeartbeat}.routes)
 		})
 	})
 

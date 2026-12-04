@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { t } from '../../i18n'
 import { canStop, scheduleBlockReason, startBlockReason } from '../../permissions'
 import type { User } from '../../stores/auth'
@@ -17,7 +17,12 @@ const stoppable = computed(
 )
 // Tarayicinin yerel saati (datetime-local); gonderirken UTC'ye cevrilir.
 const scheduleAt = ref('')
-const scheduleBlock = computed(() => scheduleBlockReason(scheduleAt.value, new Date()))
+// now 30 sn'de bir ilerler: secilen saat panel acikken gecerse buton pasiflesir.
+const now = ref(new Date())
+let tick: ReturnType<typeof setInterval> | undefined
+onMounted(() => (tick = setInterval(() => (now.value = new Date()), 30_000)))
+onUnmounted(() => clearInterval(tick))
+const scheduleBlock = computed(() => scheduleBlockReason(scheduleAt.value, now.value))
 
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })

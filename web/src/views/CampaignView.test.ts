@@ -262,7 +262,10 @@ it('connects the dashboard again when coming back to the same campaign', async (
 
 // Review Focus 5.
 it('follows a scheduled campaign live and reloads when it starts', async () => {
-  const w = await setup(ayse, { status: 'scheduled', scheduled_at: '2026-12-05T07:00:00Z' })
+  let status = 'scheduled'
+  const w = await setup(ayse, {}, {
+    'GET /api/campaigns/5': () => json(200, { campaign: { ...base, status, scheduled_at: '2026-12-05T07:00:00Z' } }),
+  })
   const es = FakeEventSource.last()
   expect(es.url).toBe('/api/campaigns/5/stats/stream')
   const summary = {
@@ -275,7 +278,10 @@ it('follows a scheduled campaign live and reloads when it starts', async () => {
   expect(w.find('[data-test="dashboard"]').exists()).toBe(false)
   const loads = () => w.fn.mock.calls.filter(([url]) => url === '/api/campaigns/5').length
   expect(loads()).toBe(1)
+  status = 'sending'
   es.emit('stats', { ...summary, status: 'sending' })
   await flushPromises()
   expect(loads()).toBe(2)
+  expect(w.get('[data-test="send-state"]').text()).toContain(tr.send.sending)
+  expect(w.find('[data-test="dashboard"]').exists()).toBe(true)
 })

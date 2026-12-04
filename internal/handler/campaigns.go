@@ -23,8 +23,10 @@ type campaignAPI struct {
 	statsSvc *service.StatsService
 	// statsEvery canli ozetin araligi; 0 ise 1 sn.
 	statsEvery time.Duration
-	log        *slog.Logger
-	heartbeat  time.Duration
+	// shutdown kapaninca canli ozet akisi biter; nil ise hic kapanmaz.
+	shutdown  <-chan struct{}
+	log       *slog.Logger
+	heartbeat time.Duration
 }
 
 func (a campaignAPI) routes(r chi.Router) {
@@ -339,6 +341,8 @@ func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, scheduled := body["scheduled_at"]
+	// null, alanin hic gelmemesiyle aynidir: hemen baslatir.
+	scheduled = scheduled && string(bytes.TrimSpace(raw)) != "null"
 	delete(body, "scheduled_at")
 	if len(body) > 0 {
 		bad := map[string]string{}

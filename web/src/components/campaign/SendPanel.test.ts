@@ -61,3 +61,12 @@ it('asks to cancel the schedule without warning about sent messages', async () =
   expect(confirm).toHaveBeenCalledWith(tr.send.cancelScheduleConfirm)
   expect(w.emitted('stop')).toHaveLength(1)
 })
+
+it('blocks a chosen time once it passes while the panel stays open', async () => {
+  const w = panel()
+  await w.get('[data-test="schedule-at"]').setValue('2026-12-04T12:01')
+  expect(w.get('[data-test="schedule"]').attributes('disabled')).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(2 * 60_000)
+  expect(w.get('[data-test="schedule"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.past)
+})

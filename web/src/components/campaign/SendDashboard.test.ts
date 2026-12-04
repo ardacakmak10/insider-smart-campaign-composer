@@ -88,3 +88,14 @@ it('names a 429 wait and falls back to the raw code for an unknown one', () => {
   expect(rows[2]!.text()).toContain('brand_new')
   expect(rows[2]!.text()).not.toContain('dashboard.code')
 })
+
+it('counts the 429 pause down from the summary time, not the full Retry-After', () => {
+  const ch = stats().channels[0]!
+  const w = mountWith(stats({ channels: [{ ...ch, paused_until: '2026-12-04T10:00:15Z', last_retry_after_ms: 30000 }] }))
+  expect(w.get('[data-test="band-sms"]').text()).toBe(t('dashboard.paused', { channel: tr.channels.sms, sec: 5 }))
+})
+
+it('says connecting before the first summary of a stream', () => {
+  const w = mountWith(stats(), 'connecting')
+  expect(w.get('[data-test="connection"]').text()).toBe(tr.dashboard.connection.connecting)
+})

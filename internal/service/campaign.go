@@ -297,17 +297,16 @@ const maxScheduleAhead = 30 * 24 * time.Hour
 // Schedule onaylanmis kampanyayi ileri bir saate zamanlar; yetki Start ile aynidir.
 // Saat gelecekte ve en fazla 30 gun sonra olmali.
 func (s *CampaignService) Schedule(ctx context.Context, u domain.User, id int64, at time.Time) (domain.Campaign, error) {
-	now := s.clk.Now()
-	switch {
-	case !at.After(now):
-		return domain.Campaign{}, &ValidationError{Fields: map[string]string{"scheduled_at": "gecmis"}}
-	case at.After(now.Add(maxScheduleAhead)):
-		return domain.Campaign{}, &ValidationError{Fields: map[string]string{"scheduled_at": "en fazla 30 gun"}}
-	}
-	at = at.UTC()
+	// Saat, yetki ve durumdan sonra bakilir: 403/404/409 gizlenmez.
 	return s.transition(ctx, u, id, canStart, []string{domain.StatusApproved},
 		func(ctx context.Context, id, actor int64, now time.Time) (domain.Campaign, error) {
-			return s.store.Schedule(ctx, id, actor, at, now)
+			switch {
+			case !at.After(now):
+				return domain.Campaign{}, &ValidationError{Fields: map[string]string{"scheduled_at": "gecmis"}}
+			case at.After(now.Add(maxScheduleAhead)):
+				return domain.Campaign{}, &ValidationError{Fields: map[string]string{"scheduled_at": "en fazla 30 gun"}}
+			}
+			return s.store.Schedule(ctx, id, actor, at.UTC(), now)
 		})
 }
 
