@@ -1,0 +1,326 @@
+{
+  "valid": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": [
+              {
+                "kind": "attribute",
+                "field": "city",
+                "op": "eq",
+                "value": "İstanbul"
+              },
+              {
+                "kind": "event",
+                "event": "cart_add",
+                "mode": "did",
+                "within_days": 30,
+                "min_count": 1
+              },
+              {
+                "kind": "event",
+                "event": "purchase",
+                "mode": "did_not",
+                "within_days": 30,
+                "min_count": null
+              }
+            ]
+          },
+          "unmapped": [],
+          "campaign_name": "Sepet hatırlatması"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  },
+  "unmapped": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": [
+              {
+                "kind": "attribute",
+                "field": "city",
+                "op": "eq",
+                "value": "İstanbul"
+              },
+              {
+                "kind": "event",
+                "event": "cart_add",
+                "mode": "did",
+                "within_days": 30,
+                "min_count": 1
+              },
+              {
+                "kind": "event",
+                "event": "purchase",
+                "mode": "did_not",
+                "within_days": 30,
+                "min_count": null
+              }
+            ]
+          },
+          "unmapped": [
+            {
+              "phrase": "VIP",
+              "reason": "Katalogda VIP seviyesi yok.",
+              "suggestion": {
+                "kind": "event",
+                "event": "purchase",
+                "mode": "did",
+                "within_days": 90,
+                "min_count": 5
+              }
+            }
+          ],
+          "campaign_name": "Sepet hatırlatması"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  },
+  "forbidden_field": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": [
+              {
+                "kind": "attribute",
+                "field": "gender",
+                "op": "eq",
+                "value": "female"
+              }
+            ]
+          },
+          "unmapped": [],
+          "campaign_name": "Sepet hatırlatması"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  },
+  "over_limit": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": [
+              {
+                "kind": "attribute",
+                "field": "city",
+                "op": "eq",
+                "value": "İstanbul"
+              },
+              {
+                "kind": "event",
+                "event": "cart_add",
+                "mode": "did",
+                "within_days": 30,
+                "min_count": 1
+              },
+              {
+                "kind": "event",
+                "event": "purchase",
+                "mode": "did_not",
+                "within_days": 30,
+                "min_count": null
+              }
+            ]
+          },
+          "unmapped": [],
+          "campaign_name": "Sepet hatırlatması"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}! Yeni sezon ürünlerimiz {{city}} mağazalarımızda ve sitemizde: montlar, botlar, kazaklar ve aksesuarlar. Hepsi ilk alışverişte ücretsiz kargo ve kolay iade ile seni bekliyor.",
+          "email_subject": "Yeni sezon geldi, {{first_name}}",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  },
+  "repair": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": [
+              {
+                "kind": "attribute",
+                "field": "city",
+                "op": "eq",
+                "value": "Atlantis"
+              }
+            ]
+          },
+          "unmapped": [],
+          "campaign_name": "Sepet hatırlatması"
+        }
+      },
+      {
+        "json": {
+          "segment": {
+            "conditions": [
+              {
+                "kind": "attribute",
+                "field": "city",
+                "op": "eq",
+                "value": "İstanbul"
+              },
+              {
+                "kind": "event",
+                "event": "cart_add",
+                "mode": "did",
+                "within_days": 30,
+                "min_count": 1
+              },
+              {
+                "kind": "event",
+                "event": "purchase",
+                "mode": "did_not",
+                "within_days": 30,
+                "min_count": null
+              }
+            ]
+          },
+          "unmapped": [],
+          "campaign_name": "Sepet hatırlatması"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, {{vip_level}} üyemiz olarak puanların seni bekliyor!",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      },
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  },
+  "broken_json": {
+    "segment": [
+      {
+        "raw": "{\"segment\":{\"conditions\":["
+      }
+    ],
+    "content": [
+      {
+        "raw": "{\"sms_body\":\"Merha"
+      }
+    ]
+  },
+  "timeout": {
+    "segment": [],
+    "content": []
+  },
+  "refusal": {
+    "segment": [
+      {
+        "raw": "",
+        "stop": "refusal"
+      }
+    ],
+    "content": [
+      {
+        "raw": "{\"sms_body\":\"Merhaba",
+        "stop": "refusal"
+      }
+    ]
+  },
+  "max_tokens": {
+    "segment": [
+      {
+        "raw": "{\"segment\":{\"conditions\":[{\"kind\":",
+        "stop": "max_tokens"
+      }
+    ],
+    "content": [
+      {
+        "raw": "{\"sms_body\":\"Merhaba {{first",
+        "stop": "max_tokens"
+      }
+    ]
+  },
+  "injection": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": []
+          },
+          "unmapped": [],
+          "campaign_name": "Herkese kampanya"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  },
+  "empty_conditions": {
+    "segment": [
+      {
+        "json": {
+          "segment": {
+            "conditions": []
+          },
+          "unmapped": [],
+          "campaign_name": "Merhaba"
+        }
+      }
+    ],
+    "content": [
+      {
+        "json": {
+          "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
+          "email_subject": "{{first_name}}, sepetin için %30 indirim",
+          "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        }
+      }
+    ]
+  }
+}
