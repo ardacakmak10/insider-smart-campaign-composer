@@ -66,3 +66,11 @@ func TestAudienceService_RejectsZeroSegment(t *testing.T) {
 	require.True(t, errors.As(err, &ve), "%v", err)
 	assert.Contains(t, ve.Fields, "segment")
 }
+
+func TestAudienceService_PlaceholderLengths_ZeroSegment(t *testing.T) {
+	svc := service.NewAudienceService(nil, clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), time.UTC)
+	_, err := svc.PlaceholderLengths(context.Background(), segment.Valid{})
+	var ve *service.ValidationError
+	require.ErrorAs(t, err, &ve)
+	assert.Contains(t, ve.Fields, "segment")
+}

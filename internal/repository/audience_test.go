@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
@@ -199,4 +200,28 @@ func TestAudience_EmptyResultCountsZero(t *testing.T) {
 		segment.Compile(mustParse(t, ageSeg("gte", "25")), anchor, time.UTC))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]domain.ChannelCount{"sms": {}, "email": {}}, got)
+}
+
+func TestAudience_PlaceholderLengths(t *testing.T) {
+	pool := migratedDB(t)
+	ctx := context.Background()
+	birth := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
+	a := insertCustomer(t, pool, birth, anchor.AddDate(-1, 0, 0))
+	b := insertCustomer(t, pool, birth, anchor.AddDate(-1, 0, 0))
+	izmir := string(rune(0x130)) + "zmir" // 5 runes, 6 bytes
+	_, err := pool.Exec(ctx, `UPDATE customers SET first_name = 'Ay', city = $2 WHERE id = $1`, a, izmir)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE customers SET first_name = 'Abdulkerimcan', city = 'Van' WHERE id = $1`, b)
+	require.NoError(t, err)
+
+	store := repository.NewAudienceStore(pool)
+	q := segment.Compile(mustParse(t, `{"conditions":[{"kind":"attribute","field":"language","op":"eq","value":"tr"}]}`), anchor, time.UTC)
+	got, err := store.PlaceholderLengths(ctx, q)
+	require.NoError(t, err)
+	assert.Equal(t, content.Lengths{FirstName: 13, City: 5}, got)
+
+	q = segment.Compile(mustParse(t, `{"conditions":[{"kind":"attribute","field":"language","op":"eq","value":"en"}]}`), anchor, time.UTC)
+	got, err = store.PlaceholderLengths(ctx, q)
+	require.NoError(t, err)
+	assert.Equal(t, content.Lengths{}, got)
 }
