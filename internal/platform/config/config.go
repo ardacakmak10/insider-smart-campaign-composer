@@ -29,6 +29,10 @@ type Config struct {
 	Delivery    DeliveryConfig
 }
 
+// DefaultDemoPassword: SEED_DEMO_PASSWORD verilmezse demo hesaplarinin sifresi.
+// README'de yazar; arayuz da (web/src/stores/config.ts) ayni sabiti gosterir.
+const DefaultDemoPassword = "demo1234"
+
 // SeedConfig: DemoPassword tum demo hesaplarinin sifresidir. LogValue'ya
 // bilerek yazilmaz.
 type SeedConfig struct {
@@ -94,7 +98,7 @@ func Load(getenv func(string) string) (Config, error) {
 			LoginAttemptsPerMin: r.integer("LOGIN_ATTEMPTS_PER_MIN", 10),
 		},
 		Seed: SeedConfig{
-			DemoPassword: r.str("SEED_DEMO_PASSWORD", "demo1234"),
+			DemoPassword: r.str("SEED_DEMO_PASSWORD", DefaultDemoPassword),
 		},
 		Delivery: DeliveryConfig{
 			RatePerSec:         r.integer("RATE_LIMIT_PER_SEC", 100),

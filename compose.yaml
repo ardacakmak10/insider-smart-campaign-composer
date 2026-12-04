@@ -58,6 +58,8 @@ services:
       DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
       # Healthcheck bu porta bakar; .env'den degistirilmesin diye sabit.
       HTTP_ADDR: ":8080"
+      # seed ile ayni kaynaktan: giris ekrani sifrenin varsayilan olup olmadigini buna gore bilir.
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-demo1234}
     depends_on:
       seed:
         condition: service_completed_successfully

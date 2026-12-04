@@ -18,3 +18,16 @@ it('load reads llm_mode from /api/config', async () => {
   expect(fn.mock.calls[0]?.[0]).toBe('/api/config')
   expect(store.llmMode).toBe('mock')
 })
+
+it('load reads whether the demo password is the default', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ llm_mode: 'mock', demo_accounts: [], demo_password_is_default: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ))
+  const store = useConfigStore()
+  expect(store.demoPasswordIsDefault).toBe(false)
+  await store.load()
+  expect(store.demoPasswordIsDefault).toBe(true)
+})

@@ -22,7 +22,8 @@
     "submit": "Giriş yap",
     "submitting": "Giriş yapılıyor…",
     "demoTitle": "Demo hesapları",
-    "demoHint": "Bir hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar."
+    "demoHint": "Bir hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar.",
+    "demoHintPassword": "Bir hesaba tıklayın, e-posta alanı dolar. Tüm hesapların şifresi: {password}"
   },
   "errors": {
     "unknown": "Beklenmeyen bir hata oluştu.",

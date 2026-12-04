@@ -92,7 +92,7 @@ func TestConfigEndpoint_ListsDemoAccountsWithoutPasswords(t *testing.T) {
 		assert.NotEmpty(t, a.Purpose, a.Email)
 	}
 	assert.NotContains(t, rec.Body.String(), "demo1234")
-	assert.NotContains(t, rec.Body.String(), "password")
+	assert.NotContains(t, rec.Body.String(), `"password":`, "hesaplarda sifre alani olmamali")
 }
 
 func TestReadyz_ReturnsServiceUnavailableWhenCheckFails(t *testing.T) {

@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { errorText, t } from '../i18n'
 import { safeRedirect } from '../router'
 import { useAuthStore } from '../stores/auth'
-import { useConfigStore } from '../stores/config'
+import { DEFAULT_DEMO_PASSWORD, useConfigStore } from '../stores/config'
 
 const auth = useAuthStore()
 const config = useConfigStore()
@@ -60,7 +60,13 @@ async function submit() {
 
     <section v-if="config.demoAccounts.length" class="card demo">
       <h2>{{ t('login.demoTitle') }}</h2>
-      <p class="hint">{{ t('login.demoHint') }}</p>
+      <p class="hint">
+        {{
+          config.demoPasswordIsDefault
+            ? t('login.demoHintPassword', { password: DEFAULT_DEMO_PASSWORD })
+            : t('login.demoHint')
+        }}
+      </p>
       <ul>
         <li v-for="a in config.demoAccounts" :key="a.email">
           <button type="button" :data-test="`demo-${a.email}`" @click="pick(a.email)">

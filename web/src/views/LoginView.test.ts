@@ -75,3 +75,17 @@ it('ignores an external redirect target after login', async () => {
 
   expect(router.currentRoute.value.fullPath).toBe('/')
 })
+
+it('shows the demo password only when the default is in use', async () => {
+  const { wrapper } = await setup('/login', [])
+  const config = useConfigStore()
+
+  config.demoPasswordIsDefault = true
+  await wrapper.vm.$nextTick()
+  expect(wrapper.get('.hint').text()).toBe(tr.login.demoHintPassword.replace('{password}', 'demo1234'))
+
+  config.demoPasswordIsDefault = false
+  await wrapper.vm.$nextTick()
+  expect(wrapper.get('.hint').text()).toBe(tr.login.demoHint)
+  expect(wrapper.text()).not.toContain('demo1234')
+})

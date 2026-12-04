@@ -12,6 +12,9 @@ import (
 type PublicConfig struct {
 	LLMMode      string         `json:"llm_mode"`
 	DemoAccounts []seed.Account `json:"demo_accounts"`
+	// DemoPasswordIsDefault: demo hesaplari varsayilan sifreyi mi kullaniyor.
+	// Giris ekrani sifreyi yalnizca o zaman gosterir; sifrenin kendisi buradan gecmez.
+	DemoPasswordIsDefault bool `json:"demo_password_is_default"`
 }
 
 type ConfigService struct {
@@ -23,5 +26,9 @@ func NewConfigService(c config.Config) *ConfigService {
 }
 
 func (s *ConfigService) Public() PublicConfig {
-	return PublicConfig{LLMMode: string(s.cfg.LLM.Mode), DemoAccounts: seed.DemoAccounts()}
+	return PublicConfig{
+		LLMMode:               string(s.cfg.LLM.Mode),
+		DemoAccounts:          seed.DemoAccounts(),
+		DemoPasswordIsDefault: s.cfg.Seed.DemoPassword == config.DefaultDemoPassword,
+	}
 }
