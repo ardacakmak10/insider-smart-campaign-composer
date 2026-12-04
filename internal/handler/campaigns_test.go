@@ -69,6 +69,7 @@ func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
 		Auth:         service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool), clk, 8*time.Hour, service.NewLoginLimiter(100, clk)),
 		SessionTTL:   8 * time.Hour,
 		Campaigns:    camp,
+		Stats:        service.NewStatsService(store, repository.NewStatsStore(pool), clk, cfg.Delivery.RatePerSec),
 		SSEHeartbeat: heartbeat,
 	})
 	return &app{h: h, store: store, logs: logs, url: url, pool: pool}
