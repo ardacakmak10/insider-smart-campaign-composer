@@ -718,3 +718,22 @@ mock-provider (healthz) → worker
 - **Arayüz:** Başlat/durdur `409 invalid_state` dönerse kampanya yeniden yüklenir; ekran eski
   butonları göstermez.
 - **Tetikleyen:** Plan 06 son incelemesi (Important 1–3, Minor 1 ve 3). Kullanıcı onayladı.
+
+## D59. Canlı dashboard özeti
+- **Tek özet:** `GET /campaigns/{id}/stats` ve `GET /campaigns/{id}/stats/stream` aynı özeti
+  döner: durum sayıları (`pending`, kuyrukta ve yeniden denenecek olarak ayrılır), kanal başına son
+  60 sn'nin saniye saniye `sent` sayısı, ortalama ve limit, `channel_status` (D38) ve en yeni 20
+  hata (alıcı maskeli, D23). Spec'teki ayrı `GET /campaigns/{id}/errors` ucu yazılmadı: son hatalar
+  zaten özetin içinde gelir, ayrı uç aynı veriyi ikinci kez sunardı.
+- **Ortalama:** Son 60 sn'deki gönderim, başlangıçtan beri geçen süreye (en fazla 60 sn) bölünür.
+  Yeni başlamış kampanyada payda 0 ise ortalama 0'dır.
+- **Akış:** İlk olay tam özettir (D24), sonra her saniye yenisi gelir. Gönderim bitince
+  (`completed`, ya da `stopped` ve yolda mesaj kalmadı) son özet gönderilir; akış DB'yi sorgulamayı
+  bırakır ve istemci gidene kadar yalnızca heartbeat ile açık kalır. Bağlantı koparsa tarayıcının
+  `EventSource`'u yeniden bağlanır; yeni bağlantının ilk özeti ekrandakinin yerine geçer.
+- **Liste:** Gönderimi süren kampanya varken liste 5 sn'de bir yenilenir (D40); gönderimde
+  kampanya kalmayınca ya da sayfadan çıkınca durur. İlerleme (`progress`) yalnızca listede ve
+  gönderimi başlamış kampanyalarda gelir.
+- **Devralma:** Kanalın lock'unu yeni alan dispatcher `channel_status.paused_until`'u okur ve
+  önceki sahibin 429 duraklamasına uyar. Lock bağlantısının canlılık kontrolü en fazla 2 sn sürer.
+- **Tetikleyen:** Plan 07.

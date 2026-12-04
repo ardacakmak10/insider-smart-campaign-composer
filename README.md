@@ -108,7 +108,13 @@ altında tıklanabilir olarak listelenirler.
 
 8. **Gönderimi başlat.** `mehmet@demo` ile onaylanan kampanyada **Gönderimi başlat**'a basın ve
    onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
-   olacak şekilde gönderir. `zeynep@demo` kendi kampanyasını başlatamaz ("Kendi kampanyanızı
+   olacak şekilde gönderir. Kampanya ekranının üstünde canlı panel açılır: durum kartları
+   (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi), kanal başına son 60
+   saniyenin saniye saniye grafiği ve limiti, son hatalar (alıcılar maskeli) ve bağlantı
+   göstergesi. Provider 429 döndüğünde kanalın kaç saniye durdurulduğu sarı bir bantla görünür;
+   429'u sık görmek için `.env`'de `MOCK_RATE_LIMIT_RATE`'i artırın (ör. `0.05`). Kampanya
+   listesinde "İlerleme" sütunu yüzdeyi gösterir ve gönderim sürerken liste 5 sn'de bir
+   yenilenir. `zeynep@demo` kendi kampanyasını başlatamaz ("Kendi kampanyanızı
    başlatamazsınız"); `ayse@demo` (editor) başlat butonunu görmez.
 9. **Gönderim sürerken izin geri çekme.** Kampanyanın id'si adres çubuğundadır
    (`/campaigns/<id>`). Gönderim sürerken:
@@ -119,8 +125,9 @@ altında tıklanabilir olarak listelenirler.
 
    Hâlâ sırada olan 6 alıcının izni kaldırılır; worker bu satırları göndermeden
    `skipped_no_consent` yapar.
-10. **Bitiş.** Bekleyen mesaj kalmayınca kampanya kendiliğinden "Tamamlandı" olur; geçmişte
-    "Sistem · gönderim tamamlandı" görünür (sayfayı yenileyin; canlı panel plan 07'de).
+10. **Bitiş.** Bekleyen mesaj kalmayınca kampanya kendiliğinden "Tamamlandı" olur; ekran kendini
+    yeniler, canlı panelde gönderim özeti (gönderildi, başarısız, izin yok, iptal, toplam süre)
+    ve geçmişte "Sistem · gönderim tamamlandı" görünür.
 11. **Durdurma.** Başka bir kampanyayı başlatıp **Gönderimi durdur**'a basın (sahip ya da
     approver). Sıradaki mesajlar iptal edilir; o anda yolda olan birkaç mesaj yine de gidebilir.
     Durdurulan gönderim yeniden başlatılamaz.
@@ -177,6 +184,10 @@ docker compose down -v && docker compose up -d --build
 - `max_tokens` limitleri (segment 4000/8000, içerik 8000/16000) gerçek modelin hızı ölçülmeden,
   tahminle seçildi. Model yavaşsa kesik cevaptan sonraki retry 120 sn'lik timeout'a takılabilir;
   kullanıcı o zaman `llm_timeout` görür (D50).
+- Mock provider'ın bellek kullanımı sınırsızdır: idempotency kayıtları ve gönderilen mesajlar
+  silinmez. Demo ölçeğinde sorun değildir.
+- Canlı paneldeki "Son hatalar" her mesajın yalnızca son halini gösterir; bir mesajın önceki
+  denemelerindeki hatalar görünmez (D39). Liste en yeni 20 hatayla sınırlıdır (D59).
 - Demo kampanyalar yazılamazsa (örneğin eski bir seed'in verisiyle) uygulama yine açılır ama
   kampanyalar eksik ya da yarım kalabilir; `make reseed` düzeltir (D52).
 - İçerik akarken sayfa yenilenir ya da bağlantı koparsa üretim sonucu kaydedilmez (denemeler
