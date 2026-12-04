@@ -1,6 +1,6 @@
 TEST_COMPOSE := docker compose -f compose.test.yaml
 
-.PHONY: up down reseed test test-backend test-frontend smoke
+.PHONY: up down reseed demo-withdraw-consent test test-backend test-frontend smoke
 
 # Iki hedef ayni compose projesini (scc-test) kullanir ve sonunda kapatir;
 # make -j ile paralel calisirlarsa birbirinin container'ini kapatabilirler.
@@ -17,6 +17,13 @@ down:
 # Demo verisini siler ve yeniden yazar (kullanicilar, oturumlar). Stack acik olmali.
 reseed:
 	docker compose run --rm seed seed --reset
+
+# Demo: gonderim surerken kampanyanin COUNT alicisinin iznini kaldirir; worker o
+# satirlari skipped_no_consent yapar. Ornek: make demo-withdraw-consent CAMPAIGN=7 COUNT=6
+COUNT ?= 6
+demo-withdraw-consent:
+	@test -n "$(CAMPAIGN)" || { echo "CAMPAIGN=<kampanya-id> gerekli"; exit 2; }
+	docker compose run --rm seed demo withdraw-consent $(CAMPAIGN) $(COUNT)
 
 test: test-backend test-frontend
 
