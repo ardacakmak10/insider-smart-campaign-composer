@@ -52,3 +52,12 @@ it('shows the scheduled time and lets the owner stop it', () => {
   expect(w.find('[data-test="stop"]').exists()).toBe(true)
   expect(w.find('[data-test="start"]').exists()).toBe(false)
 })
+
+it('asks to cancel the schedule without warning about sent messages', async () => {
+  const confirm = vi.fn((_m?: string) => true)
+  vi.stubGlobal('confirm', confirm)
+  const w = panel(ayse, { status: 'scheduled', scheduled_at: '2026-12-05T07:00:00Z' })
+  await w.get('[data-test="stop"]').trigger('click')
+  expect(confirm).toHaveBeenCalledWith(tr.send.cancelScheduleConfirm)
+  expect(w.emitted('stop')).toHaveLength(1)
+})

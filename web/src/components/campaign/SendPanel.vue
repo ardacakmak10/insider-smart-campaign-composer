@@ -31,7 +31,9 @@ function schedule() {
 }
 
 function stop() {
-  if (window.confirm(t('send.stopConfirm'))) emit('stop')
+  // Zamanlanmis kampanyada henuz mesaj gitmedi; uyari ona gore.
+  const key = props.campaign.status === 'scheduled' ? 'send.cancelScheduleConfirm' : 'send.stopConfirm'
+  if (window.confirm(t(key))) emit('stop')
 }
 </script>
 
