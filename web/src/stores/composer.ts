@@ -49,9 +49,12 @@ export const useComposerStore = defineStore('composer', () => {
     return campaign.value
   }
 
+  // call cevabi yalnizca istek giderkenki kampanya hala yukluyse store'a yazar:
+  // gec gelen cevap baska bir kampanyanin ekranini ezmesin.
   async function call(path: string, init: RequestInit = {}): Promise<CampaignView> {
-    const res = await apiFetch<{ campaign: CampaignView }>(`/campaigns/${current().id}${path}`, init)
-    return set(res.campaign)
+    const id = current().id
+    const res = await apiFetch<{ campaign: CampaignView }>(`/campaigns/${id}${path}`, init)
+    return campaign.value?.id === id ? set(res.campaign) : res.campaign
   }
 
   const versioned = (path: string, extra: object = {}) =>
@@ -136,21 +139,25 @@ export const useComposerStore = defineStore('composer', () => {
   async function compose(fields: EditFields, signal?: AbortSignal): Promise<ComposeResult> {
     try {
       const c = current()
+      // Sayfadan cikildiysa ya da baska kampanya yuklendiyse siradaki adim yapilmaz.
+      const gone = () => !!signal?.aborted || campaign.value?.id !== c.id
       const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) =>
         v !== undefined && JSON.stringify(v) !== JSON.stringify(c[k as keyof CampaignView] ?? ''))) as EditFields
       if (Object.keys(changed).length > 0) {
         step.value = 'saving'
         await patch(changed)
+        if (gone()) return 'aborted'
       }
       if (current().segment == null) {
         step.value = 'segment'
         await generateSegment()
+        if (gone()) return 'aborted'
       }
       if (current().unmapped?.length) return 'unmapped'
       if (missingContent(current()) || current().content_stale) {
         step.value = 'content'
         await generateContent(signal)
-        if (signal?.aborted) return 'aborted'
+        if (gone()) return 'aborted'
         if (stream.value === 'error') return 'stream_error'
       }
       if (current().content_errors?.length) return 'content_invalid'

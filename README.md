@@ -103,8 +103,8 @@ altında tıklanabilir olarak listelenirler.
 4. **İçerik.** SMS ve e-posta metni akarak yazılır. Sayaç her placeholder'ı en kötü durum
    uzunluğuyla sayar (SMS sınırı 160). Metin kuralı bozarsa akış durur ve hatalı alan
    işaretlenir; düzeltip aynı butona basın.
-5. **Onay bekliyor.** Durum "Onay bekliyor" olur. Ad ve metinler düzenlenebilir; alandan çıkınca
-   kendiliğinden kaydedilir. Açık brief'te (ör. **Sepet hatırlatması**) bütün akış tek tıkla
+5. **Onay bekliyor.** Durum "Onay bekliyor" olur. Taslakta ad ve metinler düzenlenebilir; alandan
+   çıkınca kendiliğinden kaydedilir. Açık brief'te (ör. **Sepet hatırlatması**) bütün akış tek tıkla
    biter.
 6. **Onay.** Çıkış yapıp `mehmet@demo` ile girin, kampanyayı açıp **Onayla**'ya basın (ya da
    gerekçe yazıp **Reddet**). Onaydan sonra içerik kilitlenir.

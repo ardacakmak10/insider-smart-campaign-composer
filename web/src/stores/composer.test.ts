@@ -287,3 +287,37 @@ it('compose rethrows api errors and goes back to idle', async () => {
   await expect(s.compose({ brief: 'yeni' })).rejects.toMatchObject({ code: 'submit_blocked' })
   expect(s.step).toBe('idle')
 })
+
+// --- final review fixes ---
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+it('compose stops before submit when aborted during save', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withContent)
+  const ctrl = new AbortController()
+  fn.mockImplementationOnce(async () => {
+    ctrl.abort()
+    return json(200, { campaign: { ...withContent, version: 7, sms_body: 'Yeni' } })
+  })
+  expect(await s.compose({ brief: 'yeni', sms_body: 'Yeni' }, ctrl.signal)).toBe('aborted')
+  expect(calls(fn)).toEqual(['PATCH /api/campaigns/5'])
+})
+
+it('a late answer for another campaign does not replace the loaded one', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, { ...draft, brief: 'yeni' })
+  const seg = deferred<Response>()
+  fn.mockImplementationOnce(() => seg.promise)
+  const running = s.compose({ brief: 'yeni' })
+  await Promise.resolve()
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...draft, id: 6 } }))
+  await s.load(6)
+  seg.resolve(json(200, { campaign: withSegment }))
+  expect(await running).toBe('aborted')
+  expect(s.campaign?.id).toBe(6)
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/segment', 'GET /api/campaigns/6'])
+})

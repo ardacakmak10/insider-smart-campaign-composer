@@ -128,7 +128,10 @@ function clearEdits() {
   for (const k of Object.keys(edits)) delete edits[k as keyof typeof edits]
 }
 
-const setChannels = (chs: Channel[]) => run(() => composer.patch({ channels: chs }))
+const setChannels = (chs: Channel[]) => run(async () => {
+  await pendingSave
+  await composer.patch({ channels: chs })
+})
 
 // Sayfadan cikilinca suren akis iptal edilir (bir sonraki kampanyaya yazmasin).
 let streamCtrl: AbortController | null = null
@@ -136,11 +139,22 @@ onBeforeUnmount(() => streamCtrl?.abort())
 
 // flow tek butonun akisidir: kaydet, kitle, icerik, onaya gonder (D62).
 async function flow() {
+  // Kontrolcu beklemeden once kurulur: bekleme sirasinda sayfadan cikilirsa akis baslamaz.
+  const ctrl = (streamCtrl = new AbortController())
   await pendingSave
-  streamCtrl = new AbortController()
-  const fields = { ...edits, brief: brief.value } as EditFields
-  await composer.compose(fields, streamCtrl.signal)
-  clearEdits()
+  if (ctrl.signal.aborted) return
+  const sent = { ...edits }
+  try {
+    await composer.compose({ ...sent, brief: brief.value } as EditFields, ctrl.signal)
+  } finally {
+    // Gonderilen duzenleme kaydedildi ya da yerine yenisi uretildi; ekranda eskisi kalmasin.
+    dropSent(sent)
+  }
+}
+
+// dropSent yalnizca degeri gonderildigi gibi kalan duzenlemeleri siler.
+function dropSent(sent: Record<string, unknown>) {
+  for (const [k, v] of Object.entries(sent)) if (edits[k as keyof typeof edits] === v) delete edits[k as keyof typeof edits]
 }
 
 function compose() {
@@ -151,6 +165,7 @@ function compose() {
 
 // Oneri kabul edilince anlasilmayan kalmadiysa akis kendiliginden devam eder.
 const accept = (i: number) => run(async () => {
+  await pendingSave
   await composer.acceptSuggestion(i)
   if (unmapped.value.length === 0) await flow()
 })
@@ -159,15 +174,19 @@ const accept = (i: number) => run(async () => {
 // sirayla gider ve akis bekleyen kaydi bekler: ayni version'la iki istek gitmez.
 // Kayit surerken yazilan karakter kaybolmasin diye yalnizca degeri ayni kalan alan duzenlemeden cikar.
 let pendingSave: Promise<void> = Promise.resolve()
+// Reddedilen ya da onay bekleyen kampanyada kaydetmek onu taslaga ceker ve ret gerekcesini
+// siler; orada duzenleme butona basilinca gonderilir.
 function autosave() {
-  if (!editable.value || busy.value || streaming.value || !dirty.value) return
+  if (!editable.value || busy.value || streaming.value || !dirty.value || c.value?.status !== 'draft') return
+  const id = c.value.id
   pendingSave = pendingSave.then(async () => {
-    // Siradaki kayit, sirasi geldiginde kalan duzenlemeyi alir; kalmadiysa istek gitmez.
-    if (!dirty.value) return
+    // Siradaki kayit, sirasi geldiginde kalan duzenlemeyi alir; kalmadiysa ya da
+    // ekranda baska bir kampanya varsa istek gitmez.
+    if (!dirty.value || composer.campaign?.id !== id) return
     const snap = { ...edits }
     try {
       await composer.patch(snap as EditFields)
-      for (const [k, v] of Object.entries(snap)) if (edits[k as keyof typeof edits] === v) delete edits[k as keyof typeof edits]
+      dropSent(snap)
     } catch (e) {
       error.value = describe(e)
     }
@@ -238,6 +257,7 @@ onMounted(async () => {
           data-test="name"
           :placeholder="t('composer.name')"
           :aria-label="t('composer.name')"
+          :readonly="busy || streaming"
           @input="edit('name', ($event.target as HTMLInputElement).value)"
           @change="autosave"
         />
@@ -279,7 +299,7 @@ onMounted(async () => {
             :channels="c.channels"
             :values="values"
             :max="c.placeholder_max"
-            :readonly="!editable || streaming"
+            :readonly="!editable || streaming || busy"
             :errors="streaming ? null : c.content_errors"
             @update:field="edit"
             @commit="autosave"

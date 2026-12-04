@@ -785,7 +785,12 @@ mock-provider (healthz) → worker
   `campaign_name`'i yazar.
 - **Durduğu yerler:** `unmapped` boş değilse akış durur (D5); öneri kabul edilince kendiliğinden
   devam eder. İçerik hatasında durur; kullanıcı düzeltip aynı butona basar.
-- **Kayıt:** Ad ve içerik alanları `change`'te (alandan çıkınca) kaydedilir; kayıtlar sırayla gider
-  ve buton bekleyen kaydı bekler, böylece aynı `version`'la iki istek gitmez.
+- **Kayıt:** Taslakta ad ve içerik alanları `change`'te (alandan çıkınca) kaydedilir; kayıtlar
+  sırayla gider ve buton, kanal seçimi ve öneri kabulü bekleyen kaydı bekler, böylece aynı
+  `version`'la iki istek gitmez. Reddedilen ya da onay bekleyen kampanyada kayıt butona basılınca
+  yapılır: erken kayıt kampanyayı taslağa çeker ve ret gerekçesini siler (D2).
+- **Sayfadan çıkmak:** Akış her adımdan önce sayfanın ve kampanyanın hâlâ aynı olduğuna bakar;
+  değilse durur. Geç gelen cevap başka bir kampanyanın ekranını ezmez. Akış sürerken alanlar salt
+  okunurdur.
 - **Kalanlar:** `/content/confirm` ucu sunucuda kalır ama ekranda kullanılmaz.
 - **Tetikleyen:** Plan 09; kullanıcı ürünü fazla tıklamalı buldu.

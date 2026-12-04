@@ -191,7 +191,7 @@
     },
     "segment": {
       "title": "Kitle kuralı",
-      "none": "Henüz segment yok. Brief'i yazıp “Kitleyi çıkar”a basın.",
+      "none": "Henüz segment yok. Brief'i yazıp “Oluştur ve onaya gönder”e basın.",
       "unmapped": "Anlaşılmayan: “{phrase}”",
       "accept": "Öneriyi kabul et",
       "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip kitleyi yeniden çıkarın."
