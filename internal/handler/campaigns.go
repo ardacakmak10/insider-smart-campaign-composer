@@ -210,8 +210,12 @@ func (a campaignAPI) approve(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var in versionBody
+	if !readVersion(w, r, &in) {
+		return
+	}
 	u, _ := UserFrom(r.Context())
-	c, err := a.svc.Approve(r.Context(), u, id)
+	c, err := a.svc.Approve(r.Context(), u, id, *in.Version)
 	if err != nil {
 		writeServiceError(w, a.log, err)
 		return
@@ -225,13 +229,19 @@ func (a campaignAPI) reject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Reason string `json:"reason"`
+		Version *int   `json:"version"`
+		Reason  string `json:"reason"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
+	if in.Version == nil {
+		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
+			map[string]string{"version": "zorunlu"})
+		return
+	}
 	u, _ := UserFrom(r.Context())
-	c, err := a.svc.Reject(r.Context(), u, id, in.Reason)
+	c, err := a.svc.Reject(r.Context(), u, id, *in.Version, in.Reason)
 	if err != nil {
 		writeServiceError(w, a.log, err)
 		return

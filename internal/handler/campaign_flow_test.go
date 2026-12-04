@@ -76,7 +76,7 @@ func TestFlow_HappyPath(t *testing.T) {
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodGet, path(cj.ID, ""), nil))
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
 	assert.Equal(t, "pending_approval", cj.Status)
-	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), nil))
+	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
 	assert.Equal(t, "approved", cj.Status)
 
 	assert.Equal(t, []string{"created", "edited", "segment_generated", "content_generated", "submitted", "approved"},
@@ -89,13 +89,13 @@ func TestFlow_D21Matrix(t *testing.T) {
 	mehmet, zeynep := login(t, a.h, "mehmet@demo"), login(t, a.h, "zeynep@demo")
 
 	ayses := a.submitted(t, ayse)
-	assertError(t, a.call(t, can, http.MethodPost, path(ayses.ID, "/approve"), nil), 403, "forbidden")
-	assertError(t, a.call(t, ayse, http.MethodPost, path(ayses.ID, "/approve"), nil), 403, "forbidden")
+	assertError(t, a.call(t, can, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)), 403, "forbidden")
+	assertError(t, a.call(t, ayse, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)), 403, "forbidden")
 
 	zeyneps := a.submitted(t, zeynep)
-	assertError(t, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/approve"), nil), 403, "forbidden")
-	assertError(t, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/reject"), map[string]string{"reason": "r"}), 403, "forbidden")
-	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(ayses.ID, "/approve"), nil).Code)
+	assertError(t, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/approve"), ver(zeyneps)), 403, "forbidden")
+	assertError(t, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/reject"), map[string]any{"version": zeyneps.Version, "reason": "r"}), 403, "forbidden")
+	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)).Code)
 
 	assertError(t, a.call(t, mehmet, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms"}}), 403, "forbidden")
 
@@ -216,7 +216,7 @@ func TestFlow_ConcurrentApprove(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			codes[i] = a.call(t, c, http.MethodPost, path(cj.ID, "/approve"), nil).Code
+			codes[i] = a.call(t, c, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code
 		}()
 	}
 	wg.Wait()
@@ -240,7 +240,7 @@ func TestFlow_ApprovedContentLocked(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
 	cj := a.submitted(t, ayse)
-	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), nil))
+	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
 	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "sms_body": "degisti"}), 409, "invalid_state")
 	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/segment"), ver(cj)), 409, "invalid_state")
 }
@@ -261,4 +261,18 @@ func TestFlow_NoPersonalDataInResponses(t *testing.T) {
 		assert.NotRegexp(t, seedEmail, body, p)
 		assert.NotRegexp(t, seedPhone, body, p)
 	}
+}
+
+func TestFlow_DecideNeedsTheReviewedVersion(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	reviewed := a.submitted(t, ayse)
+
+	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/approve"), map[string]any{}), 422, "validation_error")
+	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/reject"), map[string]string{"reason": "r"}), 422, "validation_error")
+
+	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(reviewed.ID, ""), map[string]any{"version": reviewed.Version, "sms_body": "yeni metin"}))
+	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
+	assertError(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(reviewed)), 409, "version_conflict")
+	assert.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code)
 }

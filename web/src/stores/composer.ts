@@ -60,8 +60,9 @@ export const useComposerStore = defineStore('composer', () => {
   const acceptSuggestion = (index: number) => versioned(`/segment/suggestions/${index}/accept`)
   const confirmContent = () => versioned('/content/confirm')
   const submit = () => versioned('/submit')
-  const approve = () => call('/approve', { method: 'POST' })
-  const reject = (reason: string) => call('/reject', { method: 'POST', body: JSON.stringify({ reason }) })
+  // Karar onaylayicinin inceledigi surumle gider (D53).
+  const approve = () => versioned('/approve')
+  const reject = (reason: string) => versioned('/reject', { reason })
 
   async function events(): Promise<CampaignEvent[]> {
     const res = await apiFetch<{ events: CampaignEvent[] }>(`/campaigns/${current().id}/events`)
@@ -70,13 +71,18 @@ export const useComposerStore = defineStore('composer', () => {
 
   // generateContent icerigi akisla uretir. Hata firlatmaz: sonuc stream ve
   // streamError'dadir. done sonrasi kampanya sunucudan yeniden yuklenir.
+  // Akis iptal edildiyse ya da arada baska bir kampanya yuklendiyse gelen
+  // olaylar yok sayilir: ekrandaki kampanyaya baskasinin metni yazilmaz.
   async function generateContent(signal?: AbortSignal): Promise<void> {
     const c = current()
+    const mine = () => campaign.value?.id === c.id
+    const stillHere = () => mine() && !signal?.aborted
     stream.value = 'streaming'
     streamError.value = null
     let done = false
     try {
       await postSSE(`/campaigns/${c.id}/content`, { version: c.version }, (event, data) => {
+        if (!stillHere()) return
         const d = (data ?? {}) as Record<string, unknown>
         if (event === 'field' && contentFields.includes(d.field as ContentField)) {
           stream.value = 'streaming'
@@ -91,10 +97,16 @@ export const useComposerStore = defineStore('composer', () => {
         }
       }, signal)
     } catch (e) {
-      fail(e)
+      if (stillHere()) {
+        fail(e)
+      } else if (mine()) {
+        stream.value = 'idle'
+        resetLive()
+      }
       return
     }
-    if (!done) return
+    // done yoksa error olayi geldi ve fail() durumu yazdi.
+    if (!done || !stillHere()) return
     try {
       await load(c.id)
       stream.value = 'done'
@@ -107,6 +119,10 @@ export const useComposerStore = defineStore('composer', () => {
     stream.value = 'error'
     streamError.value = errorText(e)
     // Kaydedilmeyen yarim icerik ekranda kalmaz.
+    resetLive()
+  }
+
+  function resetLive() {
     if (campaign.value) for (const f of contentFields) live[f] = campaign.value[f]
   }
 

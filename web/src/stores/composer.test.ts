@@ -95,14 +95,62 @@ it('sends the loaded version with every change and keeps the answer', async () =
   expect(s.campaign?.version).toBe(5)
 })
 
-it('rejects with a reason and approves without a body', async () => {
+it('sends the reviewed version with reject and approve', async () => {
   const fn = vi.fn()
   const s = await loaded(fn)
   fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'rejected' } }))
   await s.reject('eksik')
-  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ reason: 'eksik' })
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 3, reason: 'eksik' })
+  s.campaign = { ...base, version: 7, status: 'pending_approval' } as never
   fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'approved' } }))
   await s.approve()
   expect(fn.mock.calls[2]?.[0]).toBe('/api/campaigns/5/approve')
-  expect(fn.mock.calls[2]?.[1]?.body).toBeUndefined()
+  expect(JSON.parse(fn.mock.calls[2]?.[1]?.body)).toEqual({ version: 7 })
+})
+
+// A stream whose chunks the test pushes by hand.
+function manualStream() {
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>
+  const body = new ReadableStream<Uint8Array>({ start: (c) => { ctrl = c } })
+  const enc = new TextEncoder()
+  return {
+    response: new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+    push: (e: string, d: unknown) => ctrl.enqueue(enc.encode(`event: ${e}\ndata: ${JSON.stringify(d)}\n\n`)),
+    close: () => ctrl.close(),
+  }
+}
+
+it('ignores a stream once another campaign is loaded', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  const st = manualStream()
+  fn.mockResolvedValueOnce(st.response)
+  const p = s.generateContent()
+  await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(2))
+
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, id: 6, sms_body: 'B metni' } }))
+  await s.load(6)
+  st.push('field', { field: 'sms_body', text: 'A metni' })
+  st.push('done', { valid: true, version: 4 })
+  st.close()
+  await p
+
+  expect(s.campaign?.id).toBe(6)
+  expect(s.live.sms_body).toBe('B metni')
+  expect(s.stream).toBe('idle')
+  expect(fn).toHaveBeenCalledTimes(3)
+})
+
+it('goes back to idle when the stream is aborted', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  fn.mockImplementationOnce((_url: string, init: RequestInit) => new Promise((_res, rej) => {
+    init.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')))
+  }))
+  const ctrl = new AbortController()
+  const p = s.generateContent(ctrl.signal)
+  ctrl.abort()
+  await p
+  expect(s.stream).toBe('idle')
+  expect(s.streamError).toBeNull()
 })

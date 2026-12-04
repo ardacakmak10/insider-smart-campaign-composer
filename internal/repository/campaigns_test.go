@@ -155,7 +155,7 @@ func TestCampaigns_DecideOwnerNeverMatches(t *testing.T) {
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	_, err := store.Decide(ctx, c.ID, owner, true, "", t0)
+	_, err := store.Decide(ctx, c.ID, owner, c.Version, true, "", t0)
 	assert.ErrorIs(t, err, repository.ErrConflict)
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
@@ -169,7 +169,7 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	got, err := store.Decide(ctx, c.ID, approver, true, "", t0.Add(2*time.Hour))
+	got, err := store.Decide(ctx, c.ID, approver, c.Version, true, "", t0.Add(2*time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusApproved, got.Status)
 	assert.Equal(t, approver, *got.ApprovedBy)
@@ -198,7 +198,7 @@ func TestCampaigns_RejectWritesReason(t *testing.T) {
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	got, err := store.Decide(ctx, c.ID, approver, false, "ton uygun degil", t0)
+	got, err := store.Decide(ctx, c.ID, approver, c.Version, false, "ton uygun degil", t0)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusRejected, got.Status)
 	assert.Equal(t, "ton uygun degil", *got.RejectionReason)
@@ -221,7 +221,7 @@ func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = store.Decide(context.Background(), c.ID, a, true, "", t0)
+			_, errs[i] = store.Decide(context.Background(), c.ID, a, c.Version, true, "", t0)
 		}()
 	}
 	wg.Wait()
@@ -295,4 +295,22 @@ func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 	assert.Equal(t, 1500, latency)
 	assert.Equal(t, 1, attempt)
 	assert.Equal(t, "invalid", status)
+}
+
+// The approver decides on the version they reviewed (D53).
+func TestCampaigns_DecideStaleVersionIsConflict(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	owner := insertUser(t, pool, "ayse@demo", "editor")
+	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	store, c := newCampaign(t, pool, owner, "sms")
+	c = pending(t, store, c)
+
+	for _, approve := range []bool{true, false} {
+		_, err := store.Decide(ctx, c.ID, approver, c.Version-1, approve, "r", t0)
+		assert.ErrorIs(t, err, repository.ErrConflict)
+	}
+	got, _ := store.Get(ctx, c.ID)
+	assert.Equal(t, domain.StatusPendingApproval, got.Status)
+	assert.Equal(t, c.Version, got.Version)
 }

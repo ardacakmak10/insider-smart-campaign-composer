@@ -39,7 +39,7 @@ type CampaignStore interface {
 	Save(ctx context.Context, c domain.Campaign, expectVersion int, expectStatus string, ev NewEvent, at time.Time) (domain.Campaign, error)
 	// Decide onaylar ya da reddeder. Kosul tek UPDATE'tedir: durum
 	// pending_approval ve kampanya actor'un degil (D2). Tutmazsa ErrConflict.
-	Decide(ctx context.Context, id, actor int64, approve bool, reason string, at time.Time) (domain.Campaign, error)
+	Decide(ctx context.Context, id, actor int64, version int, approve bool, reason string, at time.Time) (domain.Campaign, error)
 	// Events audit log'u eklenme sirasiyla doner.
 	Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error)
 	// AddGenerations LLM denemelerini yazar (D19); yalnizca eklenir.
@@ -188,12 +188,12 @@ func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersi
 	return out, err
 }
 
-func (s *campaignStore) Decide(ctx context.Context, id, actor int64, approve bool, reason string, at time.Time) (domain.Campaign, error) {
-	sql := `UPDATE campaigns SET status = 'rejected', rejected_by = $2, rejection_reason = $4,
+func (s *campaignStore) Decide(ctx context.Context, id, actor int64, version int, approve bool, reason string, at time.Time) (domain.Campaign, error) {
+	sql := `UPDATE campaigns SET status = 'rejected', rejected_by = $2, rejection_reason = $5,
 		version = version + 1, updated_at = $3
-		WHERE id = $1 AND status = 'pending_approval' AND created_by <> $2`
+		WHERE id = $1 AND version = $4 AND status = 'pending_approval' AND created_by <> $2`
 	ev := NewEvent{ActorID: actor, Type: domain.EventRejected, Payload: map[string]string{"reason": reason}}
-	args := []any{id, actor, at, reason}
+	args := []any{id, actor, at, version, reason}
 	if approve {
 		// Snapshot ayni UPDATE'te satirin kendisinden kurulur: onaylanan, o anki
 		// satirdir; okuma ile yazma arasinda degisemez.
@@ -203,9 +203,9 @@ func (s *campaignStore) Decide(ctx context.Context, id, actor int64, approve boo
 				'channels', to_jsonb(channels), 'sms_body', sms_body, 'email_subject', email_subject,
 				'email_body', email_body, 'audience', audience),
 			version = version + 1, updated_at = $3
-			WHERE id = $1 AND status = 'pending_approval' AND created_by <> $2`
+			WHERE id = $1 AND version = $4 AND status = 'pending_approval' AND created_by <> $2`
 		ev = NewEvent{ActorID: actor, Type: domain.EventApproved}
-		args = args[:3]
+		args = args[:4]
 	}
 	var out domain.Campaign
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

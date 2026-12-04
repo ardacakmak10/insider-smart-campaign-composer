@@ -205,7 +205,7 @@ func TestEdit_StaleVersionConflict(t *testing.T) {
 func TestEdit_ApprovedIsInvalidState(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	c, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID)
+	c, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
 	require.NoError(t, err)
 	_, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, SMSBody: s("yeni")})
 	assert.ErrorIs(t, err, service.ErrInvalidState)
@@ -346,7 +346,7 @@ func TestEdit_PendingReturnsToDraft(t *testing.T) {
 func TestEdit_RejectedReturnsToDraftClearsRejection(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	c, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, "ton")
+	c, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, c.Version, "ton")
 	require.NoError(t, err)
 	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Name: s("x")})
 	require.NoError(t, err)
@@ -404,23 +404,23 @@ func TestSubmit_OKRecountsAudience(t *testing.T) {
 func TestApprove_OwnerTeamLeadForbidden(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "zeynep")
-	_, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID)
+	_, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID, c.Version)
 	assert.ErrorIs(t, err, service.ErrForbidden)
-	_, err = e.svc.Reject(context.Background(), e.users["zeynep"], c.ID, "x")
+	_, err = e.svc.Reject(context.Background(), e.users["zeynep"], c.ID, c.Version, "x")
 	assert.ErrorIs(t, err, service.ErrForbidden)
 }
 
 func TestApprove_EditorForbidden(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	_, err := e.svc.Approve(context.Background(), e.users["can"], c.ID)
+	_, err := e.svc.Approve(context.Background(), e.users["can"], c.ID, c.Version)
 	assert.ErrorIs(t, err, service.ErrForbidden)
 }
 
 func TestApprove_OtherApproverOK(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	got, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID)
+	got, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID, c.Version)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusApproved, got.Status)
 	assert.Equal(t, []string{"created", "edited", "submitted", "approved"}, eventTypes(t, e, c.ID))
@@ -429,9 +429,9 @@ func TestApprove_OtherApproverOK(t *testing.T) {
 func TestApprove_NotPendingIsInvalidState(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.ready(t, "ayse")
-	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID)
+	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
 	assert.ErrorIs(t, err, service.ErrInvalidState)
-	_, err = e.svc.Approve(context.Background(), e.users["mehmet"], 999)
+	_, err = e.svc.Approve(context.Background(), e.users["mehmet"], 999, 1)
 	assert.ErrorIs(t, err, service.ErrNotFound)
 }
 
@@ -439,12 +439,12 @@ func TestReject_RequiresReason(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
 	for _, r := range []string{"", "   ", strings.Repeat("a", 501)} {
-		_, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, r)
+		_, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, c.Version, r)
 		var ve *service.ValidationError
 		require.ErrorAs(t, err, &ve)
 		assert.Contains(t, ve.Fields, "reason")
 	}
-	got, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, "  ton uygun degil ")
+	got, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, c.Version, "  ton uygun degil ")
 	require.NoError(t, err)
 	assert.Equal(t, "ton uygun degil", *got.RejectionReason)
 }
@@ -462,3 +462,28 @@ func TestConfirmContent_OnlyWhenStale(t *testing.T) {
 	types := eventTypes(t, e, c.ID)
 	assert.Equal(t, domain.EventContentConfirmed, types[len(types)-1])
 }
+
+// The owner edits and resubmits while the approver still looks at the old
+// version: the approver's decision is refused (D53).
+func TestDecide_ResubmittedAfterReviewIsVersionConflict(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	reviewed := e.submitted(t, "ayse")
+	c, err := e.svc.Edit(ctx, e.users["ayse"], reviewed.ID, service.EditInput{Version: reviewed.Version, SMSBody: s("baska metin")})
+	require.NoError(t, err)
+	c, err = e.svc.Submit(ctx, e.users["ayse"], c.ID, c.Version)
+	require.NoError(t, err)
+
+	_, err = e.svc.Approve(ctx, e.users["mehmet"], reviewed.ID, reviewed.Version)
+	assert.ErrorIs(t, err, service.ErrVersionConflict)
+	_, err = e.svc.Reject(ctx, e.users["mehmet"], reviewed.ID, reviewed.Version, "r")
+	assert.ErrorIs(t, err, service.ErrVersionConflict)
+	got, err := e.svc.Get(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusPendingApproval, got.Status)
+
+	got2, err := e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusApproved, got2.Status)
+}
+

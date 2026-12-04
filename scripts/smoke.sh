@@ -141,10 +141,11 @@ V=$(grep -A1 '^event: done' "$SSE" | grep -o '"version":[0-9]*' | cut -d: -f2)
 rm -f "$SSE"
 
 r=$(api "$AYSE" POST "/campaigns/$CID/submit" "{\"version\":$V}")
+V=$(field "$r" version)
 [ "$(status_of "$r")" = 200 ] && pass "onaya gonderildi" || fail "submit: $(printf '%s' "$r" | head -c 200)"
-r=$(api "$MEHMET" POST "/campaigns/$CID/approve")
+r=$(api "$MEHMET" POST "/campaigns/$CID/approve" "{\"version\":$V}")
 case "$r" in *'"status":"approved"'*200) pass "mehmet onayladi (200)" ;; *) fail "onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
-r=$(api "$AYSE" POST "/campaigns/$CID/approve")
+r=$(api "$AYSE" POST "/campaigns/$CID/approve" "{\"version\":$V}")
 [ "$(status_of "$r")" = 403 ] && pass "editor onaylayamaz (403)" || fail "editor onay: $(status_of "$r")"
 CAMPAIGN_COOKIES="$(awk '$6 == "scc_session" { print $7 }' "$AYSE" "$MEHMET")"
 rm -f "$AYSE" "$MEHMET"

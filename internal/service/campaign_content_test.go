@@ -166,7 +166,7 @@ func TestPrepareContent_Preconditions(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrVersionConflict)
 
 	approved := e.submitted(t, "ayse")
-	approved, err = e.svc.Approve(ctx, e.users["mehmet"], approved.ID)
+	approved, err = e.svc.Approve(ctx, e.users["mehmet"], approved.ID, approved.Version)
 	require.NoError(t, err)
 	_, err = e.svc.PrepareContent(ctx, e.users["ayse"], approved.ID, approved.Version)
 	assert.ErrorIs(t, err, service.ErrInvalidState)

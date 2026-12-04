@@ -259,22 +259,24 @@ func (s *CampaignService) Submit(ctx context.Context, u domain.User, id int64, v
 		Payload: map[string]any{"audience": c.Audience}})
 }
 
-func (s *CampaignService) Approve(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.decide(ctx, u, id, true, "")
+// Approve ve Reject onaylayicinin inceledigi surumu alir: arada kampanya
+// duzenlenip yeniden gonderildiyse karar reddedilir (D53).
+func (s *CampaignService) Approve(ctx context.Context, u domain.User, id int64, version int) (domain.Campaign, error) {
+	return s.decide(ctx, u, id, version, true, "")
 }
 
-func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, reason string) (domain.Campaign, error) {
+func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, version int, reason string) (domain.Campaign, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || utf8.RuneCountInString(reason) > MaxRejectionReasonRunes {
 		return domain.Campaign{}, &ValidationError{Fields: map[string]string{
 			"reason": fmt.Sprintf("bos olamaz, en fazla %d karakter", MaxRejectionReasonRunes)}}
 	}
-	return s.decide(ctx, u, id, false, reason)
+	return s.decide(ctx, u, id, version, false, reason)
 }
 
 // decide onay ve reddi yapar. Asil garanti store.Decide'in kosullu
 // UPDATE'idir; buradaki kontroller dogru hata kodunu vermek icindir.
-func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, approve bool, reason string) (domain.Campaign, error) {
+func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, version int, approve bool, reason string) (domain.Campaign, error) {
 	c, err := s.load(ctx, id)
 	if err != nil {
 		return domain.Campaign{}, err
@@ -285,9 +287,15 @@ func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, a
 	if c.Status != domain.StatusPendingApproval {
 		return domain.Campaign{}, ErrInvalidState
 	}
-	out, err := s.store.Decide(ctx, id, u.ID, approve, reason, s.clk.Now())
+	if c.Version != version {
+		return domain.Campaign{}, ErrVersionConflict
+	}
+	out, err := s.store.Decide(ctx, id, u.ID, version, approve, reason, s.clk.Now())
 	if errors.Is(err, repository.ErrConflict) {
 		// Arada baska biri karar verdi ya da kampanya duzenlendi.
+		if now, lerr := s.load(ctx, id); lerr == nil && now.Status == domain.StatusPendingApproval {
+			return domain.Campaign{}, ErrVersionConflict
+		}
 		return domain.Campaign{}, ErrInvalidState
 	}
 	return out, err
