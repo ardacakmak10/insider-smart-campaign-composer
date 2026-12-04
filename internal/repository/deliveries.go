@@ -129,7 +129,7 @@ func (s *deliveryStore) claim(ctx context.Context, holder uint32, channel string
 			}
 		}
 		// Onaydan sonra iznini geri ceken musteriye mesaj gitmez (D7).
-		tag, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'skipped_no_consent', locked_until = NULL, updated_at = $2
+		tag, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'skipped_no_consent', locked_until = NULL, last_error_code = NULL, updated_at = $2
 			WHERE id IN (`+claimableWithoutConsent+`)`, channel, now, n)
 		if err != nil {
 			return err

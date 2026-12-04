@@ -126,6 +126,26 @@ func TestClaim_WithdrawnConsentSkipped(t *testing.T) {
 	assert.Equal(t, map[string]int{"in_flight": 2, "skipped_no_consent": 1}, statusCounts(t, pool, c.ID))
 }
 
+// Onceki denemesi hata alan satir atlaninca son hatalarda kalmaz: son hali hata degildir.
+func TestClaim_SkippedClearsLastError(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	_, c := sending(t, pool, 1)
+	ds := repository.NewDeliveryStore(pool)
+	_, err := pool.Exec(ctx, `UPDATE deliveries SET attempts = 1, last_error_code = 'http_503' WHERE campaign_id = $1`, c.ID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE customers SET sms_consent = false, consent_updated_at = $2 WHERE id IN (
+		SELECT customer_id FROM deliveries WHERE campaign_id = $1)`, c.ID, t0)
+	require.NoError(t, err)
+
+	_, skipped, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 10)
+	require.NoError(t, err)
+	require.Equal(t, 1, skipped)
+	st, err := repository.NewStatsStore(pool).Stats(ctx, c.ID, []string{domain.ChannelSMS}, t0)
+	require.NoError(t, err)
+	assert.Empty(t, st.RecentErrors)
+}
+
 // D11: two claimers never take the same row.
 func TestClaim_TwoConcurrentClaimersDisjoint(t *testing.T) {
 	ctx := context.Background()
