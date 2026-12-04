@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sms_body"
+  ],
+  "properties": {
+    "sms_body": {
+      "type": "string"
+    }
+  }
+}
