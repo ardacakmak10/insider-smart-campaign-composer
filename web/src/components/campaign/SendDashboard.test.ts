@@ -74,3 +74,17 @@ it('shows the end summary with the total duration', () => {
   expect(s.text()).toContain('95')
   expect(w.get('[data-test="duration"]').text()).toBe('00:14:52')
 })
+
+it('names a 429 wait and falls back to the raw code for an unknown one', () => {
+  const w = mountWith(stats({ recent_errors: [
+    { at: asOf, channel: 'sms', to: '+90 5** *** ** 12', code: 'http_429', status: 'pending', attempts: 0, next_attempt_at: '2026-12-04T10:00:13Z' },
+    { at: asOf, channel: 'sms', to: '+90 5** *** ** 34', code: 'rate_limited_timeout', status: 'failed', attempts: 1, next_attempt_at: null },
+    { at: asOf, channel: 'sms', to: '+90 5** *** ** 56', code: 'brand_new', status: 'failed', attempts: 1, next_attempt_at: null },
+  ] }))
+  const rows = w.findAll('[data-test="error-row"]')
+  expect(rows[0]!.text()).toContain(t('dashboard.rateLimited', { sec: 3 }))
+  expect(rows[0]!.text()).not.toContain('0.')
+  expect(rows[1]!.text()).toContain(tr.dashboard.code.rate_limited_timeout)
+  expect(rows[2]!.text()).toContain('brand_new')
+  expect(rows[2]!.text()).not.toContain('dashboard.code')
+})

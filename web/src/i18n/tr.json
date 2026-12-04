@@ -107,12 +107,14 @@
     "errorsTitle": "Son hatalar",
     "noErrors": "Hata yok.",
     "retry": "{code} · {attempt}. deneme, sonraki {sec} sn sonra",
+    "rateLimited": "429 · hız sınırı, {sec} sn sonra tekrar denenecek",
     "inFlight": "{code} · {attempt}. deneme sürüyor",
     "failed": "{code} · kalıcı hata, {attempt}. denemede",
     "cancelled": "{code} · {attempt}. denemeden sonra gönderim durduruldu, iptal edildi",
     "code": {
       "network": "ağ hatası",
-      "timeout": "zaman aşımı"
+      "timeout": "zaman aşımı",
+      "rate_limited_timeout": "429 bekleme süresi doldu"
     },
     "summary": {
       "title": "Gönderim özeti",

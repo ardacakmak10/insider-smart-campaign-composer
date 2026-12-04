@@ -31,12 +31,18 @@ const scale = (ch: ChannelStats) => Math.max(ch.limit_per_sec, ...ch.per_second,
 
 const secondsUntil = (iso: string | null) => (iso ? Math.max(0, Math.ceil((Date.parse(iso) - asOf.value) / 1000)) : 0)
 
+// codeText HTTP kodunu sayi olarak, bilinen kodlari metin olarak, bilinmeyeni oldugu gibi yazar.
 function codeText(code: string): string {
-  return code.startsWith('http_') ? code.slice(5) : t(`dashboard.code.${code}`)
+  if (code.startsWith('http_')) return code.slice(5)
+  const key = `dashboard.code.${code}`
+  const text = t(key)
+  return text === key ? code : text
 }
 
 function errorText(e: RecentError): string {
   const p = { code: codeText(e.code), attempt: e.attempts, sec: secondsUntil(e.next_attempt_at) }
+  // 429 deneme sayilmaz (D10); "0. deneme" yerine bekleme yazilir.
+  if (e.status === 'pending' && e.code === 'http_429') return t('dashboard.rateLimited', p)
   switch (e.status) {
     case 'pending':
       return t('dashboard.retry', p)
