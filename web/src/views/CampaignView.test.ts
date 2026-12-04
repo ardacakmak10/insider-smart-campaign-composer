@@ -24,12 +24,12 @@ const base = {
 
 async function setup(user: object, campaign: object, extra: Record<string, () => Response> = {}) {
   const fn = routeFetch({
-    ...extra,
     'GET /api/me': () => json(200, { user }),
     'GET /api/campaigns/5': () => json(200, { campaign: { ...base, ...campaign } }),
     'GET /api/campaigns/5/events': () => json(200, { events: [
       { id: 1, campaign_id: 5, actor_id: 1, actor_name: 'Ayse', type: 'created', payload: null, created_at: '2026-12-04T10:00:00Z' },
     ] }),
+    ...extra,
   })
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -189,4 +189,21 @@ it('shows audience_empty with the channel', async () => {
   const alert = w.get('[role="alert"]').text()
   expect(alert).toContain(tr.errors.audience_empty)
   expect(alert).toContain(tr.channels.email)
+})
+
+// Final review, Minor 3: when another approver started it first, the screen
+// shows the error and the campaign's real state instead of a stale Start button.
+it('reloads the campaign after a 409 on start', async () => {
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  let gets = 0
+  const w = await setup(mehmet, {}, {
+    'GET /api/campaigns/5': () => json(200, { campaign: { ...base, status: gets++ === 0 ? 'approved' : 'sending' } }),
+    'POST /api/campaigns/5/start': () => json(409, { error: { code: 'invalid_state', message: 'x' } }),
+  })
+  expect(w.find('[data-test="start"]').exists()).toBe(true)
+  await w.get('[data-test="start"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toBe(tr.errors.invalid_state)
+  expect(w.find('[data-test="start"]').exists()).toBe(false)
+  expect(w.get('[data-test="send-state"]').text()).toBe(tr.send.sending)
 })

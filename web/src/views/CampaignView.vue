@@ -89,6 +89,11 @@ async function run(fn: () => Promise<unknown>) {
     await fn()
   } catch (e) {
     error.value = describe(e)
+    // Durum baska biri tarafindan degistiyse (or. diger approver once basladi)
+    // ekran eski durumu ve eski butonlari gostermesin.
+    if (e instanceof ApiError && e.code === 'invalid_state' && c.value) {
+      await composer.load(c.value.id).catch(() => undefined)
+    }
   } finally {
     busy.value = false
     void refreshEvents()
