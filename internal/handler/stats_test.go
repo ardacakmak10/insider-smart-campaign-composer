@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -202,4 +203,27 @@ func TestStatsStream_ScheduledKeepsPolling(t *testing.T) {
 	evs, _ := parseSSE(t, openStream(t, ctx, srv, ayse, cj.ID).Body)
 	require.GreaterOrEqual(t, len(evs), 2)
 	assert.Equal(t, "scheduled", evs[0].Data["status"])
+}
+
+// Kapanista acik akislar beklenmez: Shutdown kapandiginda akis hemen biter.
+func TestStatsStream_EndsOnShutdown(t *testing.T) {
+	done := make(chan struct{})
+	a := newAppWith(t, fake.Demo(0), func(d *handler.Deps) {
+		d.StatsInterval, d.SSEHeartbeat, d.Shutdown = time.Hour, time.Hour, done
+	})
+	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	cj := a.approvedVia(t, ayse, mehmet)
+	srv := httptest.NewServer(a.h)
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res := openStream(t, ctx, srv, ayse, cj.ID)
+	r := bufio.NewReader(res.Body)
+	nextEvent(t, r)
+	close(done)
+	start := time.Now()
+	_, err := io.ReadAll(r)
+	require.NoError(t, err, "the stream ends cleanly, not by the client timeout")
+	assert.Less(t, time.Since(start), 2*time.Second)
 }

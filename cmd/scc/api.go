@@ -52,7 +52,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		service.NewAudienceService(repository.NewAudienceStore(pool), clk, cfg.Location),
 		service.NewSegmentGenerator(llmClient, clk), service.NewContentGenerator(llmClient, clk), clk, log)
 
+	// Shutdown acik canli ozet akislarini kapatir; yoksa kapanis onlari bekler.
+	streams := make(chan struct{})
 	srv := newHTTPServer(cfg.HTTPAddr, handler.NewRouter(handler.Deps{
+		Shutdown:     streams,
 		Config:       service.NewConfigService(cfg),
 		Readiness:    service.NewDBReadiness(pool, migrations.FS, readyTimeout),
 		Metrics:      metrics.NewRegistry(),
@@ -63,6 +66,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Campaigns:    campaigns,
 		Stats:        service.NewStatsService(campaignStore, repository.NewStatsStore(pool), clk, cfg.Delivery.RatePerSec),
 	}))
+	srv.RegisterOnShutdown(func() { close(streams) })
 
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()

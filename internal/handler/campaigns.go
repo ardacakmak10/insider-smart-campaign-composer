@@ -23,8 +23,10 @@ type campaignAPI struct {
 	statsSvc *service.StatsService
 	// statsEvery canli ozetin araligi; 0 ise 1 sn.
 	statsEvery time.Duration
-	log        *slog.Logger
-	heartbeat  time.Duration
+	// shutdown kapaninca canli ozet akisi biter; nil ise hic kapanmaz.
+	shutdown  <-chan struct{}
+	log       *slog.Logger
+	heartbeat time.Duration
 }
 
 func (a campaignAPI) routes(r chi.Router) {
