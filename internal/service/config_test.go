@@ -41,3 +41,12 @@ func TestDefaultDemoPassword_MatchesFrontendConstant(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(b), "DEFAULT_DEMO_PASSWORD = '"+config.DefaultDemoPassword+"'")
 }
+
+func TestPublicConfig_IncludesDemoBriefs(t *testing.T) {
+	for _, env := range []map[string]string{nil, {"ANTHROPIC_API_KEY": "sk-x"}} {
+		pub, body := publicJSON(t, env)
+		require.Len(t, pub.DemoBriefs, 5, "listed in both modes (D35)")
+		assert.Contains(t, body, `"demo_briefs":[{"id":"normal","title":`)
+		assert.NotContains(t, body, "segment", "only id, title and brief are public")
+	}
+}

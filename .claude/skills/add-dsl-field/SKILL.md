@@ -31,8 +31,13 @@ her adımda önce testi yaz (TDD).
    vaka. Türkçe metin yalnızca bu veri dosyalarında durur; kod dosyaları ASCII.
 7. **Oracle.** `internal/repository/audience_oracle_test.go`: değerlendiriciye alanı tanımından
    (SQL'e bakmadan) ekle ve `oracleSegments()`'e alanı kullanan bir segment koy.
-8. **LLM (plan 04).** JSON şeması (structured outputs) enum'ları, segment prompt'undaki katalog ve
-   mock LLM senaryoları. Plan 04 bu satırı gerçek dosya adlarıyla günceller.
+8. **LLM.** `internal/llm/schemas/segment.json`'daki enum'lar (`field`, `op`, `event`, `mode`);
+   yeni bir değer türü gerekiyorsa `attribute.value`'nun `anyOf`'u. Şema kurallarını
+   `TestSchemas_StructuredOutputRules` denetler (union ≤ 16). Segment prompt'u katalogdan
+   kendiliğinden kurulur (`internal/llm/prompts.go`); prompt değişeceği için
+   `SegmentPromptVersion`'ı artır ve `TestPrompts_DoNotChangeWithoutVersionBump`'taki özeti
+   güncelle. Alan bir örnek brief'i ilgilendiriyorsa `internal/llm/fake/data/demo_briefs.json`
+   ve `scenarios.json`'u güncelle.
 9. **Doğrula.** `make test`; seed ya da compose değiştiyse `make smoke`.
 
 ## Unutulan adımı yakalayan testler
@@ -41,4 +46,7 @@ her adımda önce testi yaz (TDD).
   `describe_tr.json`'da şablon arar; eksik olanı adıyla söyler.
 - `TestAudience_MatchesInMemoryEvaluator`: oracle yeni alanı bilmiyorsa ya da derleyici yanlış
   SQL üretiyorsa sayılar tutmaz.
+- `TestSegmentSchema_EnumsMatchCatalog`: şemadaki enum'lar katalogla aynı değilse düşer.
+- `TestSegmentSystemPrompt_ListsWholeCatalog`: prompt katalogdaki her alanı, operatörü ve
+  aralığı içermiyorsa düşer.
 - `TestSQL_DoesNotUseDatabaseClock`: `internal/segment` dahil SQL'de veritabanı saati kullanılırsa düşer.

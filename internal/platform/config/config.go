@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,11 +48,20 @@ type AuthConfig struct {
 	LoginAttemptsPerMin int
 }
 
+// LLMConfig, LLM ayarlaridir (tasarim dokumani bolum 9.6, D16).
+// MaxRetries yalnizca SDK'nin retry sayisidir; ustune retry yazilmaz.
 type LLMConfig struct {
-	APIKey string
-	Model  string
-	Mode   LLMMode
+	APIKey         string
+	Model          string
+	Mode           LLMMode
+	SegmentEffort  string
+	ContentEffort  string
+	MaxRetries     int
+	Timeout        time.Duration
+	ServerFallback bool
 }
+
+var efforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 type SessionConfig struct {
 	TTL          time.Duration
@@ -88,9 +98,14 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL: r.str("DATABASE_URL", ""),
 		LogLevel:    r.level("LOG_LEVEL", slog.LevelInfo),
 		LLM: LLMConfig{
-			APIKey: key,
-			Model:  r.str("ANTHROPIC_MODEL", "claude-opus-5-5"),
-			Mode:   mode,
+			APIKey:         key,
+			Model:          r.str("ANTHROPIC_MODEL", "claude-opus-5-5"),
+			Mode:           mode,
+			SegmentEffort:  r.oneOf("LLM_SEGMENT_EFFORT", "low", efforts),
+			ContentEffort:  r.oneOf("LLM_CONTENT_EFFORT", "medium", efforts),
+			MaxRetries:     r.between("LLM_MAX_RETRIES", 2, 0, 5),
+			Timeout:        r.duration("LLM_TIMEOUT", 120*time.Second),
+			ServerFallback: r.boolean("ANTHROPIC_SERVER_FALLBACK", false),
 		},
 		Session: SessionConfig{
 			TTL:          r.duration("SESSION_TTL", 8*time.Hour),
@@ -139,6 +154,11 @@ func (c Config) LogValue() slog.Value {
 		slog.String("llm_mode", string(c.LLM.Mode)),
 		slog.String("llm_model", c.LLM.Model),
 		slog.String("anthropic_api_key", key),
+		slog.String("llm_segment_effort", c.LLM.SegmentEffort),
+		slog.String("llm_content_effort", c.LLM.ContentEffort),
+		slog.Int("llm_max_retries", c.LLM.MaxRetries),
+		slog.String("llm_timeout", c.LLM.Timeout.String()),
+		slog.Bool("llm_server_fallback", c.LLM.ServerFallback),
 		slog.String("session_ttl", c.Session.TTL.String()),
 		slog.Bool("cookie_secure", c.Session.CookieSecure),
 		slog.Int("login_attempts_per_min", c.Auth.LoginAttemptsPerMin),
@@ -186,6 +206,30 @@ func (r *reader) integer(name string, def int) int {
 		return def
 	}
 	return n
+}
+
+// between [min, max] araligindaki bir tam sayiyi okur (0 olabilir).
+func (r *reader) between(name string, def, min, max int) int {
+	v := strings.TrimSpace(r.getenv(name))
+	if v == "" {
+		return def
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < min || n > max {
+		r.errs = append(r.errs, fmt.Errorf("%s: %d ile %d arasinda tam sayi olmali, %q verildi", name, min, max, v))
+		return def
+	}
+	return n
+}
+
+// oneOf izinli degerlerden birini okur.
+func (r *reader) oneOf(name, def string, allowed []string) string {
+	v := r.str(name, def)
+	if !slices.Contains(allowed, v) {
+		r.errs = append(r.errs, fmt.Errorf("%s: %s olmali, %q verildi", name, strings.Join(allowed, ", "), v))
+		return def
+	}
+	return v
 }
 
 func (r *reader) boolean(name string, def bool) bool {
