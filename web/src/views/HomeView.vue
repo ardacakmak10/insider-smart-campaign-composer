@@ -1,7 +1,11 @@
+<script setup lang="ts">
+import { t } from '../i18n'
+</script>
+
 <template>
   <main class="home">
-    <h1>Kampanyalar</h1>
-    <p>Kampanya listesi sonraki planlarda eklenecek.</p>
+    <h1>{{ t('home.title') }}</h1>
+    <p>{{ t('home.placeholder') }}</p>
   </main>
 </template>
 

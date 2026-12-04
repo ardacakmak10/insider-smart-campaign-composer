@@ -1,0 +1,42 @@
+{
+  "app": {
+    "product": "Smart Campaign Composer"
+  },
+  "header": {
+    "mockTag": "Mock LLM modu",
+    "user": "{name} · {roles}",
+    "logout": "Çıkış"
+  },
+  "roles": {
+    "editor": "Editör",
+    "approver": "Onaylayıcı"
+  },
+  "home": {
+    "title": "Kampanyalar",
+    "placeholder": "Kampanya listesi sonraki adımlarda eklenecek."
+  },
+  "login": {
+    "title": "Giriş yap",
+    "email": "E-posta",
+    "password": "Şifre",
+    "submit": "Giriş yap",
+    "submitting": "Giriş yapılıyor…",
+    "demoTitle": "Demo hesapları",
+    "demoHint": "Bir hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar."
+  },
+  "errors": {
+    "unknown": "Beklenmeyen bir hata oluştu.",
+    "network_error": "Sunucuya ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.",
+    "invalid_json": "İstek okunamadı. Sayfayı yenileyip tekrar deneyin.",
+    "validation_error": "Eksik veya hatalı alanlar var.",
+    "invalid_credentials": "E-posta veya şifre hatalı.",
+    "unauthenticated": "Oturumunuz sona erdi. Lütfen tekrar giriş yapın.",
+    "too_many_attempts": "Çok fazla giriş denemesi yapıldı. Bir dakika sonra tekrar deneyin.",
+    "internal": "Beklenmeyen bir hata oluştu.",
+    "not_found": "Aradığınız kayıt bulunamadı.",
+    "method_not_allowed": "Bu işlem desteklenmiyor.",
+    "unsupported_media_type": "İstek biçimi desteklenmiyor.",
+    "payload_too_large": "Gönderilen veri çok büyük.",
+    "upstream_unavailable": "Sunucu şu an yanıt vermiyor. Biraz sonra tekrar deneyin."
+  }
+}
