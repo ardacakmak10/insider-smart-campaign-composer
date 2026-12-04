@@ -150,3 +150,13 @@ func TestSeeder_ExampleBriefAudienceIsHundredsPerChannel(t *testing.T) {
 		assert.Less(t, n, 1000, consent)
 	}
 }
+
+// Musteri sayisi unutulursa seed sessizce bos veri yazmamali.
+func TestSeeder_RejectsNonPositiveCustomerCount(t *testing.T) {
+	s, pool, _ := newSeeder(t)
+	s.Customers = 0
+	_, err := s.Run(context.Background(), false)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "musteri sayisi")
+	assert.Equal(t, 0, count(t, pool, "users"), "hata durumunda hicbir sey yazilmamali")
+}

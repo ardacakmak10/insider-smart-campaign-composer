@@ -14,7 +14,7 @@ type Seeder struct {
 	Store        repository.SeedStore
 	Clock        clock.Clock
 	DemoPassword string
-	// Customers: uretilecek musteri sayisi (scc seed: DefaultCustomers).
+	// Customers: uretilecek musteri sayisi, > 0 (scc seed: DefaultCustomers).
 	Customers int
 }
 
@@ -32,6 +32,9 @@ type Summary struct {
 // her `docker compose up`ta guvenle calisir. reset=true once her seyi siler.
 // Tamami tek transaction'dadir: yarida kalan seed yarim veri birakmaz.
 func (s Seeder) Run(ctx context.Context, reset bool) (Summary, error) {
+	if s.Customers <= 0 {
+		return Summary{}, fmt.Errorf("musteri sayisi pozitif olmali (verilen: %d)", s.Customers)
+	}
 	var sum Summary
 	err := s.Store.WithTx(ctx, func(tx repository.SeedTx) error {
 		if reset {
