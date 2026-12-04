@@ -125,13 +125,22 @@ func TestContentSystemPrompt_States(t *testing.T) {
 // If a system prompt changes, bump its version and update the hash here.
 func TestPrompts_DoNotChangeWithoutVersionBump(t *testing.T) {
 	sum := func(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:8]) }
-	assert.Equal(t, "segment-v1", llm.SegmentPromptVersion)
-	assert.Equal(t, "content-v1", llm.ContentPromptVersion)
+	assert.Equal(t, "segment-v2", llm.SegmentPromptVersion)
+	assert.Equal(t, "content-v2", llm.ContentPromptVersion)
 	assert.Equal(t, segmentPromptHash, sum(llm.SegmentSystemPrompt()), "segment prompt changed: bump SegmentPromptVersion")
 	assert.Equal(t, contentPromptHash, sum(llm.ContentSystemPrompt()), "content prompt changed: bump ContentPromptVersion")
 }
 
 const (
-	segmentPromptHash = "b7217325ccaecf65"
-	contentPromptHash = "5c93743f63ca313f"
+	segmentPromptHash = "2464ab5b0f3f1030"
+	contentPromptHash = "69119867d069f63c"
 )
+
+// The user message escapes < and > (D17). Without this note the model may copy
+// &gt; into a message and the customer would see it literally.
+func TestSystemPrompts_ExplainEscapedAngleBrackets(t *testing.T) {
+	for name, p := range map[string]string{"segment": llm.SegmentSystemPrompt(), "content": llm.ContentSystemPrompt()} {
+		assert.Contains(t, p, "&lt; and &gt; in the user message stand for < and >", name)
+		assert.Contains(t, p, "Never write &lt; or &gt; in your output", name)
+	}
+}
