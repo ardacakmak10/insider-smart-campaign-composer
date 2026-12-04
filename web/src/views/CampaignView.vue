@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiError } from '../api/client'
 import ApprovalPanel from '../components/campaign/ApprovalPanel.vue'
@@ -55,6 +55,7 @@ const submitBlock = computed<string | null>(() => {
   const cp = c.value
   if (!cp) return null
   if (cp.status === 'pending_approval') return t('composer.submit.notDraft')
+  if (cp.status === 'rejected' && !dirty.value) return t('composer.submit.rejected')
   if (streaming.value) return t('composer.submit.streaming')
   if (dirty.value) return t('composer.submit.dirty')
   if (!hasSegment.value) return t('composer.submit.noSegment')
@@ -117,11 +118,24 @@ const generateSegment = (brief: string) => run(async () => {
 
 const accept = (i: number) => run(() => composer.acceptSuggestion(i))
 
+// Sayfadan cikilinca suren akis iptal edilir (bir sonraki kampanyaya yazmasin).
+let streamCtrl: AbortController | null = null
+onBeforeUnmount(() => streamCtrl?.abort())
+
 async function generateContent() {
   error.value = null
   clearEdits()
-  await composer.generateContent()
-  void refreshEvents()
+  streamCtrl = new AbortController()
+  await composer.generateContent(streamCtrl.signal)
+  if (!streamCtrl.signal.aborted) void refreshEvents()
+}
+
+// edit, kayitli degerden farkli olani duzenleme sayar; ayni degere donen alan
+// duzenlemeden cikar (degismeyen kayit onay bekleyen kampanyayi taslaga cekmesin).
+function edit(field: ContentField | 'name', value: string) {
+  const stored = c.value?.[field] ?? ''
+  if (value === stored) delete edits[field]
+  else edits[field] = value
 }
 
 const confirmContent = () => run(() => composer.confirmContent())
@@ -152,7 +166,7 @@ onMounted(async () => {
           data-test="name"
           :placeholder="t('composer.name')"
           :aria-label="t('composer.name')"
-          @input="edits.name = ($event.target as HTMLInputElement).value"
+          @input="edit('name', ($event.target as HTMLInputElement).value)"
         />
         <h1 v-else>{{ c.name || t('list.untitled') }}</h1>
         <span class="status">{{ t(`status.${c.status}`) }}</span>
@@ -221,7 +235,7 @@ onMounted(async () => {
               :max="c.placeholder_max"
               :readonly="!editable || streaming"
               :errors="streaming ? null : c.content_errors"
-              @update:field="(f, v) => (edits[f] = v)"
+              @update:field="edit"
             />
           </section>
 

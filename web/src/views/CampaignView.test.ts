@@ -21,8 +21,9 @@ const base = {
   status: 'draft', placeholder_max: { first_name: 18, city: 10 }, rejection_reason: null,
 }
 
-async function setup(user: object, campaign: object) {
-  routeFetch({
+async function setup(user: object, campaign: object, extra: Record<string, () => Response> = {}) {
+  const fn = routeFetch({
+    ...extra,
     'GET /api/me': () => json(200, { user }),
     'GET /api/campaigns/5': () => json(200, { campaign: { ...base, ...campaign } }),
     'GET /api/campaigns/5/events': () => json(200, { events: [
@@ -35,7 +36,7 @@ async function setup(user: object, campaign: object) {
   await router.push('/campaigns/5')
   const wrapper = mount(CampaignView, { global: { plugins: [pinia, router] } })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { fn })
 }
 
 it('disables approval on your own campaign and says why', async () => {
@@ -78,4 +79,32 @@ it('makes the content read-only while streaming', async () => {
 it('lists the audit log', async () => {
   const w = await setup(ayse, {})
   expect(w.get('[data-test="event-log"]').text()).toContain(tr.events.types.created)
+})
+
+it('says a rejected campaign must be edited before it is sent again', async () => {
+  const w = await setup(ayse, { status: 'rejected', rejection_reason: 'ton' })
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.submit.rejected)
+})
+
+it('does not count an unchanged value as an edit', async () => {
+  const w = await setup(ayse, {})
+  await w.get('[data-test="name"]').setValue('Sepet')
+  await w.get('textarea[data-test="field-sms_body"]').setValue('Merhaba')
+  expect(w.get('[data-test="save"]').attributes('disabled')).toBeDefined()
+  await w.get('[data-test="name"]').setValue('Yeni ad')
+  expect(w.get('[data-test="save"]').attributes('disabled')).toBeUndefined()
+})
+
+it('aborts the content stream when leaving the page', async () => {
+  const w = await setup(ayse, {}, {
+    'POST /api/campaigns/5/content': () => new Response(new ReadableStream(), { status: 200 }),
+  })
+  await w.get('[data-test="generate-content"]').trigger('click')
+  await flushPromises()
+  const call = w.fn.mock.calls.find((c) => c[0] === '/api/campaigns/5/content')
+  const signal = call?.[1]?.signal as AbortSignal
+  expect(signal.aborted).toBe(false)
+  w.unmount()
+  expect(signal.aborted).toBe(true)
 })

@@ -149,7 +149,8 @@
       "stale": "İçerik eski; yeniden üretin ya da hâlâ uygun olduğunu onaylayın.",
       "streaming": "İçerik üretimi sürüyor.",
       "dirty": "Önce değişiklikleri kaydedin.",
-      "notDraft": "Kampanya onaya gönderilmiş durumda."
+      "notDraft": "Kampanya onaya gönderilmiş durumda.",
+      "rejected": "Kampanya reddedildi; yeniden göndermeden önce gerekçeye göre düzenleyin."
     }
   },
   "approval": {
