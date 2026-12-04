@@ -15,7 +15,9 @@ const email = ref('')
 const password = ref('')
 const error = ref('')
 const submitting = ref(false)
-const passwordInput = useTemplateRef<HTMLInputElement>('password')
+// Sablon ref'inin adi "password" ref'inden farkli olmali: ayni ad v-model'in
+// tuttugu degeri input elemaniyla ezebilir (Vue derleyicisi ikisini baglar).
+const passwordInput = useTemplateRef<HTMLInputElement>('passwordInput')
 
 function pick(address: string) {
   email.value = address
@@ -50,7 +52,7 @@ async function submit() {
       </label>
       <label>
         {{ t('login.password') }}
-        <input ref="password" v-model="password" type="password" autocomplete="current-password" required />
+        <input ref="passwordInput" v-model="password" type="password" autocomplete="current-password" required />
       </label>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" :disabled="submitting">
