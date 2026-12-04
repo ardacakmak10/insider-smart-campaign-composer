@@ -1,6 +1,6 @@
 TEST_COMPOSE := docker compose -f compose.test.yaml
 
-.PHONY: up down test test-backend test-frontend smoke
+.PHONY: up down reseed test test-backend test-frontend smoke
 
 # Iki hedef ayni compose projesini (scc-test) kullanir ve sonunda kapatir;
 # make -j ile paralel calisirlarsa birbirinin container'ini kapatabilirler.
@@ -13,6 +13,10 @@ up:
 # Uygulamayi durdurur. Veritabani (pgdata volume'u) korunur.
 down:
 	docker compose down
+
+# Demo verisini siler ve yeniden yazar (kullanicilar, oturumlar). Stack acik olmali.
+reseed:
+	docker compose run --rm seed seed --reset
 
 test: test-backend test-frontend
 

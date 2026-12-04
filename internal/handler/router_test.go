@@ -66,7 +66,33 @@ func TestConfigEndpoint_ReturnsLLMMode(t *testing.T) {
 	rec := do(t, h, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.JSONEq(t, `{"llm_mode":"mock"}`, rec.Body.String())
+	var body struct {
+		LLMMode string `json:"llm_mode"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "mock", body.LLMMode)
+}
+
+func TestConfigEndpoint_ListsDemoAccountsWithoutPasswords(t *testing.T) {
+	h, _ := newRouter(t, fakeReadiness{})
+	rec := do(t, h, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var body struct {
+		DemoAccounts []struct {
+			Email   string   `json:"email"`
+			Name    string   `json:"name"`
+			Roles   []string `json:"roles"`
+			Purpose string   `json:"purpose"`
+		} `json:"demo_accounts"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Len(t, body.DemoAccounts, 4)
+	for _, a := range body.DemoAccounts {
+		assert.NotEmpty(t, a.Purpose, a.Email)
+	}
+	assert.NotContains(t, rec.Body.String(), "demo1234")
+	assert.NotContains(t, rec.Body.String(), "password")
 }
 
 func TestReadyz_ReturnsServiceUnavailableWhenCheckFails(t *testing.T) {

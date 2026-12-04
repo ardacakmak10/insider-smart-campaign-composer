@@ -2,6 +2,7 @@
 //
 //	scc api               HTTP API'yi baslatir
 //	scc migrate           veritabani migration'larini uygular
+//	scc seed [--reset]    demo verisini yazar (--reset: once siler)
 //	scc healthcheck <url> url 200 donerse 0, donmezse 1 ile cikar (container healthcheck'i)
 package main
 
@@ -18,7 +19,7 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/logger"
 )
 
-const usage = "kullanim: scc <api|migrate|healthcheck <url>>"
+const usage = "kullanim: scc <api|migrate|seed [--reset]|healthcheck <url>>"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -45,7 +46,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 			return 1
 		}
 		return 0
-	case "api", "migrate":
+	case "api", "migrate", "seed":
+		reset := false
+		if args[0] == "seed" && len(args) > 1 {
+			if len(args) != 2 || args[1] != "--reset" {
+				fmt.Fprintln(stderr, usage)
+				return 2
+			}
+			reset = true
+		}
 		cfg, err := config.Load(getenv)
 		if err != nil {
 			fmt.Fprintln(stderr, "scc: config hatali:", err)
@@ -56,10 +65,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 			return 1
 		}
 		log := logger.New(os.Stdout, cfg.LogLevel)
-		if args[0] == "api" {
+		switch args[0] {
+		case "api":
 			err = runAPI(ctx, cfg, log)
-		} else {
+		case "migrate":
 			err = runMigrate(cfg, log)
+		case "seed":
+			err = runSeed(ctx, cfg, log, reset)
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "scc %s: %v\n", args[0], err)

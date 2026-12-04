@@ -39,7 +39,15 @@ pass "db -> migrate -> api -> web ayakta"
 
 # --- temel akis ---
 body=$(curl -s "$BASE/api/config")
-[ "$body" = '{"llm_mode":"mock"}' ] && pass "/api/config mock modu" || fail "/api/config: $body"
+case "$body" in *'"llm_mode":"mock"'*) pass "/api/config mock modu" ;; *) fail "/api/config: $body" ;; esac
+case "$body" in *demo1234*) fail "/api/config demo sifresini iceriyor" ;; *) pass "/api/config sifre icermez" ;; esac
+
+# --- seed ---
+users() { compose exec -T db psql -U scc -d scc -tAc 'SELECT count(*) FROM users' 2>/dev/null | tr -d '[:space:]'; }
+seed_exit=$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -aq seed)" 2>/dev/null)
+[ "$seed_exit" = 0 ] && [ "$(users)" = 4 ] && pass "seed 0 ile cikti, 4 demo kullanici" || fail "seed: exit=$seed_exit users=$(users)"
+compose run --rm seed >/dev/null 2>&1 && [ "$(users)" = 4 ] \
+  && pass "seed tekrar calisinca veri degismez" || fail "seed tekrar: users=$(users)"
 
 got=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/campaigns/5")
 [ "$got" = "200 text/html" ] && pass "derin link index.html doner" || fail "derin link: $got"
@@ -87,7 +95,7 @@ esac
 
 wait_healthy api || fail "api yeniden baslamadi"
 body=$(curl -s "$BASE/api/config")
-[ "$body" = '{"llm_mode":"mock"}' ] && pass "api yeniden baslayinca nginx tekrar ulasir" || fail "api yeniden basladiktan sonra: $body"
+case "$body" in *'"llm_mode":"mock"'*) pass "api yeniden baslayinca nginx tekrar ulasir" ;; *) fail "api yeniden basladiktan sonra: $body" ;; esac
 
 logs=$(compose logs --no-color 2>&1)
 if printf '%s' "$logs" | grep -q "$TOKEN"; then

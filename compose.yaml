@@ -31,6 +31,21 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Demo verisini yazar ve cikar. Veri varsa dokunmaz (her `up`ta guvenle calisir);
+  # sifirlamak icin: make reseed. migrate gibi .env'nin tamamini almaz.
+  seed:
+    image: scc:local
+    pull_policy: never
+    command: ["seed"]
+    environment:
+      DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      SEED_DEMO_PASSWORD: ${SEED_DEMO_PASSWORD:-demo1234}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   # Disari port acmaz; arayuz ve /api nginx (web servisi) uzerinden gelir.
   api:
     image: scc:local
@@ -44,7 +59,7 @@ services:
       # Healthcheck bu porta bakar; .env'den degistirilmesin diye sabit.
       HTTP_ADDR: ":8080"
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "/scc", "healthcheck", "http://localhost:8080/readyz"]

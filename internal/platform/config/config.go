@@ -25,7 +25,14 @@ type Config struct {
 	LLM         LLMConfig
 	Session     SessionConfig
 	Auth        AuthConfig
+	Seed        SeedConfig
 	Delivery    DeliveryConfig
+}
+
+// SeedConfig: DemoPassword tum demo hesaplarinin sifresidir. LogValue'ya
+// bilerek yazilmaz.
+type SeedConfig struct {
+	DemoPassword string
 }
 
 // AuthConfig, giris ayarlaridir. LoginAttemptsPerMin: IP basina dakikada
@@ -85,6 +92,9 @@ func Load(getenv func(string) string) (Config, error) {
 		},
 		Auth: AuthConfig{
 			LoginAttemptsPerMin: r.integer("LOGIN_ATTEMPTS_PER_MIN", 10),
+		},
+		Seed: SeedConfig{
+			DemoPassword: r.str("SEED_DEMO_PASSWORD", "demo1234"),
 		},
 		Delivery: DeliveryConfig{
 			RatePerSec:         r.integer("RATE_LIMIT_PER_SEC", 100),
