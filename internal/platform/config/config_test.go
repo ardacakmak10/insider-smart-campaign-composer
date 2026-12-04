@@ -103,3 +103,17 @@ func TestConfig_LogValueWritesReadableDurations(t *testing.T) {
 	assert.Contains(t, buf.String(), `"session_ttl":"8h0m0s"`)
 	assert.Contains(t, buf.String(), `"lease_duration":"30s"`)
 }
+
+func TestLoad_LoginAttemptsPerMinDefaultsTo10(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 10, c.Auth.LoginAttemptsPerMin)
+
+	c, err = config.Load(env(map[string]string{"LOGIN_ATTEMPTS_PER_MIN": "3"}))
+	require.NoError(t, err)
+	assert.Equal(t, 3, c.Auth.LoginAttemptsPerMin)
+
+	_, err = config.Load(env(map[string]string{"LOGIN_ATTEMPTS_PER_MIN": "0"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "LOGIN_ATTEMPTS_PER_MIN")
+}
