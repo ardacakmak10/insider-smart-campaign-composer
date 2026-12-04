@@ -76,7 +76,13 @@ func (s seedTx) HasUsers(ctx context.Context) (bool, error) {
 }
 
 func (s seedTx) Reset(ctx context.Context) error {
-	_, err := s.tx.Exec(ctx, `TRUNCATE users, sessions, customers, customer_events RESTART IDENTITY CASCADE`)
+	// CASCADE kampanyalari ve deliveries'i de siler. channel_status satirlari kalir,
+	// yalnizca 429 bilgisi sifirlanir.
+	if _, err := s.tx.Exec(ctx, `TRUNCATE users, sessions, customers, customer_events RESTART IDENTITY CASCADE`); err != nil {
+		return err
+	}
+	_, err := s.tx.Exec(ctx, `UPDATE channel_status SET paused_until = NULL, last_429_at = NULL,
+		last_retry_after_ms = NULL, rescheduled_count = 0, updated_at = NULL`)
 	return err
 }
 
