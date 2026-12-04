@@ -588,3 +588,18 @@ func TestDispatcher_LogsMasked(t *testing.T) {
 	assert.NotContains(t, logs, "+905330000002")
 	assert.Contains(t, logs, `"campaign_id"`)
 }
+
+// A new dispatcher that takes over the channel keeps the pause the previous one wrote.
+func TestDispatcher_TakeoverHonorsActivePause(t *testing.T) {
+	w := newWorld(t, 3)
+	require.NoError(t, w.store.Pause429(context.Background(), domain.ChannelSMS, t0.Add(3*time.Second), 3000, t0))
+	d := w.dispatcher(t, deliveryConfig(), nil)
+	for w.clk.Now().Before(t0.Add(3 * time.Second)) {
+		w.tick(t, d)
+	}
+	w.mu.Lock()
+	assert.Empty(t, w.hits, "nothing is sent before the pause ends")
+	w.mu.Unlock()
+	w.runUntilDone(t, d, 2*time.Second)
+	assert.Equal(t, map[string]int{"sent": 3}, w.statuses(t))
+}

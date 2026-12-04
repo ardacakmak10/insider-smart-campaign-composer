@@ -61,6 +61,9 @@ type DeliveryStore interface {
 	Reschedule429(ctx context.Context, id, claimID string, next time.Time, waitMs int64, now time.Time) (bool, error)
 	// Pause429 kanalin 429 bilgisini yazar (D38). Yalnizca lock sahibi cagirir.
 	Pause429(ctx context.Context, channel string, until time.Time, retryAfterMs int64, now time.Time) error
+	// PausedUntil kanalin yazili 429 duraklamasinin bitisidir; hic yoksa sifir zaman.
+	// Lock'u devralan dispatcher onceki sahibin duraklamasina uyar.
+	PausedUntil(ctx context.Context, channel string) (time.Time, error)
 	// CompleteFinished pending ya da in_flight satiri kalmayan sending
 	// kampanyalari completed yapar ve her biri icin actor'suz completed olayi
 	// yazar. Tamamlanan kampanya id'lerini doner.
@@ -197,6 +200,17 @@ func (s *deliveryStore) Pause429(ctx context.Context, channel string, until time
 		last_retry_after_ms = $3, rescheduled_count = rescheduled_count + 1, updated_at = $4
 		WHERE channel = $1`, channel, until, retryAfterMs, now)
 	return err
+}
+
+func (s *deliveryStore) PausedUntil(ctx context.Context, channel string) (time.Time, error) {
+	var until *time.Time
+	if err := s.pool.QueryRow(ctx, `SELECT paused_until FROM channel_status WHERE channel = $1`, channel).Scan(&until); err != nil {
+		return time.Time{}, err
+	}
+	if until == nil {
+		return time.Time{}, nil
+	}
+	return *until, nil
 }
 
 func (s *deliveryStore) CompleteFinished(ctx context.Context, now time.Time) ([]int64, error) {
