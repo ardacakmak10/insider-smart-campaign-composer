@@ -16,10 +16,12 @@ import (
 
 // campaignAPI kampanya uclaridir (bolum 8). Yetki ve is kurallari service'te.
 type campaignAPI struct {
-	svc       *service.CampaignService
-	statsSvc  *service.StatsService
-	log       *slog.Logger
-	heartbeat time.Duration
+	svc      *service.CampaignService
+	statsSvc *service.StatsService
+	// statsEvery canli ozetin araligi; 0 ise 1 sn.
+	statsEvery time.Duration
+	log        *slog.Logger
+	heartbeat  time.Duration
 }
 
 func (a campaignAPI) routes(r chi.Router) {
@@ -39,6 +41,7 @@ func (a campaignAPI) routes(r chi.Router) {
 		r.Post("/start", a.start)
 		r.Post("/stop", a.stop)
 		r.Get("/stats", a.stats)
+		r.Get("/stats/stream", a.statsStream)
 	})
 }
 

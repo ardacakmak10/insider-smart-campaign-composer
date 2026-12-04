@@ -25,6 +25,8 @@ type Deps struct {
 
 	Campaigns *service.CampaignService
 	Stats     *service.StatsService
+	// StatsInterval canli ozetin gonderilme araligi; 0 ise 1 sn.
+	StatsInterval time.Duration
 	// SSEHeartbeat icerik akisinda bos bekleme yorumlarinin araligi; 0 ise 15 sn.
 	SSEHeartbeat time.Duration
 }
@@ -55,7 +57,7 @@ func NewRouter(d Deps) http.Handler {
 			authed.Use(RequireAuth(d.Auth, d.Logger))
 			authed.Post("/auth/logout", logout(d.Auth, d.CookieSecure, d.Logger))
 			authed.Get("/me", me)
-			authed.Route("/campaigns", campaignAPI{svc: d.Campaigns, statsSvc: d.Stats, log: d.Logger, heartbeat: d.SSEHeartbeat}.routes)
+			authed.Route("/campaigns", campaignAPI{svc: d.Campaigns, statsSvc: d.Stats, statsEvery: d.StatsInterval, log: d.Logger, heartbeat: d.SSEHeartbeat}.routes)
 		})
 	})
 
