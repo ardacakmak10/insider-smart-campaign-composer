@@ -27,6 +27,8 @@ type Config struct {
 	Auth        AuthConfig
 	Seed        SeedConfig
 	Delivery    DeliveryConfig
+	// Location: yas hesabinda "bugun"u belirleyen saat dilimi (TIMEZONE).
+	Location *time.Location
 }
 
 // DefaultDemoPassword: SEED_DEMO_PASSWORD verilmezse demo hesaplarinin sifresi.
@@ -112,6 +114,7 @@ func Load(getenv func(string) string) (Config, error) {
 			MaxRateLimitedWait: r.duration("MAX_RATE_LIMITED_WAIT", 10*time.Minute),
 			Concurrency:        r.integer("DISPATCH_CONCURRENCY", 32),
 		},
+		Location: r.location("TIMEZONE", "Europe/Istanbul"),
 	}
 
 	// Lease, provider cagrisi bitmeden dolarsa ayni mesaj baska bir worker'a
@@ -142,6 +145,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Int("rate_limit_per_sec", c.Delivery.RatePerSec),
 		slog.String("lease_duration", c.Delivery.LeaseDuration.String()),
 		slog.String("provider_timeout", c.Delivery.ProviderTimeout.String()),
+		slog.String("timezone", c.Location.String()),
 	)
 }
 
@@ -208,4 +212,17 @@ func (r *reader) level(name string, def slog.Level) slog.Level {
 		return def
 	}
 	return l
+}
+
+// location IANA saat dilimi adini yukler (or. Europe/Istanbul). Saat dilimi
+// verisi binary'ye gomuludur (cmd/scc: time/tzdata).
+func (r *reader) location(name, def string) *time.Location {
+	v := r.str(name, def)
+	loc, err := time.LoadLocation(v)
+	if err != nil {
+		r.errs = append(r.errs, fmt.Errorf("%s: bilinmeyen saat dilimi %q (or. Europe/Istanbul, UTC)", name, v))
+		fallback, _ := time.LoadLocation(def)
+		return fallback
+	}
+	return loc
 }

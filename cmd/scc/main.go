@@ -14,6 +14,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// Saat dilimi verisi binary'ye gomulur: distroless imajda /usr/share/zoneinfo yok.
+	_ "time/tzdata"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/logger"
