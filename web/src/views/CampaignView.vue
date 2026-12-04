@@ -15,7 +15,7 @@ import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
-import { useComposerStore } from '../stores/composer'
+import { type EditFields, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
 import { useDashboardStore } from '../stores/dashboard'
 
@@ -43,7 +43,6 @@ const unmapped = computed(() => c.value?.unmapped ?? [])
 const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
 const hasContent = computed(() => !!c.value && (c.value.sms_body !== null || c.value.email_subject !== null || c.value.email_body !== null))
-const contentReady = computed(() => hasSegment.value && unmapped.value.length === 0)
 const sendStates = ['approved', 'scheduled', 'sending', 'stopped', 'completed']
 // Durdurma ya da tamamlanma zamani son ilgili olaydan okunur.
 const endedAt = computed(() => {
@@ -58,22 +57,22 @@ const values = computed<ContentValues>(() => {
   return out
 })
 
-const requiredFields = (chs: Channel[]): ContentField[] =>
-  chs.flatMap((ch) => (ch === 'sms' ? ['sms_body' as const] : ['email_subject' as const, 'email_body' as const]))
+// Brief kutusundaki metin; kampanya yuklenince ya da degisince ondan okunur.
+const brief = ref('')
+watch(() => c.value?.brief, (b) => (brief.value = b ?? ''), { immediate: true })
+const briefChanged = computed(() => !!c.value && brief.value !== (c.value.brief ?? ''))
 
-// submitBlock, "Onaya gonder" neden pasif, kullaniciya tek satirla soyler.
-const submitBlock = computed<string | null>(() => {
+// composeBlock, tek butonun neden pasif oldugunu tek satirla soyler. Akisin
+// kendisinin cozecegi eksikler (segment, icerik) burada engel sayilmaz.
+const composeBlock = computed<string | null>(() => {
   const cp = c.value
   if (!cp) return null
-  if (cp.status === 'pending_approval') return t('composer.submit.notDraft')
-  if (cp.status === 'rejected' && !dirty.value) return t('composer.submit.rejected')
-  if (streaming.value) return t('composer.submit.streaming')
-  if (dirty.value) return t('composer.submit.dirty')
-  if (!hasSegment.value) return t('composer.submit.noSegment')
-  if (unmapped.value.length > 0) return t('composer.submit.unmapped', { n: unmapped.value.length })
-  if (requiredFields(cp.channels).some((f) => !cp[f])) return t('composer.submit.noContent')
-  if (cp.content_errors?.length) return t('composer.submit.invalid')
-  if (cp.content_stale) return t('composer.submit.stale')
+  const changed = dirty.value || briefChanged.value
+  if (cp.status === 'pending_approval' && !changed) return t('composer.submit.notDraft')
+  if (cp.status === 'rejected' && !changed) return t('composer.submit.rejected')
+  if (brief.value.trim() === '') return t('composer.brief.empty')
+  if (!briefChanged.value && unmapped.value.length > 0) return t('composer.submit.unmapped', { n: unmapped.value.length })
+  if (!changed && cp.content_errors?.length) return t('composer.submit.invalid')
   return null
 })
 
@@ -129,31 +128,31 @@ function clearEdits() {
   for (const k of Object.keys(edits)) delete edits[k as keyof typeof edits]
 }
 
-const save = () => run(async () => {
-  await composer.patch({ ...edits } as Record<string, string>)
-  clearEdits()
-})
-
 const setChannels = (chs: Channel[]) => run(() => composer.patch({ channels: chs }))
-
-const generateSegment = (brief: string) => run(async () => {
-  if (brief !== c.value?.brief) await composer.patch({ brief })
-  await composer.generateSegment()
-})
-
-const accept = (i: number) => run(() => composer.acceptSuggestion(i))
 
 // Sayfadan cikilinca suren akis iptal edilir (bir sonraki kampanyaya yazmasin).
 let streamCtrl: AbortController | null = null
 onBeforeUnmount(() => streamCtrl?.abort())
 
-async function generateContent() {
-  error.value = null
-  clearEdits()
+// flow tek butonun akisidir: kaydet, kitle, icerik, onaya gonder (D62).
+async function flow() {
   streamCtrl = new AbortController()
-  await composer.generateContent(streamCtrl.signal)
-  if (!streamCtrl.signal.aborted) void refreshEvents()
+  const fields = { ...edits, brief: brief.value } as EditFields
+  await composer.compose(fields, streamCtrl.signal)
+  clearEdits()
 }
+
+function compose() {
+  // Var olan kitle ve icerik yeni brief'le yeniden uretilir; once sorulur.
+  if (briefChanged.value && (hasSegment.value || hasContent.value) && !window.confirm(t('composer.brief.replaceConfirm'))) return
+  void run(flow)
+}
+
+// Oneri kabul edilince anlasilmayan kalmadiysa akis kendiliginden devam eder.
+const accept = (i: number) => run(async () => {
+  await composer.acceptSuggestion(i)
+  if (unmapped.value.length === 0) await flow()
+})
 
 // edit, kayitli degerden farkli olani duzenleme sayar; ayni degere donen alan
 // duzenlemeden cikar (degismeyen kayit onay bekleyen kampanyayi taslaga cekmesin).
@@ -163,8 +162,6 @@ function edit(field: ContentField | 'name', value: string) {
   else edits[field] = value
 }
 
-const confirmContent = () => run(() => composer.confirmContent())
-const submit = () => run(() => composer.submit())
 const approve = () => run(() => composer.approve())
 const reject = (reason: string) => run(() => composer.reject(reason))
 const start = (scheduledAt?: string) => run(() => composer.start(scheduledAt))
@@ -237,97 +234,63 @@ onMounted(async () => {
         <p v-else-if="liveStates.includes(c.status)" class="muted">{{ t('dashboard.waiting') }}</p>
       </template>
 
-      <div class="columns">
-        <div class="col">
+      <div class="stack">
+        <BriefBox v-model="brief" :readonly="!editable" :busy="busy || streaming" :examples="config.demoBriefs">
           <ChannelPicker :model-value="c.channels" :readonly="!editable || busy || streaming" @update:model-value="setChannels" />
-          <BriefBox
-            :brief="c.brief"
-            :readonly="!editable"
-            :busy="busy || streaming"
-            :has-work="hasSegment || hasContent"
-            :examples="config.demoBriefs"
-            @generate="generateSegment"
-          />
-          <SegmentPanel
-            :description="c.segment_description"
-            :has-segment="hasSegment"
-            :unmapped="unmapped"
-            :readonly="!editable"
-            :busy="busy || streaming"
-            @accept="accept"
-          />
-          <AudienceBox :channels="c.channels" :counts="c.audience?.channels ?? null" />
-          <EventLog :events="events" />
-        </div>
+        </BriefBox>
+        <SegmentPanel
+          :description="c.segment_description"
+          :has-segment="hasSegment"
+          :unmapped="unmapped"
+          :readonly="!editable"
+          :busy="busy || streaming"
+          @accept="accept"
+        />
+        <AudienceBox :channels="c.channels" :counts="c.audience?.channels ?? null" />
 
-        <div class="col">
-          <section class="content">
-            <div class="content-head">
-              <h2>{{ t('composer.content.title') }}</h2>
-              <button
-                v-if="editable"
-                type="button"
-                data-test="generate-content"
-                :disabled="busy || streaming || !contentReady"
-                :title="contentReady ? '' : t('composer.content.needsSegment')"
-                @click="generateContent"
-              >
-                {{ hasContent ? t('composer.content.regenerate') : t('composer.content.generate') }}
-              </button>
-            </div>
-            <p v-if="composer.stream === 'streaming'" class="info">{{ t('composer.content.streaming') }}</p>
-            <p v-if="composer.stream === 'retrying'" class="info">{{ t('composer.content.retrying') }}</p>
-            <p v-if="composer.stream === 'error'" role="alert" class="error">{{ composer.streamError }}</p>
-            <div v-if="c.content_stale && !streaming" class="stale">
-              <span>{{ t('composer.content.stale') }}</span>
-              <template v-if="editable">
-                <button type="button" data-test="regenerate" :disabled="busy" @click="generateContent">
-                  {{ t('composer.content.regenerate') }}
-                </button>
-                <button type="button" data-test="still-valid" :disabled="busy" @click="confirmContent">
-                  {{ t('composer.content.stillValid') }}
-                </button>
-              </template>
-            </div>
-            <ContentEditor
-              :channels="c.channels"
-              :values="values"
-              :max="c.placeholder_max"
-              :readonly="!editable || streaming"
-              :errors="streaming ? null : c.content_errors"
-              @update:field="edit"
-            />
-          </section>
+        <section class="content">
+          <h2>{{ t('composer.content.title') }}</h2>
+          <p v-if="composer.stream === 'streaming'" class="info">{{ t('composer.content.streaming') }}</p>
+          <p v-if="composer.stream === 'retrying'" class="info">{{ t('composer.content.retrying') }}</p>
+          <p v-if="composer.stream === 'error'" role="alert" class="error">{{ composer.streamError }}</p>
+          <p v-if="c.content_stale && !streaming" class="stale">{{ t('composer.content.stale') }}</p>
+          <ContentEditor
+            :channels="c.channels"
+            :values="values"
+            :max="c.placeholder_max"
+            :readonly="!editable || streaming"
+            :errors="streaming ? null : c.content_errors"
+            @update:field="edit"
+          />
+        </section>
 
-          <ApprovalPanel
-            v-if="isApprover && c.status === 'pending_approval'"
-            :user="user"
-            :campaign="c"
-            :busy="busy"
-            @approve="approve"
-            @reject="reject"
-          />
-          <SendPanel
-            v-if="sendStates.includes(c.status)"
-            :user="user"
-            :campaign="c"
-            :busy="busy"
-            :ended-at="endedAt"
-            @start="start"
-            @stop="stop"
-          />
-        </div>
+        <ApprovalPanel
+          v-if="isApprover && c.status === 'pending_approval'"
+          :user="user"
+          :campaign="c"
+          :busy="busy"
+          @approve="approve"
+          @reject="reject"
+        />
+        <SendPanel
+          v-if="sendStates.includes(c.status)"
+          :user="user"
+          :campaign="c"
+          :busy="busy"
+          :ended-at="endedAt"
+          @start="start"
+          @stop="stop"
+        />
+        <EventLog :events="events" />
       </div>
 
       <footer v-if="editable" class="bar">
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <span v-else-if="submitBlock" class="reason" data-test="submit-reason">{{ submitBlock }}</span>
+        <span v-else-if="composer.step !== 'idle'" class="info" data-test="compose-step">{{ t(`composer.compose.${composer.step}`) }}</span>
+        <span v-else-if="composeBlock" class="reason" data-test="compose-reason">{{ composeBlock }}</span>
         <span class="spacer" />
-        <button type="button" data-test="save" :disabled="!dirty || busy || streaming" @click="save">
-          {{ t('composer.content.save') }}
-        </button>
-        <button type="button" class="primary" data-test="submit" :disabled="submitBlock !== null || busy" @click="submit">
-          {{ t('composer.submit.button') }}
+        <button type="button" class="primary" data-test="compose" :disabled="composeBlock !== null || busy || streaming" @click="compose">
+          {{ c.status === 'rejected' ? t('composer.compose.resubmit') : t('composer.compose.button') }}
         </button>
       </footer>
       <p v-else-if="error" role="alert" class="error">{{ error }}</p>
@@ -336,18 +299,15 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.campaign { padding: 16px 24px 96px; max-width: 1200px; margin: 0 auto; }
+.campaign { padding: 16px 24px 96px; max-width: 820px; margin: 0 auto; }
 .back { font-size: 14px; color: #4f46e5; }
 .title { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
 .title input { font-size: 20px; font-weight: 600; flex: 1; padding: 4px 8px; }
 .status { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f3f4f6; }
 .owner { color: #6b7280; font-size: 14px; }
-.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-@media (max-width: 900px) { .columns { grid-template-columns: 1fr; } }
-.col { display: flex; flex-direction: column; gap: 16px; }
-.col :deep(h2) { font-size: 15px; margin: 0 0 6px; }
-.content-head { display: flex; justify-content: space-between; align-items: center; }
-.stale { display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; margin-bottom: 8px; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.stack :deep(h2) { font-size: 15px; margin: 0 0 6px; }
+.stale { padding: 8px 12px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; margin: 0 0 8px; }
 .info { color: #4f46e5; }
 .error { color: #b91c1c; margin: 0; }
 .rejected { color: #991b1b; }

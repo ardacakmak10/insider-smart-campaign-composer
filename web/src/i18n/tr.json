@@ -167,6 +167,14 @@
   },
   "composer": {
     "back": "← Kampanyalar",
+    "compose": {
+      "button": "Oluştur ve onaya gönder",
+      "resubmit": "Onaya gönder",
+      "saving": "Kaydediliyor…",
+      "segment": "Kitle çıkarılıyor…",
+      "content": "İçerik yazılıyor…",
+      "submitting": "Onaya gönderiliyor…"
+    },
     "name": "Kampanya adı",
     "readonly": "Bu kampanyayı yalnızca görüntüleyebilirsiniz.",
     "loadFailed": "Kampanya yüklenemedi.",
@@ -176,7 +184,6 @@
     },
     "brief": {
       "title": "Brief",
-      "generate": "Kitleyi çıkar",
       "examples": "Örnek brief'ler:",
       "replaceConfirm": "Mevcut segment ve içerik bu brief'le yeniden üretilecek. Devam edilsin mi?",
       "count": "{n} / {max}",
@@ -196,29 +203,18 @@
     },
     "content": {
       "title": "İçerik",
-      "generate": "İçeriği üret",
-      "regenerate": "Yeniden üret",
       "stale": "Segment değişti; içerik eski olabilir.",
-      "stillValid": "İçerik hâlâ uygun",
       "streaming": "Claude yazıyor…",
       "retrying": "İçerik kontrolden geçmedi, yeniden deneniyor…",
       "counter": "En kötü durumda {n} / {max}",
       "overLimit": "Karakter sınırı aşılıyor.",
       "sms_body": "SMS metni",
       "email_subject": "E-posta konusu",
-      "email_body": "E-posta metni",
-      "save": "Taslağı kaydet",
-      "needsSegment": "İçerik için önce anlaşılmayan kriteri olmayan bir segment gerekir."
+      "email_body": "E-posta metni"
     },
     "submit": {
-      "button": "Onaya gönder",
       "unmapped": "{n} anlaşılmayan kriter var",
-      "noSegment": "Önce brief'ten kitle çıkarın.",
-      "noContent": "Seçili kanalların içeriği eksik.",
       "invalid": "İçerikte hatalı alanlar var.",
-      "stale": "İçerik eski; yeniden üretin ya da hâlâ uygun olduğunu onaylayın.",
-      "streaming": "İçerik üretimi sürüyor.",
-      "dirty": "Önce değişiklikleri kaydedin.",
       "notDraft": "Kampanya onaya gönderilmiş durumda.",
       "rejected": "Kampanya reddedildi; yeniden göndermeden önce gerekçeye göre düzenleyin."
     }
