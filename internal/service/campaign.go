@@ -119,16 +119,18 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		if utf8.RuneCountInString(name) > segment.MaxCampaignNameRunes {
 			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"name": fmt.Sprintf("en fazla %d karakter", segment.MaxCampaignNameRunes)}}
 		}
-		c.Name = name
-		fields = append(fields, "name")
+		if name != c.Name {
+			c.Name = name
+			fields = append(fields, "name")
+		}
 	}
 
 	if in.Brief != nil {
 		if err := checkBriefLength(*in.Brief); err != nil {
 			return domain.Campaign{}, err
 		}
-		fields = append(fields, "brief")
 		if *in.Brief != c.Brief {
+			fields = append(fields, "brief")
 			c.Brief = *in.Brief
 			if c.Segment != nil {
 				cleared = append(cleared, "segment")
@@ -147,8 +149,8 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		if err != nil {
 			return domain.Campaign{}, err
 		}
-		fields = append(fields, "channels")
 		if !slices.Equal(chans, c.Channels) {
+			fields = append(fields, "channels")
 			c.Channels = chans
 			dropUnselectedContent(&c)
 			contentTouched = true
@@ -173,6 +175,9 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		if !slices.Contains(content.Fields(c.Channels), f.name) {
 			return domain.Campaign{}, &ValidationError{Fields: map[string]string{f.name: "bu kanal secili degil"}}
 		}
+		if *f.dst != nil && **f.dst == *f.val {
+			continue
+		}
 		v := *f.val
 		*f.dst = &v
 		fields = append(fields, f.name)
@@ -184,6 +189,11 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		}
 	}
 
+	if len(fields) == 0 {
+		// Hicbir deger degismedi: surum, durum ve gecmis oldugu gibi kalir.
+		// Aksi halde onay bekleyen kampanya bos bir kayitla taslaga donerdi.
+		return orig, nil
+	}
 	payload := map[string]any{"fields": fields}
 	if len(cleared) > 0 {
 		payload["cleared"] = cleared

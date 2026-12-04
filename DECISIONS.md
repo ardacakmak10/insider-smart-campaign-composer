@@ -641,3 +641,16 @@ mock-provider (healthz) → worker
   sepete ekleyip almamış. Bu, spec'in "VIP önerisinin boş kitle vermemesi" şartını sağlar.
   Eski seed'li bir veritabanında VIP kitlesi boş kalır; `make reseed` veriyi tazeler.
 - **Tetikleyen:** Plan 05 (proje notu: plan 02 son incelemesi, Minor 2).
+
+## D53. Onay ve ret incelenen sürüme bağlıdır
+- **Kural:** `POST /api/campaigns/{id}/approve` gövdesi `{version}`, `/reject` gövdesi
+  `{version, reason}` taşır. Kampanya o sürümde değilse karar reddedilir: `409
+  version_conflict`. Koşul `Decide` UPDATE'inin içindedir (`AND version = $n`).
+- **Neden:** Onaylayıcı N sürümünü incelerken sahip kampanyayı düzenleyip (taslağa döner) farklı
+  içerikle yeniden gönderebilir. Sürüm olmadan onay, onaylayıcının hiç görmediği N+2'yi
+  onaylıyordu; bu, dört göz kuralının (D2) amacını boşa çıkarır. Spec'in API tablosu `/approve`'u
+  gövdesiz yazıyordu; bu karar onu değiştirir.
+- **Ek:** Hiçbir değeri değiştirmeyen düzenleme (`PATCH` aynı değerlerle) artık işlem yapmaz:
+  sürüm, durum ve geçmiş aynı kalır. Önceden boş bir kayıt onay bekleyen kampanyayı taslağa
+  çekiyordu.
+- **Tetikleyen:** Plan 05 son incelemesi (Important 2, Minor 6). Kullanıcı onayladı.

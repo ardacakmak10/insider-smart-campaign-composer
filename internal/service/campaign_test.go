@@ -487,3 +487,21 @@ func TestDecide_ResubmittedAfterReviewIsVersionConflict(t *testing.T) {
 	assert.Equal(t, domain.StatusApproved, got2.Status)
 }
 
+// Saving values that are already stored changes nothing: a pending campaign
+// stays in approval, the version and the audit log stay as they are.
+func TestEdit_NoChangeIsNoOp(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.submitted(t, "ayse")
+	before := eventTypes(t, e, c.ID)
+	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{
+		Version: c.Version, Name: s(c.Name), Brief: s(c.Brief), Channels: c.Channels, SMSBody: c.SMSBody,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusPendingApproval, got.Status)
+	assert.Equal(t, c.Version, got.Version)
+	assert.Equal(t, before, eventTypes(t, e, c.ID))
+
+	got, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Name: s("yeni ad")})
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusDraft, got.Status, "a real change still returns it to draft")
+}
