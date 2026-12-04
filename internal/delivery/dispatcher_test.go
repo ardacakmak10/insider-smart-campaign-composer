@@ -466,7 +466,8 @@ func TestDispatcher_LostLockStopsClaiming(t *testing.T) {
 
 	var pid int32
 	require.NoError(t, w.pool.QueryRow(context.Background(),
-		`SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted`).Scan(&pid))
+		`SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
+		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&pid))
 	_, err := w.pool.Exec(context.Background(), `SELECT pg_terminate_backend($1)`, pid)
 	require.NoError(t, err)
 	w.clk.Advance(2 * time.Second)

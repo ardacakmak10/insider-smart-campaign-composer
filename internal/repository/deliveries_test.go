@@ -377,7 +377,8 @@ func TestChannelLock_TerminatedBackendReleases(t *testing.T) {
 	require.True(t, ok)
 
 	var pids []int32
-	rows, err := pool.Query(ctx, `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted`)
+	rows, err := pool.Query(ctx, `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
+		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)
 	require.NoError(t, err)
 	for rows.Next() {
 		var pid int32
