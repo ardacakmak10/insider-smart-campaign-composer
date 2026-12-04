@@ -43,7 +43,7 @@ type world struct {
 	campaign  domain.Campaign
 	owner     int64
 
-	rnd  func() float64 // jitter source of new dispatchers; nil: always 0
+	rnd func() float64 // jitter source of new dispatchers; nil: always 0
 
 	mu   sync.Mutex
 	hits []hit // every request the provider decided on (not invalid recipients, not duplicates)
@@ -422,6 +422,25 @@ func TestDispatcher_429WithoutHeaderBacksOffFurther(t *testing.T) {
 	}
 	assert.GreaterOrEqual(t, gaps[3], 3*gaps[0], "the wait grows: %v", gaps)
 	assert.GreaterOrEqual(t, gaps[0], cfg.BackoffBase, "at least BackoffBase: %v", gaps)
+}
+
+// Final review, Minor 1: a Retry-After above RetryAfterCap pauses for the cap.
+func TestDispatcher_429RetryAfterClippedToCap(t *testing.T) {
+	w := newWorld(t, 1)
+	var once sync.Once
+	w.setOverride(func(_, _, _ string) (mockprovider.Action, bool) {
+		limited := false
+		once.Do(func() { limited = true })
+		return mockprovider.Action{Status: http.StatusTooManyRequests, RetryAfter: "3600"}, limited
+	})
+	cfg := deliveryConfig()
+	d := w.dispatcher(t, cfg, nil)
+	w.tick(t, d)
+	var paused time.Time
+	require.NoError(t, w.pool.QueryRow(context.Background(),
+		`SELECT paused_until FROM channel_status WHERE channel = 'sms'`).Scan(&paused))
+	assert.True(t, paused.Equal(t0.Add(cfg.RetryAfterCap)), "paused until %s", paused)
+	assert.Equal(t, int64(cfg.RetryAfterCap/time.Millisecond), w.firstRow(t).waitMs)
 }
 
 func TestDispatcher_Permanent4xxNoRetry(t *testing.T) {

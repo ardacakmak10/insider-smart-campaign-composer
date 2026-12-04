@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"testing"
 	"time"
@@ -59,6 +60,9 @@ func TestClassify_RetryAfterForms(t *testing.T) {
 		{"abc", false, 0},
 		{"1.5", false, 0},
 		{"", false, 0},
+		// Final review, Minor 1: a huge value must not overflow to a negative wait.
+		{"10000000000", true, time.Duration(math.MaxInt64)},
+		{"99999999999999999999", true, time.Duration(math.MaxInt64)},
 	}
 	for _, tc := range cases {
 		h := http.Header{}
