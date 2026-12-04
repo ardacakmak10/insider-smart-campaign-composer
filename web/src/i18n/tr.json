@@ -38,6 +38,33 @@
     "method_not_allowed": "Bu işlem desteklenmiyor.",
     "unsupported_media_type": "İstek biçimi desteklenmiyor.",
     "payload_too_large": "Gönderilen veri çok büyük.",
-    "upstream_unavailable": "Sunucu şu an yanıt vermiyor. Biraz sonra tekrar deneyin."
+    "upstream_unavailable": "Sunucu şu an yanıt vermiyor. Biraz sonra tekrar deneyin.",
+    "forbidden": "Bu işlem için yetkiniz yok.",
+    "version_conflict": "Kampanya başka bir sekmede ya da başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin.",
+    "invalid_state": "Kampanyanın şu anki durumu bu işleme uygun değil.",
+    "submit_blocked": "Kampanya onaya gönderilemiyor; eksikleri tamamlayın.",
+    "segment_invalid": "Brief'ten geçerli bir segment çıkarılamadı. Brief'i daha açık yazıp tekrar deneyin.",
+    "suggestion_invalid": "Bu öneri segmente eklenemiyor.",
+    "mock_unsupported_brief": "Mock modunda yalnızca örnek brief'ler desteklenir.",
+    "llm_refused": "Model bu brief için içerik üretmeyi reddetti. Brief'i değiştirip tekrar deneyin.",
+    "llm_truncated": "Modelin cevabı yarıda kaldı. Tekrar deneyin.",
+    "llm_unavailable": "Modele şu an ulaşılamıyor. Biraz sonra tekrar deneyin.",
+    "llm_timeout": "Model zamanında cevap vermedi. Tekrar deneyin."
+  },
+  "submitBlocked": {
+    "segment": {
+      "missing": "Önce brief'ten segment üretin."
+    },
+    "unmapped": {
+      "not_empty": "Anlaşılmayan kriterler var; öneriyi kabul edin ya da brief'i düzenleyin."
+    },
+    "content": {
+      "missing": "Seçili kanalların içeriği eksik.",
+      "invalid": "İçerikte hatalı alanlar var.",
+      "stale": "Segment değişti; içeriği yeniden üretin ya da hâlâ uygun olduğunu onaylayın."
+    },
+    "audience": {
+      "empty": "{channel} kanalında izinli kimse yok."
+    }
   }
 }

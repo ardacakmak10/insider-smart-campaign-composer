@@ -46,6 +46,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	clk := clock.System{}
 	authSvc := service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool),
 		clk, cfg.Session.TTL, service.NewLoginLimiter(cfg.Auth.LoginAttemptsPerMin, clk))
+	llmClient := newLLMClient(cfg.LLM)
+	campaigns := service.NewCampaignService(repository.NewCampaignStore(pool),
+		service.NewAudienceService(repository.NewAudienceStore(pool), clk, cfg.Location),
+		service.NewSegmentGenerator(llmClient, clk), service.NewContentGenerator(llmClient, clk), clk, log)
 
 	srv := newHTTPServer(cfg.HTTPAddr, handler.NewRouter(handler.Deps{
 		Config:       service.NewConfigService(cfg),
@@ -55,6 +59,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		Auth:         authSvc,
 		SessionTTL:   cfg.Session.TTL,
 		CookieSecure: cfg.Session.CookieSecure,
+		Campaigns:    campaigns,
 	}))
 
 	errCh := make(chan error, 1)

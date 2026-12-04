@@ -22,6 +22,10 @@ type Deps struct {
 	Auth         *service.AuthService
 	SessionTTL   time.Duration
 	CookieSecure bool
+
+	Campaigns *service.CampaignService
+	// SSEHeartbeat icerik akisinda bos bekleme yorumlarinin araligi; 0 ise 15 sn.
+	SSEHeartbeat time.Duration
 }
 
 func NewRouter(d Deps) http.Handler {
@@ -50,6 +54,7 @@ func NewRouter(d Deps) http.Handler {
 			authed.Use(RequireAuth(d.Auth, d.Logger))
 			authed.Post("/auth/logout", logout(d.Auth, d.CookieSecure, d.Logger))
 			authed.Get("/me", me)
+			authed.Route("/campaigns", campaignAPI{svc: d.Campaigns, log: d.Logger, heartbeat: d.SSEHeartbeat}.routes)
 		})
 	})
 
