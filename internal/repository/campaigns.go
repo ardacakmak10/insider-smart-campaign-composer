@@ -1,0 +1,302 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm"
+)
+
+// ErrConflict kosullu bir UPDATE hicbir satiri etkilemediginde doner: surum,
+// durum ya da sahiplik kosulu tutmadi. Nedeni service ayirir (bolum 7).
+var ErrConflict = errors.New("kosullu guncelleme eslesmedi")
+
+// NewEvent audit log'a yazilacak olaydir. Payload JSON'a cevrilir; nil ise {}.
+type NewEvent struct {
+	ActorID int64
+	Type    string
+	Payload any
+}
+
+// CampaignStore kampanyalari, audit log'u ve LLM kayitlarini tutar. Her
+// degisiklik olayiyla ayni transaction'da yazilir.
+type CampaignStore interface {
+	Create(ctx context.Context, c domain.Campaign, ev NewEvent, at time.Time) (domain.Campaign, error)
+	// Get kampanyayi doner; yoksa ErrNotFound.
+	Get(ctx context.Context, id int64) (domain.Campaign, error)
+	// List status bos ise tum kampanyalari, en son guncellenen once doner.
+	List(ctx context.Context, status string) ([]domain.Campaign, error)
+	// Save c'nin duzenlenebilir alanlarini yazar. Kosul: id, expectVersion ve
+	// expectStatus tutmali; tutmazsa ErrConflict ve hicbir sey yazilmaz.
+	// Basarida version bir artar, updated_at = at.
+	Save(ctx context.Context, c domain.Campaign, expectVersion int, expectStatus string, ev NewEvent, at time.Time) (domain.Campaign, error)
+	// Decide onaylar ya da reddeder. Kosul tek UPDATE'tedir: durum
+	// pending_approval ve kampanya actor'un degil (D2). Tutmazsa ErrConflict.
+	Decide(ctx context.Context, id, actor int64, approve bool, reason string, at time.Time) (domain.Campaign, error)
+	// Events audit log'u eklenme sirasiyla doner.
+	Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error)
+	// AddGenerations LLM denemelerini yazar (D19); yalnizca eklenir.
+	AddGenerations(ctx context.Context, campaignID int64, atts []llm.Attempt, at time.Time) error
+	CountGenerations(ctx context.Context, campaignID int64) (int, error)
+	Count(ctx context.Context) (int, error)
+}
+
+type campaignStore struct{ pool *pgxpool.Pool }
+
+func NewCampaignStore(pool *pgxpool.Pool) CampaignStore { return &campaignStore{pool: pool} }
+
+type queryRower interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+const campaignColumns = `c.id, c.name, c.created_by, u.name, c.created_at, c.updated_at, c.version,
+	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, c.sms_body,
+	c.email_subject, c.email_body, c.content_errors, c.content_stale, c.status, c.submitted_at,
+	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason`
+
+const campaignFrom = ` FROM campaigns c JOIN users u ON u.id = c.created_by`
+
+func scanCampaign(row pgx.Row) (domain.Campaign, error) {
+	var c domain.Campaign
+	var segment, unmapped, audience, contentErrors []byte
+	err := row.Scan(&c.ID, &c.Name, &c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.Version,
+		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &c.SMSBody,
+		&c.EmailSubject, &c.EmailBody, &contentErrors, &c.ContentStale, &c.Status, &c.SubmittedAt,
+		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Campaign{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	c.Segment, c.Unmapped, c.ContentErrors = rawOrNil(segment), rawOrNil(unmapped), rawOrNil(contentErrors)
+	if audience != nil {
+		var a domain.Audience
+		if err := json.Unmarshal(audience, &a); err != nil {
+			return domain.Campaign{}, fmt.Errorf("audience okunamadi: %w", err)
+		}
+		c.Audience = &a
+	}
+	return c, nil
+}
+
+func rawOrNil(b []byte) json.RawMessage {
+	if b == nil {
+		return nil
+	}
+	return json.RawMessage(b)
+}
+
+// jsonParam bos JSON'u NULL olarak yazar.
+func jsonParam(b json.RawMessage) any {
+	if len(b) == 0 {
+		return nil
+	}
+	return string(b)
+}
+
+func get(ctx context.Context, q queryRower, id int64) (domain.Campaign, error) {
+	return scanCampaign(q.QueryRow(ctx, `SELECT `+campaignColumns+campaignFrom+` WHERE c.id = $1`, id))
+}
+
+func (s *campaignStore) Get(ctx context.Context, id int64) (domain.Campaign, error) {
+	return get(ctx, s.pool, id)
+}
+
+func (s *campaignStore) List(ctx context.Context, status string) ([]domain.Campaign, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+campaignColumns+campaignFrom+`
+		WHERE $1 = '' OR c.status = $1 ORDER BY c.updated_at DESC, c.id DESC`, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.Campaign{}
+	for rows.Next() {
+		c, err := scanCampaign(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func (s *campaignStore) Create(ctx context.Context, c domain.Campaign, ev NewEvent, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var id int64
+		if err := tx.QueryRow(ctx,
+			`INSERT INTO campaigns (name, created_by, created_at, updated_at, channels, brief)
+			 VALUES ($1, $2, $3, $3, $4, $5) RETURNING id`,
+			c.Name, c.CreatedBy, at, c.Channels, c.Brief).Scan(&id); err != nil {
+			return err
+		}
+		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+			return err
+		}
+		var err error
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersion int, expectStatus string, ev NewEvent, at time.Time) (domain.Campaign, error) {
+	var audience any
+	if c.Audience != nil {
+		b, err := json.Marshal(c.Audience)
+		if err != nil {
+			return domain.Campaign{}, err
+		}
+		audience = string(b)
+	}
+	unmapped := c.Unmapped
+	if len(unmapped) == 0 {
+		unmapped = json.RawMessage(`[]`)
+	}
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET
+			name = $4, channels = $5, brief = $6, segment = $7, unmapped = $8, segment_description = $9,
+			audience = $10, sms_body = $11, email_subject = $12, email_body = $13, content_errors = $14,
+			content_stale = $15, status = $16, submitted_at = $17, approved_by = $18, approved_at = $19,
+			approved_snapshot = CASE WHEN $18::bigint IS NULL THEN NULL ELSE approved_snapshot END,
+			rejected_by = $20, rejection_reason = $21, version = version + 1, updated_at = $22
+			WHERE id = $1 AND version = $2 AND status = $3`,
+			c.ID, expectVersion, expectStatus, c.Name, c.Channels, c.Brief, jsonParam(c.Segment), string(unmapped),
+			c.SegmentDescription, audience, c.SMSBody, c.EmailSubject, c.EmailBody, jsonParam(c.ContentErrors),
+			c.ContentStale, c.Status, c.SubmittedAt, c.ApprovedBy, c.ApprovedAt, c.RejectedBy, c.RejectionReason, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		if err := insertEvent(ctx, tx, c.ID, ev, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, c.ID)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Decide(ctx context.Context, id, actor int64, approve bool, reason string, at time.Time) (domain.Campaign, error) {
+	sql := `UPDATE campaigns SET status = 'rejected', rejected_by = $2, rejection_reason = $4,
+		version = version + 1, updated_at = $3
+		WHERE id = $1 AND status = 'pending_approval' AND created_by <> $2`
+	ev := NewEvent{ActorID: actor, Type: domain.EventRejected, Payload: map[string]string{"reason": reason}}
+	args := []any{id, actor, at, reason}
+	if approve {
+		// Snapshot ayni UPDATE'te satirin kendisinden kurulur: onaylanan, o anki
+		// satirdir; okuma ile yazma arasinda degisemez.
+		sql = `UPDATE campaigns SET status = 'approved', approved_by = $2, approved_at = $3,
+			approved_snapshot = jsonb_build_object(
+				'segment', segment, 'segment_description', segment_description,
+				'channels', to_jsonb(channels), 'sms_body', sms_body, 'email_subject', email_subject,
+				'email_body', email_body, 'audience', audience),
+			version = version + 1, updated_at = $3
+			WHERE id = $1 AND status = 'pending_approval' AND created_by <> $2`
+		ev = NewEvent{ActorID: actor, Type: domain.EventApproved}
+		args = args[:3]
+	}
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func insertEvent(ctx context.Context, tx pgx.Tx, campaignID int64, ev NewEvent, at time.Time) error {
+	payload := []byte(`{}`)
+	if ev.Payload != nil {
+		b, err := json.Marshal(ev.Payload)
+		if err != nil {
+			return err
+		}
+		payload = b
+	}
+	var actor any
+	if ev.ActorID != 0 {
+		actor = ev.ActorID
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
+		VALUES ($1, $2, $3, $4, $5)`, campaignID, actor, ev.Type, string(payload), at)
+	return err
+}
+
+func (s *campaignStore) Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error) {
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.campaign_id, coalesce(e.actor_id, 0), coalesce(u.name, ''),
+		e.type, e.payload, e.created_at
+		FROM campaign_events e LEFT JOIN users u ON u.id = e.actor_id
+		WHERE e.campaign_id = $1 ORDER BY e.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.CampaignEvent{}
+	for rows.Next() {
+		var e domain.CampaignEvent
+		var payload []byte
+		if err := rows.Scan(&e.ID, &e.CampaignID, &e.ActorID, &e.ActorName, &e.Type, &payload, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		e.Payload = payload
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *campaignStore) AddGenerations(ctx context.Context, campaignID int64, atts []llm.Attempt, at time.Time) error {
+	if len(atts) == 0 {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, a := range atts {
+			input := a.Input
+			if len(input) == 0 {
+				input = json.RawMessage(`{}`)
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO llm_generations (campaign_id, kind, attempt, llm_mode,
+				model_requested, model_actual, prompt_version, input, raw_output, stop_reason, validation_status,
+				validation_errors, input_tokens, output_tokens, latency_ms, created_at)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+				campaignID, string(a.Kind), a.Number, a.Mode, a.ModelRequested, a.ModelActual, a.PromptVersion,
+				string(input), a.RawOutput, string(a.StopReason), a.ValidationStatus, jsonParam(a.ValidationErrors),
+				a.InputTokens, a.OutputTokens, a.Latency.Milliseconds(), at); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (s *campaignStore) CountGenerations(ctx context.Context, campaignID int64) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM llm_generations WHERE campaign_id = $1`, campaignID).Scan(&n)
+	return n, err
+}
+
+func (s *campaignStore) Count(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM campaigns`).Scan(&n)
+	return n, err
+}
