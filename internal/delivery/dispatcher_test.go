@@ -43,6 +43,8 @@ type world struct {
 	campaign  domain.Campaign
 	owner     int64
 
+	rnd  func() float64 // jitter source of new dispatchers; nil: always 0
+
 	mu   sync.Mutex
 	hits []hit // every request the provider decided on (not invalid recipients, not duplicates)
 }
@@ -161,13 +163,17 @@ func (w *world) dispatcher(t *testing.T, cfg config.DeliveryConfig, store reposi
 	if store == nil {
 		store = w.store
 	}
+	rnd := w.rnd
+	if rnd == nil {
+		rnd = func() float64 { return 0 }
+	}
 	d := delivery.NewDispatcher(delivery.DispatcherConfig{Channel: domain.ChannelSMS, DatabaseURL: w.url, Delivery: cfg,
 		LockRetry: 50 * time.Millisecond, IdlePoll: step},
 		store, delivery.NewHTTPProvider(w.provURL, cfg.ProviderTimeout, w.clk),
 		delivery.NewLimiter(cfg.RatePerSec, cfg.Burst, w.clk.Now()), w.clk,
 		delivery.NewMetrics(prometheus.NewRegistry(), store, w.clk),
 		slog.New(slog.NewJSONHandler(w.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-		func() float64 { return 0 })
+		rnd)
 	t.Cleanup(d.Close)
 	return d
 }
@@ -368,6 +374,54 @@ func TestDispatcher_Continuous429TimesOut(t *testing.T) {
 	assert.Equal(t, "rate_limited_timeout", r.code)
 	assert.Equal(t, int64(10000), r.waitMs, "five 2 s waits fit in MaxRateLimitedWait; the sixth does not")
 	assert.Equal(t, 6, w.hitsFor(r.id))
+}
+
+// Final review, Important 1: Retry-After: 0 must not loop forever; every 429
+// waits at least BackoffBase and that wait counts toward MaxRateLimitedWait.
+func TestDispatcher_429RetryAfterZeroStillTimesOut(t *testing.T) {
+	w := newWorld(t, 1)
+	w.setOverride(func(_, _, _ string) (mockprovider.Action, bool) {
+		return mockprovider.Action{Status: http.StatusTooManyRequests, RetryAfter: "0"}, true
+	})
+	cfg := deliveryConfig()
+	cfg.MaxRateLimitedWait = time.Second
+	d := w.dispatcher(t, cfg, nil)
+	w.runUntilDone(t, d, 20*time.Second)
+
+	r := w.firstRow(t)
+	assert.Equal(t, "failed", r.status)
+	assert.Equal(t, "rate_limited_timeout", r.code)
+	assert.Equal(t, int64(1000), r.waitMs, "ten waits of BackoffBase (100 ms) fill the 1 s budget")
+	assert.Equal(t, 11, w.hitsFor(r.id))
+}
+
+// Final review, Important 1: without Retry-After, consecutive 429s on a
+// channel back off further each time instead of retrying at the same pace.
+func TestDispatcher_429WithoutHeaderBacksOffFurther(t *testing.T) {
+	w := newWorld(t, 1)
+	w.rnd = func() float64 { return 0.5 }
+	w.setOverride(func(_, _, _ string) (mockprovider.Action, bool) {
+		return mockprovider.Action{Status: http.StatusTooManyRequests}, true
+	})
+	cfg := deliveryConfig()
+	cfg.MaxRateLimitedWait = time.Minute
+	d := w.dispatcher(t, cfg, nil)
+	for w.clk.Now().Before(t0.Add(3 * time.Second)) {
+		w.tick(t, d)
+	}
+	w.mu.Lock()
+	hits := append([]hit(nil), w.hits...)
+	w.mu.Unlock()
+	require.GreaterOrEqual(t, len(hits), 5)
+	var gaps []time.Duration
+	for i := 1; i < len(hits); i++ {
+		gaps = append(gaps, hits[i].at.Sub(hits[i-1].at))
+	}
+	for i := 1; i < len(gaps); i++ {
+		assert.GreaterOrEqual(t, gaps[i], gaps[i-1], "gaps never shrink: %v", gaps)
+	}
+	assert.GreaterOrEqual(t, gaps[3], 3*gaps[0], "the wait grows: %v", gaps)
+	assert.GreaterOrEqual(t, gaps[0], cfg.BackoffBase, "at least BackoffBase: %v", gaps)
 }
 
 func TestDispatcher_Permanent4xxNoRetry(t *testing.T) {

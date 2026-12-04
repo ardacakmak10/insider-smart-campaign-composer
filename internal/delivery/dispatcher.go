@@ -49,6 +49,9 @@ type Dispatcher struct {
 
 	mu          sync.Mutex
 	pausedUntil time.Time
+	// limited art arda gelen 429 sayisidir; basarili gonderimde sifirlanir.
+	// Retry-After yoksa bekleme bununla buyur (satirin attempts'i 429'da geri alinir).
+	limited int
 }
 
 func NewDispatcher(cfg DispatcherConfig, store repository.DeliveryStore, p Provider, lim Limiter,
@@ -164,6 +167,29 @@ func (d *Dispatcher) paused(now time.Time) time.Duration {
 	return d.pausedUntil.Sub(now)
 }
 
+// rateLimitedWait 429 sonrasi kanal beklemesidir. Retry-After varsa ust
+// sinirla kirpilir; yoksa art arda 429 sayisiyla backoff buyur. Her durumda en
+// az BackoffBase beklenir: Retry-After: 0 kanali bos donguye sokmaz ve bekleme
+// MaxRateLimitedWait butcesinden duser.
+func (d *Dispatcher) rateLimitedWait(o Outcome) time.Duration {
+	cfg := d.cfg.Delivery
+	d.mu.Lock()
+	d.limited++
+	n := d.limited
+	d.mu.Unlock()
+	wait := Backoff(n, cfg.BackoffBase, cfg.BackoffMax, d.rnd)
+	if o.HasRetryAfter {
+		wait = min(o.RetryAfter, cfg.RetryAfterCap)
+	}
+	return max(wait, cfg.BackoffBase)
+}
+
+func (d *Dispatcher) sentOK() {
+	d.mu.Lock()
+	d.limited = 0
+	d.mu.Unlock()
+}
+
 func (d *Dispatcher) pause(until time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -193,6 +219,7 @@ func (d *Dispatcher) send(ctx context.Context, r repository.Claimed) {
 	status := ""
 	switch o.Kind {
 	case KindSent:
+		d.sentOK()
 		ok, err = d.store.MarkSent(ctx, r.ID, r.ClaimID, o.MessageID, now)
 		status = domain.DeliverySent
 		log.Debug("gonderildi")
@@ -212,10 +239,7 @@ func (d *Dispatcher) send(ctx context.Context, r repository.Claimed) {
 		status = "retry"
 		log.Info("tekrar denenecek", "code", o.Code, "next_attempt_at", next)
 	case KindRateLimited:
-		wait := Backoff(r.Attempts, cfg.BackoffBase, cfg.BackoffMax, d.rnd)
-		if o.HasRetryAfter {
-			wait = min(o.RetryAfter, cfg.RetryAfterCap)
-		}
+		wait := d.rateLimitedWait(o)
 		until := now.Add(wait)
 		d.pause(until)
 		d.m.markRateLimited(r.Channel)
