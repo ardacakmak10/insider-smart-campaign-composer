@@ -92,7 +92,7 @@ const duration = computed(() => {
     <div v-for="ch in stats.channels" :key="ch.channel" class="channel">
       <p class="rate" :data-test="`rate-${ch.channel}`">{{ rate(ch) }}</p>
       <p v-if="paused(ch)" class="band" role="status" :data-test="`band-${ch.channel}`">
-        {{ t('dashboard.paused', { channel: channelName(ch.channel), sec: Math.ceil(ch.last_retry_after_ms / 1000) }) }}
+        {{ t('dashboard.paused', { channel: channelName(ch.channel), sec: secondsUntil(ch.paused_until) }) }}
       </p>
       <svg viewBox="0 0 600 80" preserveAspectRatio="none" class="chart" :aria-label="rate(ch)" role="img">
         <line x1="0" x2="600" :y1="80 - (ch.limit_per_sec / scale(ch)) * 80" :y2="80 - (ch.limit_per_sec / scale(ch)) * 80" class="limit" />
@@ -125,7 +125,7 @@ const duration = computed(() => {
 .head h2 { font-size: 15px; margin: 0; }
 .conn { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
 .conn.live { background: #dcfce7; color: #166534; }
-.conn.reconnecting { background: #fef3c7; color: #92400e; }
+.conn.reconnecting, .conn.connecting { background: #fef3c7; color: #92400e; }
 .conn.offline { background: #fee2e2; color: #991b1b; }
 .summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; padding: 8px 12px; background: #f0fdf4; border-radius: 6px; font-size: 14px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 10px 0; }

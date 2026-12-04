@@ -16,6 +16,7 @@ it('opens the stream of the campaign and goes live on the first summary', () => 
   const es = FakeEventSource.last()
   expect(es.url).toBe('/api/campaigns/5/stats/stream')
   expect(s.stats).toBeNull()
+  expect(s.connection).toBe('connecting')
   es.emit('stats', { campaign_id: 5, sent: 3 })
   expect(s.stats?.sent).toBe(3)
   expect(s.connection).toBe('live')

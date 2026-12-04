@@ -99,6 +99,7 @@
   "dashboard": {
     "title": "Canlı gönderim",
     "connection": {
+      "connecting": "Bağlanılıyor…",
       "live": "Canlı",
       "reconnecting": "Yeniden bağlanılıyor…",
       "offline": "Bağlantı yok"
@@ -113,7 +114,7 @@
       "cancelled": "İptal"
     },
     "rate": "{channel} · son 60 sn ortalama {avg} msg/sn · limit {limit}",
-    "paused": "⏸ {channel}: sağlayıcı 429 döndü → kanal {sec} sn durduruldu (Retry-After)",
+    "paused": "⏸ {channel}: sağlayıcı 429 döndü (Retry-After) → kanal duraklatıldı, {sec} sn sonra devam edecek",
     "waiting": "Özet bekleniyor…",
     "errorsTitle": "Son hatalar",
     "noErrors": "Hata yok.",

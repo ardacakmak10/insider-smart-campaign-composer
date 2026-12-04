@@ -43,7 +43,7 @@ export interface CampaignStats {
   recent_errors: RecentError[]
 }
 
-export type Connection = 'live' | 'reconnecting' | 'offline'
+export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'
 
 // Dashboard store'u canli ozet akisini (SSE) yonetir. EventSource yeniden
 // baglanmayi kendisi yapar; yeni baglantinin ilk ozeti eskisinin yerine gecer (D24).
@@ -56,7 +56,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     disconnect()
     const src = new EventSource(`/api/campaigns/${id}/stats/stream`)
     es = src
-    connection.value = 'reconnecting'
+    connection.value = 'connecting'
     src.onopen = () => {
       connection.value = 'live'
     }
