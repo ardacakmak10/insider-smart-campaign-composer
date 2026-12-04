@@ -1,0 +1,81 @@
+[
+  {
+    "name": "spec 14, yalnizca SMS",
+    "segment": {"conditions": [
+      {"kind": "attribute", "field": "city", "op": "eq", "value": "İstanbul"},
+      {"kind": "event", "event": "cart_add", "mode": "did", "within_days": 30, "min_count": 1},
+      {"kind": "event", "event": "purchase", "mode": "did_not", "within_days": 30, "min_count": null}
+    ]},
+    "channels": ["sms"],
+    "want": "Şehir İstanbul VE son 30 günde sepete ekleme yapmış VE son 30 günde hiç satın alma yapmamış VE SMS izni olan"
+  },
+  {
+    "name": "yalnizca e-posta",
+    "segment": {"conditions": [{"kind": "attribute", "field": "language", "op": "eq", "value": "en"}]},
+    "channels": ["email"],
+    "want": "Dil İngilizce VE e-posta izni olan"
+  },
+  {
+    "name": "iki kanal",
+    "segment": {"conditions": [{"kind": "attribute", "field": "language", "op": "eq", "value": "tr"}]},
+    "channels": ["sms", "email"],
+    "want": "Dil Türkçe VE ilgili kanalda (SMS / e-posta) izni olan"
+  },
+  {
+    "name": "kanal yoksa izin eki yok",
+    "segment": {"conditions": [{"kind": "attribute", "field": "language", "op": "eq", "value": "tr"}]},
+    "channels": [],
+    "want": "Dil Türkçe"
+  },
+  {
+    "name": "bilinmeyen kanal varsa izin eki yok",
+    "segment": {"conditions": [{"kind": "attribute", "field": "language", "op": "eq", "value": "tr"}]},
+    "channels": ["sms", "fax"],
+    "want": "Dil Türkçe"
+  },
+  {
+    "name": "sehir operatorleri",
+    "segment": {"conditions": [
+      {"kind": "attribute", "field": "city", "op": "neq", "value": "İzmir"},
+      {"kind": "attribute", "field": "city", "op": "in", "value": ["Ankara", "Bursa"]},
+      {"kind": "attribute", "field": "city", "op": "not_in", "value": ["Konya"]}
+    ]},
+    "channels": ["sms"],
+    "want": "Şehir İzmir dışında VE şehir Ankara, Bursa içinden VE şehir Konya dışında VE SMS izni olan"
+  },
+  {
+    "name": "yas ve uyelik",
+    "segment": {"conditions": [
+      {"kind": "attribute", "field": "age", "op": "gte", "value": 25},
+      {"kind": "attribute", "field": "age", "op": "lte", "value": 40},
+      {"kind": "attribute", "field": "age", "op": "between", "value": [18, 30]},
+      {"kind": "attribute", "field": "membership_days", "op": "gte", "value": 365},
+      {"kind": "attribute", "field": "membership_days", "op": "lte", "value": 30},
+      {"kind": "attribute", "field": "membership_days", "op": "between", "value": [7, 90]}
+    ]},
+    "channels": ["email"],
+    "want": "Yaş 25 ve üzeri VE yaş 40 ve altı VE yaş 18-30 arası VE en az 365 gündür üye VE en fazla 30 gündür üye VE 7-90 gündür üye VE e-posta izni olan"
+  },
+  {
+    "name": "olay modlari ve min_count",
+    "segment": {"conditions": [
+      {"kind": "event", "event": "purchase", "mode": "did", "within_days": 90, "min_count": 5},
+      {"kind": "event", "event": "product_view", "mode": "did", "within_days": 7, "min_count": null},
+      {"kind": "event", "event": "cart_add", "mode": "did_not", "within_days": 14, "min_count": null}
+    ]},
+    "channels": ["sms"],
+    "want": "Son 90 günde en az 5 kez satın alma yapmış VE son 7 günde ürün görüntüleme yapmış VE son 14 günde hiç sepete ekleme yapmamış VE SMS izni olan"
+  },
+  {
+    "name": "any_of karisik",
+    "segment": {"conditions": [
+      {"any_of": [
+        {"kind": "attribute", "field": "city", "op": "eq", "value": "Ankara"},
+        {"kind": "event", "event": "cart_add", "mode": "did", "within_days": 30, "min_count": 2}
+      ]},
+      {"kind": "attribute", "field": "language", "op": "eq", "value": "tr"}
+    ]},
+    "channels": ["sms", "email"],
+    "want": "(Şehir Ankara VEYA son 30 günde en az 2 kez sepete ekleme yapmış) VE dil Türkçe VE ilgili kanalda (SMS / e-posta) izni olan"
+  }
+]

@@ -374,7 +374,8 @@ cookie'dir (D4).
    operatörleri ve şehir listesini içerir; prompt'a buradan girer.
 3. Çıktı JSON şemasına göre (D12) ve ardından anlam olarak doğrulanır (§9.4).
 4. Geçersizse doğrulama hataları Claude'a verilerek **bir** kez yeniden üretilir (D16).
-5. Geçerliyse segment SQL'e derlenir ve okunabilir açıklama üretilir. **Seçili her kanal için**
+5. Geçerliyse segment SQL'e derlenir ve okunabilir açıklama üretilir. Açıklama, sistemin her
+   zaman uyguladığı kanal izni filtresini de gösterir ("… VE SMS izni olan"; D48). **Seçili her kanal için**
    izin filtresi uygulanmış kitle sayısı (`eligible`) ve izinsiz olduğu için hariç tutulan sayı
    (`excluded_no_consent`) hesaplanır (D32, D37). Hepsi kampanyaya yazılır. Kanal seçimi bu
    çağrıya girmez; LLM kanaldan habersizdir.
@@ -651,8 +652,8 @@ indirim hatırlatması gönder. Samimi ama kısa olsun."
 ] }
 ```
 
-**Okunabilir açıklama:** Şehir İstanbul VE son 30 günde sepete ekleme yapmış VE son 30 günde
-hiç satın alma yapmamış *(satın almanın sepete eklemeden önce mi sonra mı olduğuna bakılmaz)*.
+**Okunabilir açıklama** (SMS kanalı seçiliyken): Şehir İstanbul VE son 30 günde sepete ekleme
+yapmış VE son 30 günde hiç satın alma yapmamış VE SMS izni olan *(satın almanın sepete eklemeden önce mi sonra mı olduğuna bakılmaz)*.
 
 **Derlenmiş SQL** (SMS kanalı için kitle sayısı):
 ```sql
