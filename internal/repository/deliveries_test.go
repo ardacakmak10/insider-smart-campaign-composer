@@ -401,3 +401,51 @@ func TestChannelLock_TerminatedBackendReleases(t *testing.T) {
 	}, 5*time.Second, 50*time.Millisecond)
 	_ = held.Release(ctx)
 }
+
+// Final review, Important 2: a row in flight when the campaign is stopped
+// must still settle. If its lease expires (worker died, write failed) it is
+// claimed again with the same idempotency key; nothing else of a stopped
+// campaign is claimed.
+func TestClaim_StoppedCampaignExpiredInFlightReclaimed(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c := sending(t, pool, 3)
+	ds := repository.NewDeliveryStore(pool)
+	first, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
+	require.NoError(t, err)
+	require.Len(t, first, 1)
+	_, err = store.Stop(ctx, c.ID, c.CreatedBy, t0)
+	require.NoError(t, err)
+
+	again, _, err := ds.Claim(ctx, domain.ChannelSMS, t0.Add(lease/2), lease, 10)
+	require.NoError(t, err)
+	assert.Empty(t, again, "the lease is still held")
+	again, _, err = ds.Claim(ctx, domain.ChannelSMS, t0.Add(lease+time.Millisecond), lease, 10)
+	require.NoError(t, err)
+	require.Len(t, again, 1, "only the expired in-flight row; cancelled rows stay cancelled")
+	assert.Equal(t, first[0].ID, again[0].ID)
+	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryCancelled: 2}, statusCounts(t, pool, c.ID))
+}
+
+// Final review, Important 2: a retryable result of a row that was in flight
+// when the campaign was stopped cancels the row instead of queueing it
+// forever (a stopped campaign is never claimed for pending rows).
+func TestSettle_RetryAfterStopCancels(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c := sending(t, pool, 2)
+	ds := repository.NewDeliveryStore(pool)
+	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 2)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	_, err = store.Stop(ctx, c.ID, c.CreatedBy, t0)
+	require.NoError(t, err)
+
+	ok, err := ds.MarkRetry(ctx, rows[0].ID, rows[0].ClaimID, t0.Add(time.Second), "http_503", "x", t0)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = ds.Reschedule429(ctx, rows[1].ID, rows[1].ClaimID, t0.Add(time.Second), 1000, t0)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, map[string]int{domain.DeliveryCancelled: 2}, statusCounts(t, pool, c.ID))
+}

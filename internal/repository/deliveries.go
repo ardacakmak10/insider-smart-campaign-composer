@@ -37,13 +37,16 @@ type DeliveryStore interface {
 	// Claim tek transaction'dir. Once claim edilebilir olup izni geri
 	// cekilmis satirlar (en fazla n) skipped_no_consent olur; sonra en fazla n
 	// satir in_flight yapilir (lease = now + lease, attempts + 1, yeni
-	// claim_id). Claim edilebilir: kanal channel, kampanya sending, musterinin
+	// claim_id). Claim edilebilir: kanal channel, kampanya sending (durdurulmus
+	// kampanyada yalnizca lease'i dolmus in_flight satirlar: sonucu yazilamamis
+	// olanlar ayni idempotency key ile tamamlanir, D22), musterinin
 	// o kanalda izni var ve (pending ve next_attempt_at <= now) ya da
 	// (in_flight ve locked_until < now). Satirlar FOR UPDATE SKIP LOCKED ile
 	// alinir: iki claimer ayni satiri almaz.
 	Claim(ctx context.Context, channel string, now time.Time, lease time.Duration, n int) (rows []Claimed, skipped int, err error)
 	// Sonuc yazanlarin hepsi WHERE id AND claim_id AND status = in_flight
-	// kosuludur; eslesme yoksa false doner ve hicbir sey yazilmaz.
+	// kosuludur; eslesme yoksa false doner ve hicbir sey yazilmaz. MarkRetry ve
+	// Reschedule429 kampanya durdurulduysa satiri pending yerine cancelled yapar.
 	MarkSent(ctx context.Context, id, claimID, messageID string, now time.Time) (bool, error)
 	MarkRetry(ctx context.Context, id, claimID string, next time.Time, code, msg string, now time.Time) (bool, error)
 	MarkFailed(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error)
@@ -67,7 +70,8 @@ func NewDeliveryStore(pool *pgxpool.Pool) DeliveryStore { return &deliveryStore{
 // claimableSQL claim edilebilir satirlari secer. $1 kanal, $2 now, $3 limit.
 // consent ifadesi musterinin o kanaldaki iznidir; cagiran onu ya da tersini ister.
 const claimableSQL = `SELECT d.id FROM deliveries d
-	JOIN campaigns k ON k.id = d.campaign_id AND k.status = 'sending'
+	JOIN campaigns k ON k.id = d.campaign_id
+	 AND (k.status = 'sending' OR (k.status = 'stopped' AND d.status = 'in_flight'))
 	JOIN customers c ON c.id = d.customer_id
 	WHERE d.channel = $1
 	  AND ((d.status = 'pending' AND d.next_attempt_at <= $2)
@@ -128,8 +132,14 @@ func (s *deliveryStore) MarkSent(ctx context.Context, id, claimID, messageID str
 		last_error_code = NULL, last_error = NULL, updated_at = $4`, id, claimID, messageID, now)
 }
 
+// requeueStatus tekrar denenecek satirin yeni durumudur: kampanya durdurulduysa
+// satir kuyruga donmez, iptal edilir (durdurulmus kampanyanin pending satiri
+// hic claim edilmez, D22).
+const requeueStatus = `CASE WHEN EXISTS (SELECT 1 FROM campaigns k
+	WHERE k.id = deliveries.campaign_id AND k.status = 'stopped') THEN 'cancelled' ELSE 'pending' END`
+
 func (s *deliveryStore) MarkRetry(ctx context.Context, id, claimID string, next time.Time, code, msg string, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = 'pending', next_attempt_at = $3, locked_until = NULL,
+	return s.settle(ctx, `status = `+requeueStatus+`, next_attempt_at = $3, locked_until = NULL,
 		last_error_code = $4, last_error = $5, updated_at = $6`, id, claimID, next, code, msg, now)
 }
 
@@ -139,7 +149,7 @@ func (s *deliveryStore) MarkFailed(ctx context.Context, id, claimID, code, msg s
 }
 
 func (s *deliveryStore) Reschedule429(ctx context.Context, id, claimID string, next time.Time, waitMs int64, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = 'pending', next_attempt_at = $3, locked_until = NULL,
+	return s.settle(ctx, `status = `+requeueStatus+`, next_attempt_at = $3, locked_until = NULL,
 		attempts = attempts - 1, rate_limited_wait_ms = rate_limited_wait_ms + $4,
 		last_error_code = 'http_429', last_error = 'saglayici hiz siniri', updated_at = $5`,
 		id, claimID, next, waitMs, now)
