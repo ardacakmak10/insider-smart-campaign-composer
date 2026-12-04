@@ -188,13 +188,14 @@ set -- $(seeded zeynep@demo)
 SZ=${1:-0}; SZV=${2:-0}
 r=$(api "$MEHMET" POST "/campaigns/$SZ/approve" "{\"version\":$SZV}")
 [ "$(status_of "$r")" = 200 ] || fail "zeynep kampanyasi onay: $(status_of "$r")"
-r=$(api "$MEHMET" POST "/campaigns/$SZ/start")
-[ "$(status_of "$r")" = 200 ] || fail "zeynep kampanyasi baslat: $(status_of "$r")"
+# Saatin gelip worker'in baslatmasini smoke beklemez; o gecis Go testindedir (D60).
+r=$(api "$MEHMET" POST "/campaigns/$SZ/start" '{"scheduled_at":"2020-01-01T00:00:00Z"}')
+[ "$(status_of "$r")" = 422 ] && pass "gecmis saate zamanlama reddedildi (422)" || fail "gecmis zamanlama: $(status_of "$r")"
+at=$(date -u -v+1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)
+r=$(api "$MEHMET" POST "/campaigns/$SZ/start" "{\"scheduled_at\":\"$at\"}")
+case "$r" in *'"status":"scheduled"'*200) pass "kampanya 1 saat sonraya zamanlandi (200)" ;; *) fail "zamanla: $(printf '%s' "$r" | tail -c 200)" ;; esac
 r=$(api "$MEHMET" POST "/campaigns/$SZ/stop")
-case "$r" in *'"status":"stopped"'*200) pass "gonderim hemen durduruldu (200)" ;; *) fail "durdur: $(printf '%s' "$r" | tail -c 200)" ;; esac
-sleep 5
-[ "$(campaign_status "$SZ")" = stopped ] && pass "durdurulan kampanya 5 sn sonra hala stopped" \
-  || fail "durdurulan kampanya: $(campaign_status "$SZ")"
+case "$r" in *'"status":"stopped"'*200) pass "zamanlanmis kampanya durduruldu (200)" ;; *) fail "durdur: $(printf '%s' "$r" | tail -c 200)" ;; esac
 pend=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SZ AND status = 'pending'")
 [ "$pend" = 0 ] && pass "durdurulunca bekleyen satir kalmadi (cancelled)" || fail "durdurulunca pending: $pend"
 
