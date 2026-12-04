@@ -9,20 +9,15 @@ const time = (iso: string) =>
 </script>
 
 <template>
-  <section class="events" data-test="event-log">
-    <h2>{{ t('events.title') }}</h2>
-    <p v-if="events.length === 0" class="muted">{{ t('events.empty') }}</p>
-    <ol v-else>
-      <li v-for="e in events" :key="e.id">
-        <span class="muted">{{ time(e.created_at) }}</span>
-        &middot; {{ e.actor_name || t('events.system') }} {{ t(`events.types.${e.type}`) }}
+  <section class="flex flex-col gap-3 px-1" data-test="event-log">
+    <h2 class="text-sm font-semibold text-slate-700">{{ t('events.title') }}</h2>
+    <p v-if="events.length === 0" class="text-sm text-slate-500">{{ t('events.empty') }}</p>
+    <ol v-else class="relative ml-1.5 border-l border-slate-200">
+      <li v-for="e in events" :key="e.id" class="relative pb-3 pl-5 text-sm last:pb-0">
+        <span class="absolute top-1.5 -left-[5px] size-2.5 rounded-full border-2 border-white bg-slate-300" aria-hidden="true" />
+        <span class="text-slate-800">{{ e.actor_name || t('events.system') }} {{ t(`events.types.${e.type}`) }}</span>
+        <span class="ml-2 text-xs text-slate-500 tabular-nums">{{ time(e.created_at) }}</span>
       </li>
     </ol>
   </section>
 </template>
-
-<style scoped>
-ol { list-style: none; padding: 0; margin: 0; font-size: 13px; }
-li + li { margin-top: 4px; }
-.muted { color: #6b7280; }
-</style>
