@@ -126,3 +126,34 @@ func TestParseOutput_TrimsCampaignName(t *testing.T) {
 	require.Empty(t, errs)
 	assert.Equal(t, "Sepet", out.CampaignName)
 }
+
+func TestParseOutput_UnmappedLimits(t *testing.T) {
+	entry := func(phrase, reason string) string {
+		return `{"phrase":"` + phrase + `","reason":"` + reason + `","suggestion":null}`
+	}
+	many := make([]string, segment.MaxUnmapped+1)
+	for i := range many {
+		many[i] = entry("p", "r")
+	}
+	_, _, errs := segment.ParseOutput(output(exampleSegment, `[`+strings.Join(many, ",")+`]`, `"x"`))
+	assert.Equal(t, map[string]string{"unmapped": "too_many"}, codes(errs))
+
+	ok := many[:segment.MaxUnmapped]
+	_, _, errs = segment.ParseOutput(output(exampleSegment, `[`+strings.Join(ok, ",")+`]`, `"x"`))
+	assert.Empty(t, errs)
+
+	_, _, errs = segment.ParseOutput(output(exampleSegment, `[`+entry("  ", "r")+`]`, `"x"`))
+	assert.Equal(t, map[string]string{"unmapped[0].phrase": "empty"}, codes(errs))
+
+	long := strings.Repeat("a", segment.MaxPhraseRunes+1)
+	_, _, errs = segment.ParseOutput(output(exampleSegment, `[`+entry(long, "r")+`]`, `"x"`))
+	assert.Equal(t, map[string]string{"unmapped[0].phrase": "out_of_range"}, codes(errs))
+
+	// Runes, not bytes: 200 two-byte letters fit.
+	_, _, errs = segment.ParseOutput(output(exampleSegment, `[`+entry(strings.Repeat(string(rune(0x15f)), segment.MaxPhraseRunes), "r")+`]`, `"x"`))
+	assert.Empty(t, errs)
+
+	long = strings.Repeat("a", segment.MaxReasonRunes+1)
+	_, _, errs = segment.ParseOutput(output(exampleSegment, `[`+entry("p", long)+`]`, `"x"`))
+	assert.Equal(t, map[string]string{"unmapped[0].reason": "out_of_range"}, codes(errs))
+}
