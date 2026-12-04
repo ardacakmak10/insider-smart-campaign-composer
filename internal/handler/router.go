@@ -3,6 +3,7 @@ package handler
 import (
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/prometheus/client_golang/prometheus"
@@ -17,6 +18,10 @@ type Deps struct {
 	Readiness service.ReadinessChecker
 	Metrics   *prometheus.Registry
 	Logger    *slog.Logger
+
+	Auth         *service.AuthService
+	SessionTTL   time.Duration
+	CookieSecure bool
 }
 
 func NewRouter(d Deps) http.Handler {
@@ -39,6 +44,13 @@ func NewRouter(d Deps) http.Handler {
 		})
 
 		api.Get("/config", getConfig(d.Config))
+		api.Post("/auth/login", login(d.Auth, d.SessionTTL, d.CookieSecure, d.Logger))
+
+		api.Group(func(authed chi.Router) {
+			authed.Use(RequireAuth(d.Auth, d.Logger))
+			authed.Post("/auth/logout", logout(d.Auth, d.CookieSecure, d.Logger))
+			authed.Get("/me", me)
+		})
 	})
 
 	return r

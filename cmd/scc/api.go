@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
@@ -41,11 +43,18 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	clk := clock.System{}
+	authSvc := service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool),
+		clk, cfg.Session.TTL, service.NewLoginLimiter(cfg.Auth.LoginAttemptsPerMin, clk))
+
 	srv := newHTTPServer(cfg.HTTPAddr, handler.NewRouter(handler.Deps{
-		Config:    service.NewConfigService(cfg),
-		Readiness: service.NewDBReadiness(pool, migrations.FS, readyTimeout),
-		Metrics:   metrics.NewRegistry(),
-		Logger:    log,
+		Config:       service.NewConfigService(cfg),
+		Readiness:    service.NewDBReadiness(pool, migrations.FS, readyTimeout),
+		Metrics:      metrics.NewRegistry(),
+		Logger:       log,
+		Auth:         authSvc,
+		SessionTTL:   cfg.Session.TTL,
+		CookieSecure: cfg.Session.CookieSecure,
 	}))
 
 	errCh := make(chan error, 1)
