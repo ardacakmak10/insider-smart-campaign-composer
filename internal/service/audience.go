@@ -23,8 +23,12 @@ func NewAudienceService(store repository.AudienceStore, clk clock.Clock, loc *ti
 	return &AudienceService{store: store, clk: clk, loc: loc}
 }
 
-// Count channels bos olamaz ve yalnizca bilinen kanallari icerebilir.
+// Count channels bos olamaz ve yalnizca bilinen kanallari icerebilir. v
+// segment.Parse'tan gelmelidir; sifir Valid dogrulama hatasidir.
 func (s *AudienceService) Count(ctx context.Context, v segment.Valid, channels []string) (domain.Audience, error) {
+	if v.IsZero() {
+		return domain.Audience{}, &ValidationError{Fields: map[string]string{"segment": "dogrulanmis segment yok"}}
+	}
 	if len(channels) == 0 {
 		return domain.Audience{}, &ValidationError{Fields: map[string]string{"channels": "en az bir kanal secilmeli"}}
 	}

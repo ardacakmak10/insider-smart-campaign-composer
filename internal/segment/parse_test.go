@@ -164,3 +164,10 @@ func TestValid_SegmentIsACopy(t *testing.T) {
 	assert.Equal(t, 5, *v.Segment().Conditions[0].Condition.MinCount)
 	assert.Equal(t, "purchase", v.Segment().Conditions[0].Condition.Event)
 }
+
+func TestValid_IsZero(t *testing.T) {
+	assert.True(t, segment.Valid{}.IsZero())
+	v, _ := segment.Parse([]byte(`{"conditions":[]}`))
+	assert.True(t, v.IsZero(), "hatali Parse sifir Valid doner")
+	assert.False(t, requireValid(t, seg(lang)).IsZero())
+}

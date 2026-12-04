@@ -31,7 +31,13 @@ var stringColumns = map[string]string{
 // "N gun" her zaman N * 24 saattir: make_interval(days => N) timestamptz'den
 // oturumun saat dilimine gore cikarilir ve yaz saati gecisinde 1 saat kayar.
 // hours bileseni saat diliminden bagimsizdir.
+//
+// loc nil ise UTC kullanilir. v sifir ise (IsZero) Where bostur; cagiran
+// once IsZero'yu kontrol eder (service.AudienceService).
 func Compile(v Valid, asOf time.Time, loc *time.Location) Query {
+	if loc == nil {
+		loc = time.UTC
+	}
 	b := &builder{args: []any{asOf, asOf.In(loc).Format(time.DateOnly)}}
 	parts := make([]string, 0, len(v.seg.Conditions))
 	for _, it := range v.seg.Conditions {

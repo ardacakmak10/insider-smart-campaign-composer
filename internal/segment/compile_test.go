@@ -113,3 +113,10 @@ func TestCompile_ArgTypes(t *testing.T) {
 	)), asOf, time.UTC)
 	assert.Equal(t, []any{asOf, "2026-12-01", []string{"Ankara", "Bursa"}, 18, 30, "purchase", 90, 5}, q.Args)
 }
+
+func TestCompile_NilLocationMeansUTC(t *testing.T) {
+	v := requireValid(t, seg(lang))
+	late := time.Date(2026, 12, 1, 22, 30, 0, 0, time.UTC)
+	assert.NotPanics(t, func() { segment.Compile(v, late, nil) })
+	assert.Equal(t, "2026-12-01", segment.Compile(v, late, nil).Args[1])
+}

@@ -55,6 +55,10 @@ func (v Valid) Segment() Segment {
 	return v.seg.clone()
 }
 
+// IsZero Valid'in Parse'tan gelmedigini (sifir deger) soyler. Gecerli bir
+// segmentin en az bir kosulu vardir; sifir Valid derlenirse WHERE bos kalir.
+func (v Valid) IsZero() bool { return len(v.seg.Conditions) == 0 }
+
 // MarshalJSON segmenti kanonik bicimde yazar (campaigns.segment jsonb).
 func (v Valid) MarshalJSON() ([]byte, error) {
 	return json.Marshal(v.seg)

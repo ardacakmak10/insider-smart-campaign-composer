@@ -55,3 +55,14 @@ func TestAudienceService_OnlySelectedChannels(t *testing.T) {
 		assert.True(t, errors.Is(err, service.ErrValidation))
 	}
 }
+
+func TestAudienceService_RejectsZeroSegment(t *testing.T) {
+	url, pool := dbtest.New(t)
+	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	svc := service.NewAudienceService(repository.NewAudienceStore(pool), clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), nil)
+
+	_, err := svc.Count(context.Background(), segment.Valid{}, []string{"sms"})
+	var ve *service.ValidationError
+	require.True(t, errors.As(err, &ve), "%v", err)
+	assert.Contains(t, ve.Fields, "segment")
+}
