@@ -173,13 +173,16 @@ const stop = () => run(() => composer.stop())
 // Gonderim baslayinca canli ozet acilir; sayfadan cikinca kapanir.
 const liveStates = ['sending', 'stopped', 'completed']
 let liveFor: number | null = null
+// Kaynak yalnizca bu sayfanin kampanyasidir: store'da onceki ziyaretten kalan kampanya
+// ayniysa immediate ile hemen baglanilir, baskasiysa yuklenmesi beklenir.
 watch(
-  () => c.value && liveStates.includes(c.value.status) ? c.value.id : null,
+  () => (c.value && c.value.id === Number(route.params.id) && liveStates.includes(c.value.status) ? c.value.id : null),
   (id) => {
     if (id !== null && id !== liveFor) dashboard.connect(id)
     if (id === null && liveFor !== null) dashboard.disconnect()
     liveFor = id
   },
+  { immediate: true },
 )
 onBeforeUnmount(() => dashboard.disconnect())
 

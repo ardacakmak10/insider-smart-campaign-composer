@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
@@ -245,4 +245,17 @@ it('has no live dashboard before the campaign is started', async () => {
   const w = await setup(ayse, { status: 'draft' })
   expect(FakeEventSource.all).toHaveLength(0)
   expect(w.find('[data-test="dashboard"]').exists()).toBe(false)
+})
+
+it('connects the dashboard again when coming back to the same campaign', async () => {
+  const w = await setup(ayse, { status: 'sending' })
+  expect(FakeEventSource.all).toHaveLength(1)
+  w.unmount()
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/campaigns/5')
+  // Same pinia: composer.campaign still holds campaign 5 from the first visit.
+  mount(CampaignView, { global: { plugins: [getActivePinia()!, router] } })
+  await flushPromises()
+  expect(FakeEventSource.all).toHaveLength(2)
+  expect(FakeEventSource.last().closed).toBe(false)
 })
