@@ -47,6 +47,12 @@ type app struct {
 
 func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
 	t.Helper()
+	return newAppWith(t, client, func(d *handler.Deps) { d.SSEHeartbeat = heartbeat })
+}
+
+// newAppWith is newApp with mod applied to the router dependencies.
+func newAppWith(t *testing.T, client llm.Client, mod func(*handler.Deps)) *app {
+	t.Helper()
 	url, pool := dbtest.New(t)
 	require.NoError(t, db.MigrateUp(url, migrations.FS))
 	clk := clock.NewFake(handlerT0)
@@ -61,16 +67,18 @@ func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
 	camp := service.NewCampaignService(store,
 		service.NewAudienceService(repository.NewAudienceStore(pool), clk, cfg.Location),
 		service.NewSegmentGenerator(client, clk), service.NewContentGenerator(client, clk), clk, log)
-	h := handler.NewRouter(handler.Deps{
-		Config:       service.NewConfigService(cfg),
-		Readiness:    fakeReadiness{},
-		Metrics:      metrics.NewRegistry(),
-		Logger:       log,
-		Auth:         service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool), clk, 8*time.Hour, service.NewLoginLimiter(100, clk)),
-		SessionTTL:   8 * time.Hour,
-		Campaigns:    camp,
-		SSEHeartbeat: heartbeat,
-	})
+	deps := handler.Deps{
+		Config:     service.NewConfigService(cfg),
+		Readiness:  fakeReadiness{},
+		Metrics:    metrics.NewRegistry(),
+		Logger:     log,
+		Auth:       service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool), clk, 8*time.Hour, service.NewLoginLimiter(100, clk)),
+		SessionTTL: 8 * time.Hour,
+		Campaigns:  camp,
+		Stats:      service.NewStatsService(store, repository.NewStatsStore(pool), clk, cfg.Delivery.RatePerSec),
+	}
+	mod(&deps)
+	h := handler.NewRouter(deps)
 	return &app{h: h, store: store, logs: logs, url: url, pool: pool}
 }
 

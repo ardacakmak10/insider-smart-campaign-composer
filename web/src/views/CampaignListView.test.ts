@@ -45,3 +45,31 @@ it('shows the new campaign button only to editors', async () => {
   const approver = await setup(['approver'])
   expect(approver.wrapper.find('[data-test="new-campaign"]').exists()).toBe(false)
 })
+
+it('shows progress as a percentage and stops polling when leaving', async () => {
+  vi.useFakeTimers()
+  try {
+    const sending = { ...row, id: 4, status: 'sending', progress: { total: 3, done: 2 } }
+    const fn = routeFetch({
+      'GET /api/me': () => json(200, { user: { id: 9, email: 'x@demo', name: 'X', roles: ['editor'] } }),
+      'GET /api/campaigns': () => json(200, { campaigns: [sending, row] }),
+    })
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/')
+    const wrapper = mount(CampaignListView, { global: { plugins: [pinia, router] } })
+    await flushPromises()
+    expect(wrapper.get('[data-test="progress-4"]').text()).toBe('%66')
+    expect(wrapper.get('[data-test="progress-3"]').text()).toBe('\u2014')
+
+    const lists = () => fn.mock.calls.filter(([url]) => url === '/api/campaigns').length
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(lists()).toBe(2)
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(lists()).toBe(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})

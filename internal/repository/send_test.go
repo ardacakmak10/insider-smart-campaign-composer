@@ -84,3 +84,46 @@ func TestStop_CancelsPendingKeepsInFlight(t *testing.T) {
 	assert.Equal(t, domain.EventStopped, evs[len(evs)-1].Type)
 	assert.JSONEq(t, `{"cancelled":2}`, string(evs[len(evs)-1].Payload))
 }
+
+func TestList_ProgressForSendingCampaigns(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c := sending(t, pool, 3)
+	_, draft := newCampaign(t, pool, c.CreatedBy, "email")
+	_, err := pool.Exec(ctx, `UPDATE deliveries SET status = 'sent' WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID)
+	require.NoError(t, err)
+
+	all, err := store.List(ctx, "")
+	require.NoError(t, err)
+	byID := map[int64]domain.Campaign{}
+	for _, x := range all {
+		byID[x.ID] = x
+	}
+	assert.Equal(t, &domain.Progress{Total: 3, Done: 1}, byID[c.ID].Progress)
+	assert.Nil(t, byID[draft.ID].Progress)
+
+	got, err := store.Get(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Nil(t, got.Progress, "only the list carries progress")
+}
+
+func TestGet_SendTimestamps(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, pool, 1)
+	started := t0.Add(time.Minute)
+	_, err := store.Start(ctx, c.ID, approver, started)
+	require.NoError(t, err)
+	stopped := t0.Add(2 * time.Minute)
+	_, err = store.Stop(ctx, c.ID, owner, stopped)
+	require.NoError(t, err)
+
+	got, err := store.Get(ctx, c.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.StartedAt)
+	require.NotNil(t, got.StoppedAt)
+	assert.True(t, got.StartedAt.Equal(started))
+	assert.True(t, got.StoppedAt.Equal(stopped))
+	assert.Nil(t, got.CompletedAt)
+}

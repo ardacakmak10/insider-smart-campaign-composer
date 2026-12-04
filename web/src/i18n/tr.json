@@ -85,6 +85,46 @@
     "stopConfirm": "Durdurulan gönderim yeniden başlatılamaz; birkaç mesaj yine de gidebilir. Durdurulsun mu?",
     "at": "{status}: {at}"
   },
+  "dashboard": {
+    "title": "Canlı gönderim",
+    "connection": {
+      "live": "Canlı",
+      "reconnecting": "Yeniden bağlanılıyor…",
+      "offline": "Bağlantı yok"
+    },
+    "cards": {
+      "total": "Toplam",
+      "sent": "Gönderildi",
+      "queued": "Kuyrukta",
+      "retrying": "Yeniden denenecek",
+      "failed": "Başarısız",
+      "skipped": "İzin geri çekildi",
+      "cancelled": "İptal"
+    },
+    "rate": "{channel} · son 60 sn ortalama {avg} msg/sn · limit {limit}",
+    "paused": "⏸ {channel}: sağlayıcı 429 döndü → kanal {sec} sn durduruldu (Retry-After)",
+    "waiting": "Özet bekleniyor…",
+    "errorsTitle": "Son hatalar",
+    "noErrors": "Hata yok.",
+    "retry": "{code} · {attempt}. deneme, sonraki {sec} sn sonra",
+    "rateLimited": "429 · hız sınırı, {sec} sn sonra tekrar denenecek",
+    "inFlight": "{code} · {attempt}. deneme sürüyor",
+    "failed": "{code} · kalıcı hata, {attempt}. denemede",
+    "cancelled": "{code} · {attempt}. denemeden sonra gönderim durduruldu, iptal edildi",
+    "code": {
+      "network": "ağ hatası",
+      "timeout": "zaman aşımı",
+      "rate_limited_timeout": "429 bekleme süresi doldu"
+    },
+    "summary": {
+      "title": "Gönderim özeti",
+      "sent": "Gönderildi",
+      "failed": "Başarısız",
+      "skipped": "İzin yok",
+      "cancelled": "İptal",
+      "duration": "Toplam süre"
+    }
+  },
   "status": {
     "draft": "Taslak",
     "pending_approval": "Onay bekliyor",
@@ -110,6 +150,7 @@
     "status": "Durum",
     "audience": "Kitle",
     "updated": "Güncelleme",
+    "progress": "İlerleme",
     "untitled": "Adsız kampanya"
   },
   "composer": {

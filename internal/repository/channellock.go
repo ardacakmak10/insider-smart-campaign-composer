@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -38,12 +39,18 @@ func TryChannelLock(ctx context.Context, databaseURL, channel string) (*ChannelL
 // lock sahibince yapildigini dogrular.
 func (l *ChannelLock) PID() uint32 { return l.conn.PgConn().PID() }
 
+// aliveTimeout lock baglantisinin canlilik sorgusunun en uzun suresidir.
+const aliveTimeout = 2 * time.Second
+
 // Alive baglantinin hala acik oldugunu dogrular. Hata, lock'un kaybedildigi
 // sayilir: dispatcher claim etmeyi birakir.
 func (l *ChannelLock) Alive(ctx context.Context) error {
 	if l.conn.IsClosed() {
 		return errors.New("lock baglantisi kapali")
 	}
+	// Kopuk ama kapanmamis bir baglanti Tick'i kilitlemesin.
+	ctx, cancel := context.WithTimeout(ctx, aliveTimeout)
+	defer cancel()
 	_, err := l.conn.Exec(ctx, `SELECT 1`)
 	return err
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiError } from '../api/client'
 import ApprovalPanel from '../components/campaign/ApprovalPanel.vue'
@@ -9,6 +9,7 @@ import ChannelPicker from '../components/campaign/ChannelPicker.vue'
 import ContentEditor, { type ContentField, type ContentValues } from '../components/campaign/ContentEditor.vue'
 import EventLog from '../components/campaign/EventLog.vue'
 import SegmentPanel from '../components/campaign/SegmentPanel.vue'
+import SendDashboard from '../components/campaign/SendDashboard.vue'
 import SendPanel from '../components/campaign/SendPanel.vue'
 import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
@@ -16,11 +17,13 @@ import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
 import { useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
+import { useDashboardStore } from '../stores/dashboard'
 
 const route = useRoute()
 const composer = useComposerStore()
 const auth = useAuthStore()
 const config = useConfigStore()
+const dashboard = useDashboardStore()
 
 const events = ref<CampaignEvent[]>([])
 const busy = ref(false)
@@ -167,6 +170,33 @@ const reject = (reason: string) => run(() => composer.reject(reason))
 const start = () => run(() => composer.start())
 const stop = () => run(() => composer.stop())
 
+// Gonderim baslayinca canli ozet acilir; sayfadan cikinca kapanir.
+const liveStates = ['sending', 'stopped', 'completed']
+let liveFor: number | null = null
+// Kaynak yalnizca bu sayfanin kampanyasidir: store'da onceki ziyaretten kalan kampanya
+// ayniysa immediate ile hemen baglanilir, baskasiysa yuklenmesi beklenir.
+watch(
+  () => (c.value && c.value.id === Number(route.params.id) && liveStates.includes(c.value.status) ? c.value.id : null),
+  (id) => {
+    if (id !== null && id !== liveFor) dashboard.connect(id)
+    if (id === null && liveFor !== null) dashboard.disconnect()
+    liveFor = id
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => dashboard.disconnect())
+
+// Ozetteki durum ekrandakinden farkliysa (gonderim bitti, biri durdurdu)
+// kampanya yeniden yuklenir: durum etiketi ve baslat/durdur paneli guncellenir.
+watch(
+  () => dashboard.stats?.status,
+  async (st) => {
+    if (!st || !c.value || st === c.value.status) return
+    await composer.load(c.value.id).catch(() => undefined)
+    void refreshEvents()
+  },
+)
+
 onMounted(async () => {
   try {
     await composer.load(Number(route.params.id))
@@ -200,6 +230,9 @@ onMounted(async () => {
       <p v-if="c.status === 'rejected' && c.rejection_reason" class="rejected">
         {{ t('approval.rejected', { reason: c.rejection_reason }) }}
       </p>
+
+      <SendDashboard v-if="dashboard.stats" :stats="dashboard.stats" :connection="dashboard.connection" />
+      <p v-else-if="liveStates.includes(c.status)" class="muted">{{ t('dashboard.waiting') }}</p>
 
       <div class="columns">
         <div class="col">

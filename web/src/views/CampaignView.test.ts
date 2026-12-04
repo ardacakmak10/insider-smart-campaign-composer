@@ -1,13 +1,18 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, expect, it, vi } from 'vitest'
+import { createPinia, getActivePinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
 import { createAppRouter } from '../router'
 import { useComposerStore } from '../stores/composer'
+import { FakeEventSource } from '../testing/eventsource'
 import { json, routeFetch } from '../testing/fetch'
 import CampaignView from './CampaignView.vue'
 
+beforeEach(() => {
+  FakeEventSource.all = []
+  vi.stubGlobal('EventSource', FakeEventSource)
+})
 afterEach(() => vi.unstubAllGlobals())
 
 const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
@@ -206,4 +211,51 @@ it('reloads the campaign after a 409 on start', async () => {
   expect(w.get('[role="alert"]').text()).toBe(tr.errors.invalid_state)
   expect(w.find('[data-test="start"]').exists()).toBe(false)
   expect(w.get('[data-test="send-state"]').text()).toBe(tr.send.sending)
+})
+
+it('opens the live dashboard for a sending campaign and closes it when leaving', async () => {
+  const w = await setup(ayse, { status: 'sending' })
+  const es = FakeEventSource.last()
+  expect(es.url).toBe('/api/campaigns/5/stats/stream')
+  es.emit('stats', {
+    campaign_id: 5, status: 'sending', as_of: '2026-12-04T10:00:10Z', started_at: '2026-12-04T10:00:00Z', ended_at: null,
+    total: 10, sent: 7, queued: 3, retrying: 0, in_flight: 0, failed: 0, skipped_no_consent: 0, cancelled: 0,
+    channels: [], recent_errors: [],
+  })
+  await flushPromises()
+  expect(w.get('[data-test="card-sent"]').text()).toContain('7')
+  w.unmount()
+  expect(es.closed).toBe(true)
+})
+
+it('reloads the campaign when the summary says the sending is over', async () => {
+  const w = await setup(ayse, { status: 'sending' })
+  const loads = () => w.fn.mock.calls.filter(([url]) => url === '/api/campaigns/5').length
+  expect(loads()).toBe(1)
+  FakeEventSource.last().emit('stats', {
+    campaign_id: 5, status: 'completed', as_of: '2026-12-04T10:00:10Z', started_at: '2026-12-04T10:00:00Z',
+    ended_at: '2026-12-04T10:00:09Z', total: 10, sent: 10, queued: 0, retrying: 0, in_flight: 0, failed: 0,
+    skipped_no_consent: 0, cancelled: 0, channels: [], recent_errors: [],
+  })
+  await flushPromises()
+  expect(loads()).toBe(2)
+})
+
+it('has no live dashboard before the campaign is started', async () => {
+  const w = await setup(ayse, { status: 'draft' })
+  expect(FakeEventSource.all).toHaveLength(0)
+  expect(w.find('[data-test="dashboard"]').exists()).toBe(false)
+})
+
+it('connects the dashboard again when coming back to the same campaign', async () => {
+  const w = await setup(ayse, { status: 'sending' })
+  expect(FakeEventSource.all).toHaveLength(1)
+  w.unmount()
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/campaigns/5')
+  // Same pinia: composer.campaign still holds campaign 5 from the first visit.
+  mount(CampaignView, { global: { plugins: [getActivePinia()!, router] } })
+  await flushPromises()
+  expect(FakeEventSource.all).toHaveLength(2)
+  expect(FakeEventSource.last().closed).toBe(false)
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { errorText, t } from '../i18n'
 import { canCreate } from '../permissions'
@@ -51,10 +51,21 @@ function audience(c: Campaign): string {
     .join(' \u00b7 ')
 }
 
+// progressText yuzdeyi asagi yuvarlar: bitmemis kampanya %100 gostermez.
+function progressText(c: Campaign): string {
+  if (!c.progress) return '\u2014'
+  const { total, done } = c.progress
+  return `%${total === 0 ? 100 : Math.floor((done * 100) / total)}`
+}
+
 const when = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-onMounted(load)
+onMounted(() => {
+  store.startPolling()
+  void load()
+})
+onBeforeUnmount(() => store.stopPolling())
 </script>
 
 <template>
@@ -86,6 +97,7 @@ onMounted(load)
           <th>{{ t('list.owner') }}</th>
           <th>{{ t('list.status') }}</th>
           <th>{{ t('list.audience') }}</th>
+          <th>{{ t('list.progress') }}</th>
           <th>{{ t('list.updated') }}</th>
         </tr>
       </thead>
@@ -95,6 +107,7 @@ onMounted(load)
           <td>{{ c.created_by_name }}</td>
           <td><span class="status" :class="c.status">{{ t(`status.${c.status}`) }}</span></td>
           <td>{{ audience(c) }}</td>
+          <td :data-test="`progress-${c.id}`">{{ progressText(c) }}</td>
           <td>{{ when(c.updated_at) }}</td>
         </tr>
       </tbody>
@@ -114,6 +127,8 @@ th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #e5e7eb; 
 .status.pending_approval { background: #fef3c7; color: #92400e; }
 .status.approved { background: #dcfce7; color: #166534; }
 .status.rejected { background: #fee2e2; color: #991b1b; }
+.status.sending { background: #dbeafe; color: #1e40af; }
+.status.completed { background: #dcfce7; color: #166534; }
 .primary { background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
 .error { color: #b91c1c; }
 .muted { color: #6b7280; }

@@ -487,3 +487,21 @@ func TestClaimHeld_OnlyWhileLockHeld(t *testing.T) {
 	assert.Zero(t, skipped)
 	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryPending: 2}, statusCounts(t, pool, c.ID))
 }
+
+func TestPausedUntil_ReadsChannelStatus(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	ds := repository.NewDeliveryStore(pool)
+	got, err := ds.PausedUntil(ctx, domain.ChannelSMS)
+	require.NoError(t, err)
+	assert.True(t, got.IsZero(), "never paused")
+
+	until := t0.Add(3 * time.Second)
+	require.NoError(t, ds.Pause429(ctx, domain.ChannelSMS, until, 3000, t0))
+	got, err = ds.PausedUntil(ctx, domain.ChannelSMS)
+	require.NoError(t, err)
+	assert.True(t, got.Equal(until))
+	got, err = ds.PausedUntil(ctx, domain.ChannelEmail)
+	require.NoError(t, err)
+	assert.True(t, got.IsZero(), "per channel")
+}

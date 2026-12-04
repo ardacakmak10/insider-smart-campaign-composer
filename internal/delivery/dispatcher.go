@@ -79,6 +79,12 @@ func (d *Dispatcher) Tick(ctx context.Context) (time.Duration, error) {
 		}
 		d.lock, d.lastCheck = l, now
 		d.log.Info("kanalin dispatcher'i oldu")
+		// Onceki sahibin 429 duraklamasi bellekteydi; DB'deki kayittan devam edilir.
+		until, err := d.store.PausedUntil(ctx, d.cfg.Channel)
+		if err != nil {
+			return d.cfg.LockRetry, err
+		}
+		d.pause(until)
 	} else if now.Sub(d.lastCheck) >= lockCheckEvery {
 		if err := d.lock.Alive(ctx); err != nil {
 			// Baglanti koptuysa lock sunucuda dustu; baska bir worker almis olabilir.

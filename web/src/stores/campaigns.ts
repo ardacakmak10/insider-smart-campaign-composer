@@ -50,6 +50,11 @@ export interface Campaign {
   approved_at: string | null
   rejected_by: number | null
   rejection_reason: string | null
+  started_at: string | null
+  stopped_at: string | null
+  completed_at: string | null
+  // progress yalnizca listede ve gonderimi baslamis kampanyada gelir.
+  progress?: { total: number; done: number }
 }
 
 // CampaignView kampanya detayidir: placeholder_max canli sayac icindir.
@@ -67,13 +72,42 @@ export interface CampaignEvent {
   created_at: string
 }
 
+// POLL_MS gonderimdeki kampanya varken listenin yenilenme araligidir (D40).
+export const POLL_MS = 5000
+
 export const useCampaignsStore = defineStore('campaigns', () => {
   const items = ref<Campaign[]>([])
+  let polling = false
+  let lastStatus: Status | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
 
   async function list(status?: Status): Promise<void> {
+    lastStatus = status
     const q = status ? `?status=${encodeURIComponent(status)}` : ''
     const res = await apiFetch<{ campaigns: Campaign[] }>('/campaigns' + q)
     items.value = res.campaigns
+    schedule()
+  }
+
+  // schedule her listeden sonra bir sonraki yenilemeyi yalnizca gonderimdeki kampanya varken kurar.
+  function schedule() {
+    clearTimeout(timer)
+    timer = undefined
+    if (!polling || !items.value.some((c) => c.status === 'sending')) return
+    timer = setTimeout(() => {
+      // Hata olursa liste eski haliyle kalir; bir sonraki yenileme denenir.
+      list(lastStatus).catch(schedule)
+    }, POLL_MS)
+  }
+
+  function startPolling() {
+    polling = true
+    schedule()
+  }
+
+  function stopPolling() {
+    polling = false
+    schedule()
   }
 
   async function create(channels: Channel[], brief?: string): Promise<CampaignView> {
@@ -84,5 +118,5 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     return res.campaign
   }
 
-  return { items, list, create }
+  return { items, list, create, startPolling, stopPolling }
 })
