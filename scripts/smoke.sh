@@ -98,6 +98,57 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -b "scc_session=$SESSION" "$BASE/a
 [ "$code" = 401 ] && pass "cikistan sonra ayni cookie ile /api/me 401" || fail "cikis sonrasi /api/me: $code"
 rm -f "$JAR"
 
+# --- kampanya akisi (plan 05) ---
+sql() { compose exec -T db psql -U scc -d scc -tAc "$1" 2>/dev/null | tr -d '\r'; }
+field() { printf '%s' "$1" | grep -o "\"$2\":[0-9]*" | head -n 1 | cut -d: -f2; }
+login_as() {
+  curl -s -o /dev/null -w '%{http_code}' -c "$2" -H 'Content-Type: application/json' \
+    --data "$(login_body "$1" demo1234)" "$BASE/api/auth/login"
+}
+api() { curl -s -b "$1" -H 'Content-Type: application/json' -w '\n%{http_code}' -X "$2" "$BASE/api$3" ${4:+--data "$4"}; }
+status_of() { printf '%s' "$1" | tail -n 1; }
+
+pending=$(sql "SELECT count(*) FROM campaigns WHERE status = 'pending_approval'")
+[ "$pending" = 2 ] && pass "seed iki demo kampanyayi onay bekler yazdi" || fail "seed kampanyalari: pending=$pending"
+
+AYSE=$(mktemp); MEHMET=$(mktemp)
+[ "$(login_as ayse@demo "$AYSE")" = 200 ] && [ "$(login_as mehmet@demo "$MEHMET")" = 200 ] \
+  && pass "ayse ve mehmet giris yapti" || fail "kampanya akisi icin giris"
+
+list=$(api "$AYSE" GET /campaigns)
+n=$(printf '%s' "$list" | grep -o '"status":"pending_approval"' | wc -l | tr -d ' ')
+[ "$(status_of "$list")" = 200 ] && [ "$n" -ge 2 ] && pass "liste demo kampanyalari pending_approval gosterir" \
+  || fail "liste: $(status_of "$list") pending=$n"
+
+# Ornek brief Turkce metindir; kod dosyasina yazilmaz, seed kampanyasindan JSON olarak alinir.
+body=$(sql "SELECT json_build_object('channels', json_build_array('sms','email'), 'brief', c.brief)
+            FROM campaigns c JOIN users u ON u.id = c.created_by WHERE u.email = 'ayse@demo' LIMIT 1")
+r=$(api "$AYSE" POST /campaigns "$body")
+CID=$(field "$r" id); V=$(field "$r" version)
+[ "$(status_of "$r")" = 201 ] && [ -n "$CID" ] && pass "kampanya olusturuldu (201)" || fail "olusturma: $(status_of "$r")"
+
+r=$(api "$AYSE" POST "/campaigns/$CID/segment" "{\"version\":$V}")
+V=$(field "$r" version)
+[ "$(status_of "$r")" = 200 ] && pass "segment uretildi" || fail "segment: $(printf '%s' "$r" | head -c 200)"
+
+SSE=$(mktemp)
+ctype=$(curl -s -N -b "$AYSE" -H 'Content-Type: application/json' -X POST --data "{\"version\":$V}" \
+  -o "$SSE" -w '%{content_type}' -m 60 "$BASE/api/campaigns/$CID/content")
+[ "$ctype" = "text/event-stream" ] && pass "icerik akisi text/event-stream" || fail "icerik akisi content-type: $ctype"
+grep -q '^event: field' "$SSE" && grep -q '^event: done' "$SSE" \
+  && pass "nginx uzerinden field ve done olaylari geldi" || fail "sse olaylari: $(head -c 200 "$SSE")"
+V=$(grep -A1 '^event: done' "$SSE" | grep -o '"version":[0-9]*' | cut -d: -f2)
+rm -f "$SSE"
+
+r=$(api "$AYSE" POST "/campaigns/$CID/submit" "{\"version\":$V}")
+[ "$(status_of "$r")" = 200 ] && pass "onaya gonderildi" || fail "submit: $(printf '%s' "$r" | head -c 200)"
+r=$(api "$MEHMET" POST "/campaigns/$CID/approve")
+case "$r" in *'"status":"approved"'*200) pass "mehmet onayladi (200)" ;; *) fail "onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
+r=$(api "$AYSE" POST "/campaigns/$CID/approve")
+[ "$(status_of "$r")" = 403 ] && pass "editor onaylayamaz (403)" || fail "editor onay: $(status_of "$r")"
+CAMPAIGN_COOKIES="$(awk '$6 == "scc_session" { print $7 }' "$AYSE" "$MEHMET")"
+rm -f "$AYSE" "$MEHMET"
+
 # Istemcinin gonderdigi X-Forwarded-For sinirlamayi asmaya yaramamali: nginx
 # basligi ezer, tum denemeler ayni IP'den sayilir (varsayilan 10/dk). Sinir
 # sabit 1 dakikalik penceredir; pencere dongunun ortasinda dolabilir, bu yuzden
@@ -141,6 +192,15 @@ if [ -n "${SESSION:-}" ] && printf '%s' "$logs" | grep -qF "$SESSION"; then
   fail "oturum token'i loglara dustu"
 else
   pass "oturum token'i hicbir loga dusmedi"
+fi
+for c in ${CAMPAIGN_COOKIES:-}; do
+  printf '%s' "$logs" | grep -qF "$c" && fail "kampanya akisindaki oturum token'i loglara dustu"
+done
+# Seed musterilerinin e-posta ve telefonlari (musteriNNNNN@, +90...) loga dusmemeli.
+if printf '%s' "$logs" | grep -qE 'musteri[0-9]{5}@|\+90[0-9]{10}'; then
+  fail "musteri e-postasi ya da telefonu loglara dustu"
+else
+  pass "musteri e-postasi ve telefonu hicbir loga dusmedi"
 fi
 if printf '%s' "$logs" | grep -q "$TOKEN"; then
   fail "hassas deger loglara dustu:"
