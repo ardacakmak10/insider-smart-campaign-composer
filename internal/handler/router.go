@@ -60,3 +60,13 @@ func NewRouter(d Deps) http.Handler {
 
 	return r
 }
+
+// NewOpsRouter yalnizca saglik ve metrik uclarini sunar; worker bunu kullanir.
+// /api yoktur.
+func NewOpsRouter(ready service.ReadinessChecker, reg *prometheus.Registry) http.Handler {
+	r := chi.NewRouter()
+	r.Get("/healthz", healthz)
+	r.Get("/readyz", readyz(ready))
+	r.Method(http.MethodGet, "/metrics", metricsHandler(reg))
+	return r
+}

@@ -298,3 +298,21 @@ func TestRequireJSON_RejectsChunkedFormPost(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnsupportedMediaType, do(t, h, req).Code)
 }
+
+// The worker serves only the ops endpoints; /api does not exist there.
+func TestOpsRouter_HealthReadyMetrics(t *testing.T) {
+	reg := metrics.NewRegistry()
+	h := handler.NewOpsRouter(fakeReadiness{}, reg)
+	for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		assert.Equal(t, http.StatusOK, rec.Code, path)
+	}
+	rec := httptest.NewRecorder()
+	handler.NewOpsRouter(fakeReadiness{err: errors.New("db yok")}, reg).
+		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+}

@@ -83,3 +83,15 @@ func TestRun_SeedRejectsUnknownFlag(t *testing.T) {
 	assert.Equal(t, 2, run(context.Background(), []string{"seed", "--hepsi"}, noEnv, &out))
 	assert.Contains(t, out.String(), "kullanim")
 }
+
+func TestRun_WorkerRequiresDatabaseURL(t *testing.T) {
+	var out bytes.Buffer
+	assert.Equal(t, 1, run(context.Background(), []string{"worker"}, noEnv, &out))
+	assert.Contains(t, out.String(), "DATABASE_URL")
+}
+
+func TestRun_UsageListsWorker(t *testing.T) {
+	var out bytes.Buffer
+	run(context.Background(), nil, noEnv, &out)
+	assert.Contains(t, out.String(), "worker")
+}
