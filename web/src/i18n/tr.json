@@ -93,7 +93,8 @@
     "schedule": "Zamanla",
     "scheduleAt": "Gönderim saati",
     "scheduleConfirm": "Gönderim seçilen saatte kendiliğinden başlasın mı?",
-    "scheduled": "Zamanlandı: {at}"
+    "scheduled": "Zamanlandı: {at}",
+    "cancelScheduleConfirm": "Zamanlama iptal edilsin mi? Henüz hiçbir mesaj gönderilmedi; iptal edilen kampanya yeniden zamanlanamaz."
   },
   "dashboard": {
     "title": "Canlı gönderim",

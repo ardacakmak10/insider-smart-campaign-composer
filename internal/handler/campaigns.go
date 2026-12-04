@@ -323,9 +323,7 @@ func isLLMError(err error) bool {
 	return false
 }
 
-// start ve stop surume bagli degildir (D55); govde bos ya da {} olabilir.
-// scheduled_at (zamanlanmis gonderim, D44) henuz desteklenmez: bilinmeyen
-// her alan 422 olur.
+// start ve stop surume bagli degildir (D55).
 // start gonderimi hemen baslatir; govdede scheduled_at varsa zamanlar (D44).
 // Govde bos ya da {} olabilir; scheduled_at disindaki her alan 422'dir.
 func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
