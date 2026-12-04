@@ -103,3 +103,31 @@ func TestConfig_LogValueWritesReadableDurations(t *testing.T) {
 	assert.Contains(t, buf.String(), `"session_ttl":"8h0m0s"`)
 	assert.Contains(t, buf.String(), `"lease_duration":"30s"`)
 }
+
+func TestLoad_LoginAttemptsPerMinDefaultsTo10(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 10, c.Auth.LoginAttemptsPerMin)
+
+	c, err = config.Load(env(map[string]string{"LOGIN_ATTEMPTS_PER_MIN": "3"}))
+	require.NoError(t, err)
+	assert.Equal(t, 3, c.Auth.LoginAttemptsPerMin)
+
+	_, err = config.Load(env(map[string]string{"LOGIN_ATTEMPTS_PER_MIN": "0"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "LOGIN_ATTEMPTS_PER_MIN")
+}
+
+func TestLoad_SeedDemoPasswordDefaultsAndIsNotLogged(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "demo1234", c.Seed.DemoPassword)
+
+	c, err = config.Load(env(map[string]string{"SEED_DEMO_PASSWORD": "gizli-demo-sifre"}))
+	require.NoError(t, err)
+	assert.Equal(t, "gizli-demo-sifre", c.Seed.DemoPassword)
+
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("x", "config", c)
+	assert.NotContains(t, buf.String(), "gizli-demo-sifre")
+}

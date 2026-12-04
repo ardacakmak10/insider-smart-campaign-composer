@@ -24,7 +24,25 @@ type Config struct {
 	LogLevel    slog.Level
 	LLM         LLMConfig
 	Session     SessionConfig
+	Auth        AuthConfig
+	Seed        SeedConfig
 	Delivery    DeliveryConfig
+}
+
+// DefaultDemoPassword: SEED_DEMO_PASSWORD verilmezse demo hesaplarinin sifresi.
+// README'de yazar; arayuz da (web/src/stores/config.ts) ayni sabiti gosterir.
+const DefaultDemoPassword = "demo1234"
+
+// SeedConfig: DemoPassword tum demo hesaplarinin sifresidir. LogValue'ya
+// bilerek yazilmaz.
+type SeedConfig struct {
+	DemoPassword string
+}
+
+// AuthConfig, giris ayarlaridir. LoginAttemptsPerMin: IP basina dakikada
+// izin verilen giris denemesi (tasarim dokumani bolum 12).
+type AuthConfig struct {
+	LoginAttemptsPerMin int
 }
 
 type LLMConfig struct {
@@ -76,6 +94,12 @@ func Load(getenv func(string) string) (Config, error) {
 			TTL:          r.duration("SESSION_TTL", 8*time.Hour),
 			CookieSecure: r.boolean("COOKIE_SECURE", false),
 		},
+		Auth: AuthConfig{
+			LoginAttemptsPerMin: r.integer("LOGIN_ATTEMPTS_PER_MIN", 10),
+		},
+		Seed: SeedConfig{
+			DemoPassword: r.str("SEED_DEMO_PASSWORD", DefaultDemoPassword),
+		},
 		Delivery: DeliveryConfig{
 			RatePerSec:         r.integer("RATE_LIMIT_PER_SEC", 100),
 			Burst:              r.integer("RATE_BURST", 10),
@@ -114,6 +138,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("anthropic_api_key", key),
 		slog.String("session_ttl", c.Session.TTL.String()),
 		slog.Bool("cookie_secure", c.Session.CookieSecure),
+		slog.Int("login_attempts_per_min", c.Auth.LoginAttemptsPerMin),
 		slog.Int("rate_limit_per_sec", c.Delivery.RatePerSec),
 		slog.String("lease_duration", c.Delivery.LeaseDuration.String()),
 		slog.String("provider_timeout", c.Delivery.ProviderTimeout.String()),

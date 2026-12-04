@@ -1,0 +1,12 @@
+# Seed'deki sehirler ve agirliklari (toplam 100). Bicim: <ad> <agirlik>
+İstanbul 40
+Ankara 14
+İzmir 11
+Bursa 7
+Antalya 6
+Adana 5
+Konya 4
+Gaziantep 4
+Kocaeli 3
+Mersin 3
+Kayseri 3

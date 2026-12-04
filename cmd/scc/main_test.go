@@ -71,3 +71,15 @@ func TestNewHTTPServer_SetsTimeouts(t *testing.T) {
 	assert.Positive(t, srv.IdleTimeout)
 	assert.Zero(t, srv.WriteTimeout, "SSE uzun sureli yazar; yazma suresi sinirlanmamali")
 }
+
+func TestRun_SeedRequiresDatabaseURL(t *testing.T) {
+	var out bytes.Buffer
+	assert.Equal(t, 1, run(context.Background(), []string{"seed"}, noEnv, &out))
+	assert.Contains(t, out.String(), "DATABASE_URL")
+}
+
+func TestRun_SeedRejectsUnknownFlag(t *testing.T) {
+	var out bytes.Buffer
+	assert.Equal(t, 2, run(context.Background(), []string{"seed", "--hepsi"}, noEnv, &out))
+	assert.Contains(t, out.String(), "kullanim")
+}

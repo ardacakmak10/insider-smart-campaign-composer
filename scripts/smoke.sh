@@ -39,7 +39,15 @@ pass "db -> migrate -> api -> web ayakta"
 
 # --- temel akis ---
 body=$(curl -s "$BASE/api/config")
-[ "$body" = '{"llm_mode":"mock"}' ] && pass "/api/config mock modu" || fail "/api/config: $body"
+case "$body" in *'"llm_mode":"mock"'*) pass "/api/config mock modu" ;; *) fail "/api/config: $body" ;; esac
+case "$body" in *demo1234*) fail "/api/config demo sifresini iceriyor" ;; *) pass "/api/config sifre icermez" ;; esac
+
+# --- seed ---
+users() { compose exec -T db psql -U scc -d scc -tAc 'SELECT count(*) FROM users' 2>/dev/null | tr -d '[:space:]'; }
+seed_exit=$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -aq seed)" 2>/dev/null)
+[ "$seed_exit" = 0 ] && [ "$(users)" = 4 ] && pass "seed 0 ile cikti, 4 demo kullanici" || fail "seed: exit=$seed_exit users=$(users)"
+compose run --rm seed >/dev/null 2>&1 && [ "$(users)" = 4 ] \
+  && pass "seed tekrar calisinca veri degismez" || fail "seed tekrar: users=$(users)"
 
 got=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/campaigns/5")
 [ "$got" = "200 text/html" ] && pass "derin link index.html doner" || fail "derin link: $got"
@@ -65,6 +73,45 @@ case "$big" in
   *) fail "buyuk govde: $(printf '%s' "$big" | tail -n 1) $(printf '%s' "$big" | head -c 80)" ;;
 esac
 
+# --- guvenlik basliklari ---
+CSP="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+for p in / /campaigns/5 /api/config; do
+  got=$(curl -s -D - -o /dev/null "$BASE$p" | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2-)
+  [ "$got" = "$CSP" ] && pass "CSP basligi birebir ($p)" || fail "CSP ($p): $got"
+done
+
+# --- giris akisi ---
+JAR=$(mktemp)
+login_body() { printf '{"email":"%s","password":"%s"}' "$1" "$2"; }
+code=$(curl -s -o /dev/null -w '%{http_code}' -c "$JAR" -H 'Content-Type: application/json' \
+  --data "$(login_body ayse@demo demo1234)" "$BASE/api/auth/login")
+SESSION=$(awk '$6 == "scc_session" { print $7 }' "$JAR")
+[ "$code" = 200 ] && [ -n "$SESSION" ] && pass "ayse@demo ile giris 200 ve cookie" || fail "giris: $code cookie=${SESSION:-yok}"
+# curl'un cookie dosyasi HttpOnly cookie'yi "#HttpOnly_" onekiyle yazar.
+grep -q '^#HttpOnly_.*scc_session' "$JAR" \
+  && pass "oturum cookie'si HttpOnly" || fail "oturum cookie'si HttpOnly degil"
+me=$(curl -s -b "$JAR" -w '\n%{http_code}' "$BASE/api/me")
+case "$me" in *'"email":"ayse@demo"'*200) pass "cookie ile /api/me 200" ;; *) fail "/api/me: $me" ;; esac
+code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$BASE/api/auth/logout")
+[ "$code" = 204 ] && pass "cikis 204" || fail "cikis: $code"
+code=$(curl -s -o /dev/null -w '%{http_code}' -b "scc_session=$SESSION" "$BASE/api/me")
+[ "$code" = 401 ] && pass "cikistan sonra ayni cookie ile /api/me 401" || fail "cikis sonrasi /api/me: $code"
+rm -f "$JAR"
+
+# Istemcinin gonderdigi X-Forwarded-For sinirlamayi asmaya yaramamali: nginx
+# basligi ezer, tum denemeler ayni IP'den sayilir (varsayilan 10/dk). Sinir
+# sabit 1 dakikalik penceredir; pencere dongunun ortasinda dolabilir, bu yuzden
+# "son cevap" degil "en az bir 429" aranir.
+codes=""
+for i in 1 2 3 4 5 6 7 8 9 10 11; do
+  codes="$codes $(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 198.51.100.$i" \
+    -H 'Content-Type: application/json' --data "$(login_body ayse@demo yanlis)" "$BASE/api/auth/login")"
+done
+case "$codes" in
+  *429*) pass "sahte X-Forwarded-For ile sinirlama asilamaz (429)" ;;
+  *) fail "sahte XFF ile hic 429 gelmedi:$codes" ;;
+esac
+
 # --- log gizliligi (D23, D47) ---
 # Hassas degeri sorgu dizesine koyup hem basarili hem hatali yollari dener:
 # api ayakta, olmayan statik dosya (nginx 404) ve api kapaliyken (nginx 5xx).
@@ -87,9 +134,14 @@ esac
 
 wait_healthy api || fail "api yeniden baslamadi"
 body=$(curl -s "$BASE/api/config")
-[ "$body" = '{"llm_mode":"mock"}' ] && pass "api yeniden baslayinca nginx tekrar ulasir" || fail "api yeniden basladiktan sonra: $body"
+case "$body" in *'"llm_mode":"mock"'*) pass "api yeniden baslayinca nginx tekrar ulasir" ;; *) fail "api yeniden basladiktan sonra: $body" ;; esac
 
 logs=$(compose logs --no-color 2>&1)
+if [ -n "${SESSION:-}" ] && printf '%s' "$logs" | grep -qF "$SESSION"; then
+  fail "oturum token'i loglara dustu"
+else
+  pass "oturum token'i hicbir loga dusmedi"
+fi
 if printf '%s' "$logs" | grep -q "$TOKEN"; then
   fail "hassas deger loglara dustu:"
   printf '%s\n' "$logs" | grep "$TOKEN" | sed 's/^/        /'

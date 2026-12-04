@@ -2,12 +2,19 @@
 // SQL yalnizca repository katmaninda olur.
 package service
 
-import "github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
+import (
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/seed"
+)
 
 // PublicConfig, giris yapmamis istemcinin de gorebilecegi ayarlardir.
-// Demo hesaplari plan 02'de, ornek brief'ler plan 04'te eklenir.
+// Demo hesaplari giris ekraninda listelenir (sifre yok); ornek brief'ler plan 04'te eklenir.
 type PublicConfig struct {
-	LLMMode string `json:"llm_mode"`
+	LLMMode      string         `json:"llm_mode"`
+	DemoAccounts []seed.Account `json:"demo_accounts"`
+	// DemoPasswordIsDefault: demo hesaplari varsayilan sifreyi mi kullaniyor.
+	// Giris ekrani sifreyi yalnizca o zaman gosterir; sifrenin kendisi buradan gecmez.
+	DemoPasswordIsDefault bool `json:"demo_password_is_default"`
 }
 
 type ConfigService struct {
@@ -19,5 +26,9 @@ func NewConfigService(c config.Config) *ConfigService {
 }
 
 func (s *ConfigService) Public() PublicConfig {
-	return PublicConfig{LLMMode: string(s.cfg.LLM.Mode)}
+	return PublicConfig{
+		LLMMode:               string(s.cfg.LLM.Mode),
+		DemoAccounts:          seed.DemoAccounts(),
+		DemoPasswordIsDefault: s.cfg.Seed.DemoPassword == config.DefaultDemoPassword,
+	}
 }
