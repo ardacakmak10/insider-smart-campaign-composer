@@ -109,10 +109,14 @@ func (c *Client) run(ctx context.Context, system, user string, schema map[string
 
 	var msg sdk.Message
 	var text strings.Builder
+	stopped := false
 	for stream.Next() {
 		ev := stream.Current()
 		if err := msg.Accumulate(ev); err != nil {
 			return llm.Response{}, fmt.Errorf("llm: stream decode: %w", err)
+		}
+		if _, ok := ev.AsAny().(sdk.MessageStopEvent); ok {
+			stopped = true
 		}
 		if d, ok := ev.AsAny().(sdk.ContentBlockDeltaEvent); ok {
 			if td, ok := d.Delta.AsAny().(sdk.TextDelta); ok {
@@ -125,6 +129,11 @@ func (c *Client) run(ctx context.Context, system, user string, schema map[string
 	}
 	if err := stream.Err(); err != nil {
 		return llm.Response{}, mapError(ctx, callCtx, err)
+	}
+	if !stopped {
+		// SDK temiz bir EOF'ta hata vermez. message_stop gelmeden biten stream
+		// bir aktarim hatasidir; yarim metin model ciktisi sayilmaz (D50).
+		return llm.Response{}, fmt.Errorf("%w: stream ended early", llm.ErrUnavailable)
 	}
 	return llm.Response{
 		Raw:          text.String(),

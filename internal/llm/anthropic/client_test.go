@@ -263,3 +263,35 @@ func TestClient_ModeAndModel(t *testing.T) {
 	var _ llm.Client = c
 	assert.False(t, errors.Is(nil, llm.ErrTimeout))
 }
+
+// cut writes the start of a message and a few text deltas, then closes the
+// connection cleanly without message_delta or message_stop (a proxy idle-close).
+func cut(chunks ...string) func(w http.ResponseWriter, n int) {
+	return func(w http.ResponseWriter, _ int) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		ev := func(name string, data any) {
+			b, _ := json.Marshal(data)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+		}
+		ev("message_start", map[string]any{"type": "message_start", "message": map[string]any{
+			"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": []any{},
+			"stop_reason": nil, "stop_sequence": nil, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1}}})
+		ev("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
+		for _, c := range chunks {
+			ev("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": c}})
+		}
+	}
+}
+
+func TestStreamEndedEarly_IsUnavailable(t *testing.T) {
+	f := newFakeAPI(t, cut(`{"sms_body":"Mer`, `haba`))
+	var got []string
+	_, err := newClient(f, nil).StreamContent(context.Background(),
+		llm.ContentRequest{Brief: "b", Channels: []string{"sms"}, MaxTokens: 8000},
+		func(s string) { got = append(got, s) })
+	assert.ErrorIs(t, err, llm.ErrUnavailable, "a cut stream is a transport failure, not model output")
+	assert.Len(t, got, 2, "text that arrived was still streamed")
+
+	_, err = newClient(f, nil).GenerateSegment(context.Background(), llm.SegmentRequest{Brief: "b", MaxTokens: 4000})
+	assert.ErrorIs(t, err, llm.ErrUnavailable)
+}
