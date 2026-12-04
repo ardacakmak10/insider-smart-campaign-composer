@@ -53,7 +53,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 }
 
-async function toApiError(res: Response): Promise<ApiError> {
+export async function toApiError(res: Response): Promise<ApiError> {
   const body: unknown = await res.json().catch(() => null)
   const err = isRecord(body) && isRecord(body.error) ? body.error : null
   if (err && typeof err.code === 'string') {

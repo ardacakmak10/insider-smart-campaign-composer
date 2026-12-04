@@ -66,5 +66,10 @@
     "audience": {
       "empty": "{channel} kanalında izinli kimse yok."
     }
+  },
+  "decide": {
+    "notApprover": "Onay ya da ret için onaylayıcı rolü gerekir.",
+    "ownCampaign": "Kendi kampanyanızı onaylayamaz ya da reddedemezsiniz (dört göz kuralı).",
+    "notPending": "Kampanya onay beklemiyor."
   }
 }
