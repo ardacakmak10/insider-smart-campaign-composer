@@ -339,8 +339,18 @@ func (s *segmentThenFail) StreamContent(context.Context, llm.ContentRequest, fun
 	return llm.Response{}, s.err
 }
 
+// blockAfterFirst streams one chunk of content and then waits for the client
+// to leave: the content call cannot finish before the test cancels it.
+type blockAfterFirst struct{ llm.Client }
+
+func (b blockAfterFirst) StreamContent(ctx context.Context, _ llm.ContentRequest, on func(string)) (llm.Response, error) {
+	on(`{"sms_body":"Merhaba`)
+	<-ctx.Done()
+	return llm.Response{}, ctx.Err()
+}
+
 func TestContentSSE_ClientDisconnect(t *testing.T) {
-	a := newApp(t, fake.Demo(5*time.Millisecond), time.Millisecond)
+	a := newApp(t, blockAfterFirst{fake.Demo(0)}, time.Millisecond)
 	c := login(t, a.h, "ayse@demo")
 	cj := a.draftWithSegment(t, c, demoBriefText(t, "normal"), "sms")
 
