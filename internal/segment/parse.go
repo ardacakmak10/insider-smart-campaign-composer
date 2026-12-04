@@ -28,40 +28,47 @@ func Parse(raw []byte) (Valid, Errors) {
 	if !ok {
 		return Valid{}, errs
 	}
-	for _, k := range sortedKeys(top) {
-		if k != "conditions" {
-			errs.add(k, CodeUnknownField, "unknown field")
-		}
-	}
-
-	var seg Segment
-	condRaw, present := top["conditions"]
-	switch {
-	case !present || isNull(condRaw):
-		errs.add("conditions", CodeRequired, "conditions is required")
-	case jsonType(condRaw) != '[':
-		errs.add("conditions", CodeInvalidType, "conditions must be an array")
-	default:
-		var items []json.RawMessage
-		_ = json.Unmarshal(condRaw, &items)
-		if len(items) == 0 {
-			errs.add("conditions", CodeEmpty, "conditions must not be empty")
-		}
-		leaves := 0
-		for i, itemRaw := range items {
-			item, n := parseItem(itemRaw, index("conditions", i), &errs)
-			seg.Conditions = append(seg.Conditions, item)
-			leaves += n
-		}
-		if leaves > MaxConditions {
-			errs.add("conditions", CodeTooMany, "at most 10 conditions in total, including any_of members")
-		}
-	}
-
+	seg := parseSegment(top, "", &errs)
 	if len(errs) > 0 {
 		return Valid{}, errs
 	}
 	return Valid{seg: seg}, nil
+}
+
+// parseSegment {"conditions":[...]} nesnesini path altinda dogrular
+// (ParseOutput'ta path "segment").
+func parseSegment(top map[string]json.RawMessage, path string, errs *Errors) Segment {
+	for _, k := range sortedKeys(top) {
+		if k != "conditions" {
+			errs.add(key(path, k), CodeUnknownField, "unknown field")
+		}
+	}
+
+	var seg Segment
+	cpath := key(path, "conditions")
+	condRaw, present := top["conditions"]
+	switch {
+	case !present || isNull(condRaw):
+		errs.add(cpath, CodeRequired, "conditions is required")
+	case jsonType(condRaw) != '[':
+		errs.add(cpath, CodeInvalidType, "conditions must be an array")
+	default:
+		var items []json.RawMessage
+		_ = json.Unmarshal(condRaw, &items)
+		if len(items) == 0 {
+			errs.add(cpath, CodeEmpty, "conditions must not be empty")
+		}
+		leaves := 0
+		for i, itemRaw := range items {
+			item, n := parseItem(itemRaw, index(cpath, i), errs)
+			seg.Conditions = append(seg.Conditions, item)
+			leaves += n
+		}
+		if leaves > MaxConditions {
+			errs.add(cpath, CodeTooMany, "at most 10 conditions in total, including any_of members")
+		}
+	}
+	return seg
 }
 
 // parseItem tek bir conditions elemanini okur ve kac yaprak kosul tasidigini
