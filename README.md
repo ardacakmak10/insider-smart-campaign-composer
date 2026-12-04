@@ -117,3 +117,7 @@ docker compose down -v && docker compose up -d --build
   `make reseed` veriyi tazeler (D27).
 - LLM'in segment JSON'unda aynı anahtar iki kez yazılırsa sonuncusu geçerli olur. Doğrulanan ve
   çalıştırılan değer aynıdır; yalnızca belirsiz çıktı hata olarak bildirilmez.
+- Sunucu tarafı fallback (`ANTHROPIC_SERVER_FALLBACK`) stream'in ortasında devreye girerse iki
+  modelin metni birleşebilir; bu durum test edilmedi. Bu yüzden varsayılan olarak kapalıdır.
+- `max_tokens` limitleri (segment 4000/8000, içerik 8000/16000) gerçek modelin hızı ölçülmeden,
+  tahminle seçildi (D50).
