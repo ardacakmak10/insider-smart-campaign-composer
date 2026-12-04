@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -80,6 +81,8 @@ type DeliveryConfig struct {
 	RetryAfterCap      time.Duration
 	MaxRateLimitedWait time.Duration
 	Concurrency        int
+	// ProviderURL: SMS/e-posta saglayicisinin adresi (compose'ta mock-provider).
+	ProviderURL string
 }
 
 // Load, ayarlari getenv'den okur. Eksik degerler icin varsayilanlar kullanilir;
@@ -128,6 +131,7 @@ func Load(getenv func(string) string) (Config, error) {
 			RetryAfterCap:      r.duration("RETRY_AFTER_CAP", 60*time.Second),
 			MaxRateLimitedWait: r.duration("MAX_RATE_LIMITED_WAIT", 10*time.Minute),
 			Concurrency:        r.integer("DISPATCH_CONCURRENCY", 32),
+			ProviderURL:        r.httpURL("PROVIDER_URL", "http://mock-provider:9090"),
 		},
 		Location: r.location("TIMEZONE", "Europe/Istanbul"),
 	}
@@ -165,6 +169,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Int("rate_limit_per_sec", c.Delivery.RatePerSec),
 		slog.String("lease_duration", c.Delivery.LeaseDuration.String()),
 		slog.String("provider_timeout", c.Delivery.ProviderTimeout.String()),
+		slog.String("provider_url", c.Delivery.ProviderURL),
 		slog.String("timezone", c.Location.String()),
 	)
 }
@@ -193,6 +198,16 @@ func (r *reader) duration(name string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+func (r *reader) httpURL(name, def string) string {
+	v := r.str(name, def)
+	u, err := url.Parse(v)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		r.errs = append(r.errs, fmt.Errorf("%s: gecersiz adres %q (or. http://mock-provider:9090)", name, v))
+		return def
+	}
+	return v
 }
 
 func (r *reader) integer(name string, def int) int {

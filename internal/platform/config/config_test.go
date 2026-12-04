@@ -194,3 +194,18 @@ func TestConfig_LogValueShowsLLMSettingsNotKey(t *testing.T) {
 	assert.Contains(t, buf.String(), `"llm_server_fallback":false`)
 	assert.NotContains(t, buf.String(), "sk-secret-123")
 }
+
+func TestConfig_ProviderURL(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "http://mock-provider:9090", c.Delivery.ProviderURL)
+
+	c, err = config.Load(env(map[string]string{"PROVIDER_URL": "http://localhost:9999"}))
+	require.NoError(t, err)
+	assert.Equal(t, "http://localhost:9999", c.Delivery.ProviderURL)
+
+	for _, bad := range []string{"mock-provider:9090", "ftp://x", "http://", "::"} {
+		_, err := config.Load(env(map[string]string{"PROVIDER_URL": bad}))
+		assert.Error(t, err, bad)
+	}
+}
