@@ -698,3 +698,23 @@ mock-provider (healthz) → worker
 - **Demo komutu:** İzin geri çekme yalnızca CLI'dadır (`scc demo withdraw-consent`); HTTP ucu
   yoktur. Kampanyada hâlâ `pending` satırı olan müşteriler id sırasıyla seçilir.
 - **Tetikleyen:** Plan 06.
+
+## D58. Gönderim kenar durumları (plan 06 son incelemesi)
+- **429 beklemesi:** Her 429'dan sonra kanal en az `BACKOFF_BASE` bekler; `Retry-After: 0` ya da
+  geçmiş tarih kanalı boş döngüye sokmaz ve bekleme `MAX_RATE_LIMITED_WAIT` bütçesinden düşer.
+  `Retry-After` yoksa bekleme kanaldaki art arda 429 sayısıyla büyür; başarılı bir gönderim
+  sayacı sıfırlar. Taşacak kadar büyük `Retry-After` en uzun süre sayılır ve `RETRY_AFTER_CAP` ile
+  kırpılır.
+- **Durdurma anında yoldaki mesajlar:** Sonucu yazılamamış (worker çöktü, DB hatası) ve lease'i
+  dolmuş satırlar durdurulmuş kampanyada da yeniden claim edilir; aynı idempotency key ile
+  gittiği için provider "zaten işlendi" der ve satır `sent` olur. Durdurmadan sonra gelen
+  "tekrar dene" sonucu (5xx, 429) satırı kuyruğa döndürmez, `cancelled` yapar. Böylece
+  durdurulan kampanyada hiçbir satır `in_flight` ya da `pending` kalmaz (D22).
+- **Lock ile claim:** Claim transaction'ı, lock bağlantısının sürecinin kanalın advisory
+  lock'unu hâlâ tuttuğunu `pg_locks`'tan doğrular. Lock bağlantısı koparsa dispatcher bir sonraki
+  canlılık kontrolünü beklemeden claim etmeyi bırakır; iki dispatcher'ın aynı kanalda claim
+  ettiği pencere saniyelerden milisaniyelere iner. Kalan örtüşme, o anda yoldaki HTTP
+  istekleridir (en fazla `DISPATCH_CONCURRENCY`) (D9).
+- **Arayüz:** Başlat/durdur `409 invalid_state` dönerse kampanya yeniden yüklenir; ekran eski
+  butonları göstermez.
+- **Tetikleyen:** Plan 06 son incelemesi (Important 1–3, Minor 1 ve 3). Kullanıcı onayladı.
