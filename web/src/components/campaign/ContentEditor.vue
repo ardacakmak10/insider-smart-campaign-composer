@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../../i18n'
+import ContentPreview from './ContentPreview.vue'
 import { worstCaseLength, type PlaceholderMax } from '../../content/length'
 import type { Channel, FieldError } from '../../stores/campaigns'
 
@@ -29,47 +30,48 @@ const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === f)?.m
 </script>
 
 <template>
-  <div class="editor">
-    <div class="tabs" role="tablist">
+  <div class="flex flex-col gap-4">
+    <div class="inline-flex w-fit gap-1 rounded-lg bg-slate-100 p-1" role="tablist">
       <button
         v-for="ch in channels"
         :key="ch"
         type="button"
         role="tab"
+        class="min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        :class="tab === ch ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
         :aria-selected="tab === ch"
-        :class="{ active: tab === ch }"
         :data-test="`tab-${ch}`"
         @click="tab = ch"
       >
         {{ t(`channels.${ch}`) }}
       </button>
     </div>
-    <label v-for="f in fields" :key="f" class="field">
-      <span>{{ t(`composer.content.${f}`) }}</span>
-      <textarea
-        :data-test="`field-${f}`"
-        :rows="f === 'email_subject' ? 1 : f === 'sms_body' ? 4 : 8"
-        :value="values[f] ?? ''"
-        :readonly="readonly"
-        @input="emit('update:field', f, ($event.target as HTMLTextAreaElement).value)"
-        @change="emit('commit')"
-      />
-      <small :data-test="`counter-${f}`" :class="{ over: length(f) > LIMITS[f] }">
-        {{ t('composer.content.counter', { n: length(f), max: LIMITS[f] }) }}
-      </small>
-      <small v-if="length(f) > LIMITS[f]" class="over" :data-test="`over-${f}`">{{ t('composer.content.overLimit') }}</small>
-      <small v-if="errorOf(f)" class="over">{{ errorOf(f) }}</small>
-    </label>
+    <div class="grid gap-6 md:grid-cols-2">
+      <div class="flex flex-col gap-4">
+        <label v-for="f in fields" :key="f" class="flex flex-col gap-1.5">
+          <span class="label">{{ t(`composer.content.${f}`) }}</span>
+          <textarea
+            class="input resize-y"
+            :class="{ 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/30': length(f) > LIMITS[f] || errorOf(f) }"
+            :data-test="`field-${f}`"
+            :rows="f === 'email_subject' ? 1 : f === 'sms_body' ? 5 : 9"
+            :value="values[f] ?? ''"
+            :readonly="readonly"
+            @input="emit('update:field', f, ($event.target as HTMLTextAreaElement).value)"
+            @change="emit('commit')"
+          />
+          <small
+            :data-test="`counter-${f}`"
+            class="text-xs tabular-nums"
+            :class="length(f) > LIMITS[f] ? 'text-rose-700' : 'text-slate-500'"
+          >
+            {{ t('composer.content.counter', { n: length(f), max: LIMITS[f] }) }}
+          </small>
+          <small v-if="length(f) > LIMITS[f]" class="text-xs text-rose-700" :data-test="`over-${f}`">{{ t('composer.content.overLimit') }}</small>
+          <small v-if="errorOf(f)" class="text-xs text-rose-700">{{ errorOf(f) }}</small>
+        </label>
+      </div>
+      <ContentPreview :channel="tab" :values="values" />
+    </div>
   </div>
 </template>
-
-<style scoped>
-.tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-.tabs button { padding: 4px 12px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; cursor: pointer; }
-.tabs .active { background: #eef2ff; border-color: #6366f1; }
-.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-textarea { font: inherit; width: 100%; box-sizing: border-box; }
-textarea[readonly] { background: #f3f4f6; }
-small { color: #6b7280; }
-.over { color: #b91c1c; }
-</style>

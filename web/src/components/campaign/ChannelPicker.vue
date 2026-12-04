@@ -14,11 +14,22 @@ function toggle(ch: Channel, on: boolean) {
 </script>
 
 <template>
-  <fieldset class="channels">
-    <legend>{{ t('composer.channels.title') }}</legend>
-    <label v-for="ch in all" :key="ch">
+  <fieldset class="flex flex-wrap items-center gap-2">
+    <legend class="sr-only">{{ t('composer.channels.title') }}</legend>
+    <span class="mr-1 text-sm text-slate-500" aria-hidden="true">{{ t('composer.channels.title') }}:</span>
+    <label
+      v-for="ch in all"
+      :key="ch"
+      class="inline-flex min-h-8 items-center gap-2 rounded-full border px-3 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-indigo-500"
+      :class="[
+        modelValue.includes(ch) ? 'border-indigo-200 bg-indigo-50 text-indigo-800' : 'border-slate-300 bg-white text-slate-600',
+        readonly ? 'cursor-not-allowed opacity-70' : 'cursor-pointer',
+      ]"
+      :title="!readonly && modelValue.length === 1 && modelValue.includes(ch) ? t('composer.channels.lastOne') : undefined"
+    >
       <input
         type="checkbox"
+        class="size-4 accent-indigo-600"
         :data-test="`channel-${ch}`"
         :checked="modelValue.includes(ch)"
         :disabled="readonly || (modelValue.length === 1 && modelValue.includes(ch))"
@@ -26,12 +37,5 @@ function toggle(ch: Channel, on: boolean) {
       />
       {{ t(`channels.${ch}`) }}
     </label>
-    <small v-if="!readonly" class="hint">{{ t('composer.channels.lastOne') }}</small>
   </fieldset>
 </template>
-
-<style scoped>
-.channels { border: 0; padding: 0; margin: 0; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-legend { font-weight: 600; margin-bottom: 4px; }
-.hint { color: #6b7280; }
-</style>

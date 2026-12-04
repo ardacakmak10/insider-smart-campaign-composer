@@ -67,38 +67,65 @@ const duration = computed(() => {
 </script>
 
 <template>
-  <section class="dashboard" data-test="dashboard">
-    <div class="head">
-      <h2>{{ t('dashboard.title') }}</h2>
-      <span class="conn" :class="connection" data-test="connection">{{ t(`dashboard.connection.${connection}`) }}</span>
+  <section class="card flex flex-col gap-5 p-6" data-test="dashboard">
+    <div class="flex items-center justify-between gap-3">
+      <h2 class="text-lg font-semibold">{{ t('dashboard.title') }}</h2>
+      <span
+        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset"
+        :class="{
+          'bg-emerald-50 text-emerald-700 ring-emerald-200': connection === 'live',
+          'bg-amber-50 text-amber-800 ring-amber-200': connection === 'reconnecting' || connection === 'connecting',
+          'bg-rose-50 text-rose-700 ring-rose-200': connection === 'offline',
+        }"
+        data-test="connection"
+        role="status"
+      >
+        <span class="size-1.5 rounded-full bg-current" aria-hidden="true" />{{ t(`dashboard.connection.${connection}`) }}
+      </span>
     </div>
 
-    <div v-if="ended" class="summary" data-test="summary">
-      <strong>{{ t('dashboard.summary.title') }}</strong>
-      <span>{{ t('dashboard.summary.sent') }}: {{ stats.sent }}</span>
-      <span>{{ t('dashboard.summary.failed') }}: {{ stats.failed }}</span>
-      <span>{{ t('dashboard.summary.skipped') }}: {{ stats.skipped_no_consent }}</span>
-      <span>{{ t('dashboard.summary.cancelled') }}: {{ stats.cancelled }}</span>
-      <span>{{ t('dashboard.summary.duration') }}: <b data-test="duration">{{ duration }}</b></span>
+    <div v-if="ended" class="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-test="summary">
+      <strong class="w-full font-semibold">{{ t('dashboard.summary.title') }}</strong>
+      <span>{{ t('dashboard.summary.sent') }}: <b class="tabular-nums">{{ stats.sent }}</b></span>
+      <span>{{ t('dashboard.summary.failed') }}: <b class="tabular-nums">{{ stats.failed }}</b></span>
+      <span>{{ t('dashboard.summary.skipped') }}: <b class="tabular-nums">{{ stats.skipped_no_consent }}</b></span>
+      <span>{{ t('dashboard.summary.cancelled') }}: <b class="tabular-nums">{{ stats.cancelled }}</b></span>
+      <span>{{ t('dashboard.summary.duration') }}: <b data-test="duration" class="tabular-nums">{{ duration }}</b></span>
     </div>
 
-    <div class="cards">
-      <div v-for="c in cards" :key="c.key" class="card" :class="c.key" :data-test="`card-${c.key}`">
-        <span class="label">{{ c.label }}</span>
-        <span class="value">{{ c.value }}</span>
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div v-for="c in cards" :key="c.key" class="flex flex-col rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5" :data-test="`card-${c.key}`">
+        <span class="text-xs text-slate-500">{{ c.label }}</span>
+        <span
+          class="text-2xl font-semibold tabular-nums"
+          :class="{ 'text-emerald-700': c.key === 'sent', 'text-rose-700': c.key === 'failed', 'text-amber-700': c.key === 'retrying', 'text-slate-900': !['sent', 'failed', 'retrying'].includes(c.key) }"
+        >{{ c.value }}</span>
       </div>
     </div>
 
-    <div v-for="ch in stats.channels" :key="ch.channel" class="channel">
-      <p class="rate" :data-test="`rate-${ch.channel}`">{{ rate(ch) }}</p>
-      <p v-if="paused(ch)" class="band" role="status" :data-test="`band-${ch.channel}`">
+    <div v-for="ch in stats.channels" :key="ch.channel" class="flex flex-col gap-2">
+      <p class="text-sm text-slate-700" :data-test="`rate-${ch.channel}`">{{ rate(ch) }}</p>
+      <p
+        v-if="paused(ch)"
+        class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        role="status"
+        :data-test="`band-${ch.channel}`"
+      >
         {{ t('dashboard.paused', { channel: channelName(ch.channel), sec: secondsUntil(ch.paused_until) }) }}
       </p>
-      <svg viewBox="0 0 600 80" preserveAspectRatio="none" class="chart" :aria-label="rate(ch)" role="img">
-        <line x1="0" x2="600" :y1="80 - (ch.limit_per_sec / scale(ch)) * 80" :y2="80 - (ch.limit_per_sec / scale(ch)) * 80" class="limit" />
+      <svg viewBox="0 0 600 80" preserveAspectRatio="none" class="h-20 w-full rounded-lg bg-slate-50" :aria-label="rate(ch)" role="img">
+        <line
+          x1="0"
+          x2="600"
+          :y1="80 - (ch.limit_per_sec / scale(ch)) * 80"
+          :y2="80 - (ch.limit_per_sec / scale(ch)) * 80"
+          class="stroke-amber-500"
+          stroke-dasharray="4 3"
+        />
         <rect
           v-for="(n, i) in ch.per_second"
           :key="i"
+          class="fill-indigo-500"
           :x="i * 10 + 1"
           :y="80 - (n / scale(ch)) * 80"
           width="8"
@@ -108,41 +135,15 @@ const duration = computed(() => {
       </svg>
     </div>
 
-    <h3>{{ t('dashboard.errorsTitle') }}</h3>
-    <p v-if="stats.recent_errors.length === 0" class="muted">{{ t('dashboard.noErrors') }}</p>
-    <ul v-else class="errors">
-      <li v-for="(e, i) in stats.recent_errors" :key="i" data-test="error-row">
-        <span class="muted">{{ time(e.at) }}</span>
-        {{ channelName(e.channel) }} &middot; {{ e.to }} &middot; {{ errorText(e) }}
-      </li>
-    </ul>
+    <div class="flex flex-col gap-2">
+      <h3 class="text-sm font-semibold text-slate-700">{{ t('dashboard.errorsTitle') }}</h3>
+      <p v-if="stats.recent_errors.length === 0" class="text-sm text-slate-500">{{ t('dashboard.noErrors') }}</p>
+      <ul v-else class="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-sm">
+        <li v-for="(e, i) in stats.recent_errors" :key="i" class="px-3 py-2" data-test="error-row">
+          <span class="text-slate-500 tabular-nums">{{ time(e.at) }}</span>
+          {{ channelName(e.channel) }} &middot; {{ e.to }} &middot; {{ errorText(e) }}
+        </li>
+      </ul>
+    </div>
   </section>
 </template>
-
-<style scoped>
-.dashboard { border: 1px solid #c7d2fe; background: #fff; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
-.head { display: flex; justify-content: space-between; align-items: center; }
-.head h2 { font-size: 15px; margin: 0; }
-.conn { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
-.conn.live { background: #dcfce7; color: #166534; }
-.conn.reconnecting, .conn.connecting { background: #fef3c7; color: #92400e; }
-.conn.offline { background: #fee2e2; color: #991b1b; }
-.summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; padding: 8px 12px; background: #f0fdf4; border-radius: 6px; font-size: 14px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 10px 0; }
-.card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; }
-.card .label { font-size: 12px; color: #6b7280; }
-.card .value { font-size: 20px; font-weight: 600; }
-.card.sent .value { color: #15803d; }
-.card.failed .value { color: #b91c1c; }
-.card.retrying .value { color: #b45309; }
-.channel { margin: 8px 0; }
-.rate { font-size: 13px; margin: 0 0 4px; color: #374151; }
-.band { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 6px; padding: 4px 8px; font-size: 13px; margin: 0 0 4px; }
-.chart { width: 100%; height: 80px; background: #f9fafb; }
-.chart rect { fill: #6366f1; }
-.chart .limit { stroke: #f59e0b; stroke-dasharray: 4 3; }
-h3 { font-size: 14px; margin: 12px 0 4px; }
-.errors { list-style: none; padding: 0; margin: 0; font-size: 13px; max-height: 200px; overflow-y: auto; }
-.errors li + li { margin-top: 3px; }
-.muted { color: #6b7280; font-size: 13px; }
-</style>

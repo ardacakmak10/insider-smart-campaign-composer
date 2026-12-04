@@ -7,27 +7,23 @@ const emit = defineEmits<{ accept: [index: number] }>()
 </script>
 
 <template>
-  <section class="segment">
-    <h2>{{ t('composer.segment.title') }}</h2>
-    <p v-if="!hasSegment" class="muted">{{ t('composer.segment.none') }}</p>
-    <p v-else data-test="segment-description">{{ description }}</p>
-    <ul v-if="unmapped.length" class="unmapped">
-      <li v-for="(u, i) in unmapped" :key="i">
-        <strong>{{ t('composer.segment.unmapped', { phrase: u.phrase }) }}</strong>
-        <span class="muted"> &mdash; {{ u.reason }}</span>
+  <div class="flex flex-col gap-3">
+    <h3 class="text-xs font-medium tracking-wide text-slate-500 uppercase">{{ t('composer.segment.title') }}</h3>
+    <p v-if="!hasSegment" class="text-sm text-slate-500">{{ t('composer.segment.none') }}</p>
+    <p v-else data-test="segment-description" class="text-sm leading-relaxed text-slate-800">{{ description }}</p>
+    <ul v-if="unmapped.length" class="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4" aria-live="polite">
+      <li v-for="(u, i) in unmapped" :key="i" class="flex flex-col gap-2 text-sm">
+        <p class="text-amber-900">
+          <strong class="font-semibold">{{ t('composer.segment.unmapped', { phrase: u.phrase }) }}</strong>
+          <span> &mdash; {{ u.reason }}</span>
+        </p>
         <div v-if="!readonly">
-          <button v-if="u.suggestion" type="button" :data-test="`accept-${i}`" :disabled="busy" @click="emit('accept', i)">
+          <button v-if="u.suggestion" type="button" class="btn btn-secondary" :data-test="`accept-${i}`" :disabled="busy" @click="emit('accept', i)">
             {{ t('composer.segment.accept') }}
           </button>
-          <small v-else class="muted">{{ t('composer.segment.noSuggestion') }}</small>
+          <small v-else class="text-amber-800">{{ t('composer.segment.noSuggestion') }}</small>
         </div>
       </li>
     </ul>
-  </section>
+  </div>
 </template>
-
-<style scoped>
-.muted { color: #6b7280; }
-.unmapped { list-style: none; padding: 8px 12px; margin: 8px 0 0; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; }
-.unmapped li + li { margin-top: 8px; }
-</style>

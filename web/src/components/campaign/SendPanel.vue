@@ -43,53 +43,37 @@ function stop() {
 </script>
 
 <template>
-  <section class="send" data-test="send-panel">
-    <h2>{{ t('send.title') }}</h2>
+  <section class="card flex flex-col gap-4 p-6" data-test="send-panel">
+    <h2 class="text-lg font-semibold">{{ t('send.title') }}</h2>
     <template v-if="campaign.status === 'approved'">
-      <p class="muted">{{ t('send.ready') }}</p>
+      <p class="text-sm text-slate-500">{{ t('send.ready') }}</p>
       <template v-if="isApprover">
-        <div class="actions">
-          <button type="button" class="primary" data-test="start" :disabled="startBlock !== null || busy" @click="start">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div v-if="startBlock === null" class="flex flex-wrap items-end gap-2">
+            <label class="flex flex-col gap-1.5">
+              <span class="label">{{ t('send.scheduleAt') }}</span>
+              <input v-model="scheduleAt" class="input w-auto" type="datetime-local" data-test="schedule-at" />
+            </label>
+            <button type="button" class="btn btn-secondary" data-test="schedule" :disabled="scheduleBlock !== null || busy" @click="schedule">
+              {{ t('send.schedule') }}
+            </button>
+          </div>
+          <button type="button" class="btn btn-primary ml-auto" data-test="start" :disabled="startBlock !== null || busy" @click="start">
             {{ t('send.startNow') }}
           </button>
         </div>
-        <div v-if="startBlock === null" class="schedule">
-          <label>
-            {{ t('send.scheduleAt') }}
-            <input v-model="scheduleAt" type="datetime-local" data-test="schedule-at" />
-          </label>
-          <button type="button" data-test="schedule" :disabled="scheduleBlock !== null || busy" @click="schedule">
-            {{ t('send.schedule') }}
-          </button>
-        </div>
-        <p v-if="startBlock" class="reason" data-test="start-reason">{{ t(startBlock) }}</p>
-        <p v-else-if="scheduleBlock" class="reason" data-test="schedule-reason">{{ t(scheduleBlock) }}</p>
+        <p v-if="startBlock" class="text-sm text-amber-800" data-test="start-reason">{{ t(startBlock) }}</p>
+        <p v-else-if="scheduleBlock" class="text-sm text-amber-800" data-test="schedule-reason">{{ t(scheduleBlock) }}</p>
       </template>
     </template>
-    <template v-else-if="campaign.status === 'sending' || campaign.status === 'scheduled'">
-      <p class="info" data-test="send-state">
+    <div v-else-if="campaign.status === 'sending' || campaign.status === 'scheduled'" class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-indigo-700" data-test="send-state">
         {{ campaign.status === 'scheduled' && campaign.scheduled_at ? t('send.scheduled', { at: fmt(campaign.scheduled_at) }) : t('send.sending') }}
       </p>
-      <div v-if="stoppable" class="actions">
-        <button type="button" class="danger" data-test="stop" :disabled="busy" @click="stop">{{ t('send.stop') }}</button>
-      </div>
-    </template>
-    <p v-else class="muted" data-test="send-state">
+      <button v-if="stoppable" type="button" class="btn btn-danger" data-test="stop" :disabled="busy" @click="stop">{{ t('send.stop') }}</button>
+    </div>
+    <p v-else class="text-sm text-slate-600" data-test="send-state">
       {{ endedAt ? t('send.at', { status: t(`status.${campaign.status}`), at: fmt(endedAt) }) : t(`status.${campaign.status}`) }}
     </p>
   </section>
 </template>
-
-<style scoped>
-.send { border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 8px; padding: 12px; }
-.actions { display: flex; justify-content: flex-end; margin-top: 8px; }
-.schedule { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
-.schedule label { display: flex; align-items: center; gap: 6px; }
-.primary { background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; }
-.primary:disabled { opacity: 0.5; }
-.danger { background: #b91c1c; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; }
-.danger:disabled { opacity: 0.5; }
-.muted { color: #6b7280; font-size: 14px; margin: 0; }
-.info { color: #15803d; margin: 0; }
-.reason { color: #92400e; font-size: 13px; }
-</style>

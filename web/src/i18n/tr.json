@@ -167,13 +167,25 @@
   },
   "composer": {
     "back": "← Kampanyalar",
-    "compose": {
-      "button": "Oluştur ve onaya gönder",
-      "resubmit": "Onaya gönder",
+    "generate": {
+      "button": "Generate",
       "saving": "Kaydediliyor…",
       "segment": "Kitle çıkarılıyor…",
       "content": "İçerik yazılıyor…",
-      "submitting": "Onaya gönderiliyor…"
+      "regenerateConfirm": "Mevcut metin yeni bir metinle değişecek; elle yaptığınız düzeltmeler kaybolur. Devam edilsin mi?"
+    },
+    "preview": {
+      "title": "Önizleme",
+      "firstName": "Ayşe",
+      "city": "İstanbul"
+    },
+    "send": {
+      "button": "Onaya gönder",
+      "sending": "Onaya gönderiliyor…",
+      "briefChanged": "Brief değişti; Generate'e basın.",
+      "busy": "Üretim sürüyor…",
+      "notGenerated": "Önce Generate'e basın.",
+      "stale": "İçerik eski; Generate'e basın."
     },
     "name": "Kampanya adı",
     "readonly": "Bu kampanyayı yalnızca görüntüleyebilirsiniz.",
@@ -186,15 +198,14 @@
       "title": "Brief",
       "examples": "Örnek brief'ler:",
       "replaceConfirm": "Mevcut segment ve içerik bu brief'le yeniden üretilecek. Devam edilsin mi?",
-      "count": "{n} / {max}",
-      "empty": "Önce bir brief yazın."
+      "count": "{n} / {max}"
     },
     "segment": {
       "title": "Kitle kuralı",
-      "none": "Henüz segment yok. Brief'i yazıp “Oluştur ve onaya gönder”e basın.",
+      "none": "Henüz segment yok. Brief'i yazıp Generate'e basın.",
       "unmapped": "Anlaşılmayan: “{phrase}”",
       "accept": "Öneriyi kabul et",
-      "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip kitleyi yeniden çıkarın."
+      "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip Generate'e basın."
     },
     "audience": {
       "title": "Kitle",

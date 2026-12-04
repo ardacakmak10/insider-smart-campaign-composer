@@ -43,134 +43,49 @@ async function submit() {
 </script>
 
 <template>
-  <main class="login">
-    <form class="card" @submit.prevent="submit">
-      <h1>{{ t('login.title') }}</h1>
-      <label>
-        {{ t('login.email') }}
-        <input v-model="email" type="email" autocomplete="username" required />
+  <main class="mx-auto flex max-w-md flex-col gap-6 px-6 py-16">
+    <form class="card flex flex-col gap-4 p-8" @submit.prevent="submit">
+      <h1 class="text-xl font-semibold">{{ t('login.title') }}</h1>
+      <label class="flex flex-col gap-1.5">
+        <span class="label">{{ t('login.email') }}</span>
+        <input v-model="email" class="input" type="email" autocomplete="username" required />
       </label>
-      <label>
-        {{ t('login.password') }}
-        <input ref="passwordInput" v-model="password" type="password" autocomplete="current-password" required />
+      <label class="flex flex-col gap-1.5">
+        <span class="label">{{ t('login.password') }}</span>
+        <input ref="passwordInput" v-model="password" class="input" type="password" autocomplete="current-password" required />
       </label>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button type="submit" :disabled="submitting">
+      <p v-if="error" class="text-sm text-rose-700" role="alert">{{ error }}</p>
+      <button type="submit" class="btn btn-primary w-full" :disabled="submitting">
         {{ submitting ? t('login.submitting') : t('login.submit') }}
       </button>
     </form>
 
-    <section v-if="config.demoAccounts.length" class="card demo">
-      <h2>{{ t('login.demoTitle') }}</h2>
-      <p class="hint">
+    <section v-if="config.demoAccounts.length" class="flex flex-col gap-3">
+      <h2 class="text-sm font-semibold text-slate-700">{{ t('login.demoTitle') }}</h2>
+      <p class="hint text-sm text-slate-500">
         {{
           config.demoPasswordIsDefault
             ? t('login.demoHintPassword', { password: DEFAULT_DEMO_PASSWORD })
             : t('login.demoHint')
         }}
       </p>
-      <ul>
+      <ul class="flex flex-col gap-2">
         <li v-for="a in config.demoAccounts" :key="a.email">
-          <button type="button" :data-test="`demo-${a.email}`" @click="pick(a.email)">
-            <strong>{{ a.name }}</strong>
-            <span class="email">{{ a.email }}</span>
-            <span class="roles">{{ a.roles.map((r) => t(`roles.${r}`)).join(', ') }}</span>
-            <span class="purpose">{{ a.purpose }}</span>
+          <button
+            type="button"
+            class="grid w-full cursor-pointer gap-0.5 rounded-lg border border-slate-200 bg-white px-4 py-3 text-left text-sm transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            :data-test="`demo-${a.email}`"
+            @click="pick(a.email)"
+          >
+            <span class="flex items-baseline justify-between gap-2">
+              <strong class="font-medium text-slate-900">{{ a.name }}</strong>
+              <span class="text-xs text-slate-500">{{ a.roles.map((r) => t(`roles.${r}`)).join(', ') }}</span>
+            </span>
+            <span class="text-slate-600">{{ a.email }}</span>
+            <span class="text-slate-500">{{ a.purpose }}</span>
           </button>
         </li>
       </ul>
     </section>
   </main>
 </template>
-
-<style scoped>
-.login {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  justify-content: center;
-  align-items: flex-start;
-  padding: 48px 24px;
-}
-.card {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 24px;
-  width: 360px;
-}
-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-h1,
-h2 {
-  margin: 0 0 4px;
-  font-size: 20px;
-}
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
-}
-input {
-  padding: 8px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  font: inherit;
-}
-button[type='submit'] {
-  padding: 10px;
-  border: 0;
-  border-radius: 6px;
-  background: #1d4ed8;
-  color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-button[type='submit']:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.error {
-  margin: 0;
-  color: #b91c1c;
-  font-size: 14px;
-}
-.hint {
-  margin: 0 0 12px;
-  font-size: 13px;
-  color: #6b7280;
-}
-.demo ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.demo button {
-  width: 100%;
-  display: grid;
-  gap: 2px;
-  text-align: left;
-  padding: 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  background: #f9fafb;
-  font: inherit;
-  cursor: pointer;
-}
-.demo button:hover {
-  border-color: #1d4ed8;
-}
-.email,
-.roles,
-.purpose {
-  font-size: 13px;
-  color: #4b5563;
-}
-</style>

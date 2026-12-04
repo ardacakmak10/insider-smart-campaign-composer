@@ -6,18 +6,11 @@ defineProps<{ channels: Channel[]; counts: Partial<Record<Channel, ChannelCount>
 </script>
 
 <template>
-  <section v-if="counts" class="audience" data-test="audience">
-    <h2>{{ t('composer.audience.title') }}</h2>
-    <div v-for="ch in channels" :key="ch" class="box">
-      <strong>{{ t('composer.audience.count', { n: counts[ch]?.eligible ?? 0 }) }}</strong>
-      <span>{{ t(`channels.${ch}`) }} &middot; {{ t('composer.audience.excluded', { n: counts[ch]?.excluded_no_consent ?? 0 }) }}</span>
+  <div v-if="counts" class="grid gap-3 sm:grid-cols-2" data-test="audience">
+    <div v-for="ch in channels" :key="ch" class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
+      <p class="text-xs font-medium text-slate-500">{{ t(`channels.${ch}`) }}</p>
+      <p class="mt-1 text-3xl font-semibold text-slate-900 tabular-nums">{{ t('composer.audience.count', { n: counts[ch]?.eligible ?? 0 }) }}</p>
+      <p class="mt-0.5 text-xs text-slate-500 tabular-nums">{{ t('composer.audience.excluded', { n: counts[ch]?.excluded_no_consent ?? 0 }) }}</p>
     </div>
-  </section>
+  </div>
 </template>
-
-<style scoped>
-.audience { display: flex; gap: 12px; flex-wrap: wrap; align-items: baseline; }
-.audience h2 { width: 100%; margin: 0; }
-.box { display: flex; flex-direction: column; padding: 8px 12px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; }
-.box span { font-size: 13px; color: #6b7280; }
-</style>

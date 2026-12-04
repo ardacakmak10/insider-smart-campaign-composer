@@ -8,8 +8,8 @@ import { errorText } from '../i18n'
 import type { CampaignEvent, CampaignView, Channel } from './campaigns'
 
 export type StreamState = 'idle' | 'streaming' | 'retrying' | 'done' | 'error'
-export type ComposeStep = 'idle' | 'saving' | 'segment' | 'content' | 'submitting'
-export type ComposeResult = 'submitted' | 'unmapped' | 'content_invalid' | 'stream_error' | 'aborted'
+export type GenerateStep = 'idle' | 'saving' | 'segment' | 'content' | 'sending'
+export type GenerateResult = 'ready' | 'unmapped' | 'content_invalid' | 'stream_error' | 'aborted'
 
 export interface EditFields {
   name?: string
@@ -34,7 +34,7 @@ export const useComposerStore = defineStore('composer', () => {
   const campaign = ref<CampaignView | null>(null)
   const stream = ref<StreamState>('idle')
   const streamError = ref<string | null>(null)
-  const step = ref<ComposeStep>('idle')
+  const step = ref<GenerateStep>('idle')
   // live: ekranda gosterilen icerik; akis sirasinda field olaylariyla dolar.
   const live = reactive<Record<ContentField, string | null>>({ sms_body: null, email_subject: null, email_body: null })
 
@@ -133,37 +133,52 @@ export const useComposerStore = defineStore('composer', () => {
     }
   }
 
-  // compose brief'ten onaya kadar olan adimlari sirayla yapar; yapilmis adimi
-  // atlar, boylece yeniden cagrilinca kaldigi yerden devam eder. unmapped'da (D5)
-  // ve icerik hatasinda durur. API hatalari firlatilir.
-  async function compose(fields: EditFields, signal?: AbortSignal): Promise<ComposeResult> {
+  // saveChanged yuklu kampanyadan farkli olan alanlari kaydeder.
+  async function saveChanged(fields: EditFields): Promise<void> {
+    const c = current()
+    const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) =>
+      v !== undefined && JSON.stringify(v) !== JSON.stringify(c[k as keyof CampaignView] ?? ''))) as EditFields
+    if (Object.keys(changed).length === 0) return
+    step.value = 'saving'
+    await patch(changed)
+  }
+
+  // generate brief'ten ad, kitle ve icerigi uretir; onaya gondermez. Segment
+  // varsa yeniden uretilmez, icerik her cagrida yeniden uretilir. unmapped'da
+  // (D5) ve icerik hatasinda durur. API hatalari firlatilir.
+  async function generate(fields: EditFields, signal?: AbortSignal): Promise<GenerateResult> {
     try {
-      const c = current()
+      const id = current().id
       // Sayfadan cikildiysa ya da baska kampanya yuklendiyse siradaki adim yapilmaz.
-      const gone = () => !!signal?.aborted || campaign.value?.id !== c.id
-      const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) =>
-        v !== undefined && JSON.stringify(v) !== JSON.stringify(c[k as keyof CampaignView] ?? ''))) as EditFields
-      if (Object.keys(changed).length > 0) {
-        step.value = 'saving'
-        await patch(changed)
-        if (gone()) return 'aborted'
-      }
+      const gone = () => !!signal?.aborted || campaign.value?.id !== id
+      await saveChanged(fields)
+      if (gone()) return 'aborted'
       if (current().segment == null) {
         step.value = 'segment'
         await generateSegment()
         if (gone()) return 'aborted'
       }
       if (current().unmapped?.length) return 'unmapped'
-      if (missingContent(current()) || current().content_stale) {
-        step.value = 'content'
-        await generateContent(signal)
-        if (gone()) return 'aborted'
-        if (stream.value === 'error') return 'stream_error'
-      }
+      step.value = 'content'
+      await generateContent(signal)
+      if (gone()) return 'aborted'
+      if (stream.value === 'error') return 'stream_error'
       if (current().content_errors?.length) return 'content_invalid'
-      step.value = 'submitting'
+      return 'ready'
+    } finally {
+      step.value = 'idle'
+    }
+  }
+
+  // send kaydedilmemis duzenlemeyi kaydedip kampanyayi onaya gonderir. Kayit
+  // sirasinda sayfadan cikildiysa ya da baska kampanya yuklendiyse gondermez.
+  async function send(fields: EditFields, signal?: AbortSignal): Promise<void> {
+    try {
+      const id = current().id
+      await saveChanged(fields)
+      if (signal?.aborted || campaign.value?.id !== id) return
+      step.value = 'sending'
       await submit()
-      return 'submitted'
     } finally {
       step.value = 'idle'
     }
@@ -182,7 +197,7 @@ export const useComposerStore = defineStore('composer', () => {
 
   return {
     campaign, stream, streamError, live, step,
-    load, patch, compose, generateSegment, acceptSuggestion, generateContent, confirmContent,
+    load, patch, generate, send, generateSegment, acceptSuggestion, generateContent, confirmContent,
     submit, approve, reject, start, stop, events,
   }
 })

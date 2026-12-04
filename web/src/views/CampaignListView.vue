@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import StatusBadge from '../components/StatusBadge.vue'
 import { errorText, t } from '../i18n'
 import { canCreate } from '../permissions'
 import { useAuthStore } from '../stores/auth'
@@ -51,11 +52,11 @@ function audience(c: Campaign): string {
     .join(' \u00b7 ')
 }
 
-// progressText yuzdeyi asagi yuvarlar: bitmemis kampanya %100 gostermez.
-function progressText(c: Campaign): string {
-  if (!c.progress) return '\u2014'
+// percent yuzdeyi asagi yuvarlar: bitmemis kampanya %100 gostermez.
+function percent(c: Campaign): number | null {
+  if (!c.progress) return null
   const { total, done } = c.progress
-  return `%${total === 0 ? 100 : Math.floor((done * 100) / total)}`
+  return total === 0 ? 100 : Math.floor((done * 100) / total)
 }
 
 const when = (iso: string) =>
@@ -69,67 +70,64 @@ onBeforeUnmount(() => store.stopPolling())
 </script>
 
 <template>
-  <main class="list">
-    <div class="head">
-      <h1>{{ t('list.title') }}</h1>
-      <button v-if="showNew" type="button" class="primary" data-test="new-campaign" :disabled="creating" @click="create">
+  <main class="mx-auto max-w-5xl px-6 py-8">
+    <div class="flex items-center justify-between gap-4">
+      <h1 class="text-xl font-semibold">{{ t('list.title') }}</h1>
+      <button v-if="showNew" type="button" class="btn btn-primary" data-test="new-campaign" :disabled="creating" @click="create">
         + {{ t('list.new') }}
       </button>
     </div>
-    <nav class="filters" :aria-label="t('list.filter')">
+    <nav class="mt-5 inline-flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1" :aria-label="t('list.filter')">
       <button
         v-for="f in filters"
         :key="f ?? 'all'"
         type="button"
-        :class="{ active: filter === f }"
+        class="min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        :class="filter === f ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+        :aria-pressed="filter === f"
         :data-test="`filter-${f ?? 'all'}`"
         @click="choose(f)"
       >
         {{ f ? t(`status.${f}`) : t('list.all') }}
       </button>
     </nav>
-    <p v-if="error" role="alert" class="error">{{ error }}</p>
-    <p v-if="!error && store.items.length === 0" class="muted">{{ t('list.empty') }}</p>
-    <table v-else-if="store.items.length">
-      <thead>
-        <tr>
-          <th>{{ t('list.name') }}</th>
-          <th>{{ t('list.owner') }}</th>
-          <th>{{ t('list.status') }}</th>
-          <th>{{ t('list.audience') }}</th>
-          <th>{{ t('list.progress') }}</th>
-          <th>{{ t('list.updated') }}</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="c in store.items" :key="c.id">
-          <td><RouterLink :to="`/campaigns/${c.id}`">{{ c.name || t('list.untitled') }}</RouterLink></td>
-          <td>{{ c.created_by_name }}</td>
-          <td><span class="status" :class="c.status">{{ t(`status.${c.status}`) }}</span></td>
-          <td>{{ audience(c) }}</td>
-          <td :data-test="`progress-${c.id}`">{{ progressText(c) }}</td>
-          <td>{{ when(c.updated_at) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <p v-if="error" role="alert" class="mt-4 text-sm text-rose-700">{{ error }}</p>
+    <div v-if="!error && store.items.length === 0" class="card mt-5 px-6 py-12 text-center text-sm text-slate-500">
+      {{ t('list.empty') }}
+    </div>
+    <div v-else-if="store.items.length" class="card mt-5 overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="border-b border-slate-200 text-xs font-medium tracking-wide text-slate-500 uppercase">
+          <tr>
+            <th class="px-4 py-3">{{ t('list.name') }}</th>
+            <th class="px-4 py-3">{{ t('list.owner') }}</th>
+            <th class="px-4 py-3">{{ t('list.status') }}</th>
+            <th class="px-4 py-3">{{ t('list.audience') }}</th>
+            <th class="px-4 py-3">{{ t('list.progress') }}</th>
+            <th class="px-4 py-3">{{ t('list.updated') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr v-for="c in store.items" :key="c.id" class="transition-colors hover:bg-slate-50">
+            <td class="px-4 py-3">
+              <RouterLink :to="`/campaigns/${c.id}`" class="link font-medium">{{ c.name || t('list.untitled') }}</RouterLink>
+            </td>
+            <td class="px-4 py-3 text-slate-600">{{ c.created_by_name }}</td>
+            <td class="px-4 py-3"><StatusBadge :status="c.status" /></td>
+            <td class="px-4 py-3 text-slate-600 tabular-nums">{{ audience(c) }}</td>
+            <td class="px-4 py-3" :data-test="`progress-${c.id}`">
+              <span v-if="percent(c) === null" class="text-slate-400">&#8212;</span>
+              <span v-else class="flex items-center gap-2">
+                <span class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+                  <span class="block h-full rounded-full bg-indigo-500" :style="{ width: `${percent(c)}%` }" />
+                </span>
+                <span class="text-slate-600 tabular-nums">%{{ percent(c) }}</span>
+              </span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap text-slate-500 tabular-nums">{{ when(c.updated_at) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   </main>
 </template>
-
-<style scoped>
-.list { padding: 24px; max-width: 1100px; margin: 0 auto; }
-.head { display: flex; justify-content: space-between; align-items: center; }
-.filters { display: flex; gap: 6px; margin: 12px 0; }
-.filters button { padding: 4px 12px; border: 1px solid #d1d5db; background: #fff; border-radius: 999px; cursor: pointer; }
-.filters .active { background: #eef2ff; border-color: #6366f1; }
-table { width: 100%; border-collapse: collapse; background: #fff; }
-th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #e5e7eb; font-size: 14px; }
-.status { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f3f4f6; }
-.status.pending_approval { background: #fef3c7; color: #92400e; }
-.status.approved { background: #dcfce7; color: #166534; }
-.status.rejected { background: #fee2e2; color: #991b1b; }
-.status.sending { background: #dbeafe; color: #1e40af; }
-.status.completed { background: #dcfce7; color: #166534; }
-.primary { background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; cursor: pointer; }
-.error { color: #b91c1c; }
-.muted { color: #6b7280; }
-</style>

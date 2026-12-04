@@ -15,12 +15,3 @@ onMounted(() => {
   <AppHeader />
   <RouterView />
 </template>
-
-<style>
-body {
-  margin: 0;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #111827;
-  background: #f9fafb;
-}
-</style>
