@@ -773,3 +773,24 @@ mock-provider (healthz) → worker
 - **Smoke:** Hem zamanlanmış hem gönderimi süren kampanyanın durdurulması HTTP üzerinden denenir.
 - **Tetikleyen:** Plan 07 ve 08 son incelemelerinin Minor bulguları. Kullanıcı hepsinin yapılmasını
   istedi.
+
+## D62. Tek tıkla kampanya oluşturma
+- **İstek:** Pazarlamacı brief'i yazıp tek butona basar; kitle, ad ve içerik gelir ve kampanya
+  onaya gider. Ara adım butonları (Kitleyi çıkar, İçeriği üret, Yeniden üret, İçerik hâlâ uygun,
+  Taslağı kaydet) kalktı. Ekran tek sütundur, brief en üsttedir.
+- **Yaklaşım:** Akış tarayıcıdadır: `composer` store'unun `compose` aksiyonu mevcut uçları sırayla
+  çağırır ve yapılmış adımı atlar; butona tekrar basınca kaldığı yerden devam eder. Sunucuda tek
+  bir "her şeyi yap" ucu reddedildi: mevcut akışın kopyası olurdu, kullanıcıya görünen sonuç aynı.
+  Sunucu değişmedi: brief değişince segment ve içeriği zaten siler, ad boşsa segment üretimi
+  `campaign_name`'i yazar.
+- **Durduğu yerler:** `unmapped` boş değilse akış durur (D5); öneri kabul edilince kendiliğinden
+  devam eder. İçerik hatasında durur; kullanıcı düzeltip aynı butona basar.
+- **Kayıt:** Taslakta ad ve içerik alanları `change`'te (alandan çıkınca) kaydedilir; kayıtlar
+  sırayla gider ve buton, kanal seçimi ve öneri kabulü bekleyen kaydı bekler, böylece aynı
+  `version`'la iki istek gitmez. Reddedilen ya da onay bekleyen kampanyada kayıt butona basılınca
+  yapılır: erken kayıt kampanyayı taslağa çeker ve ret gerekçesini siler (D2).
+- **Sayfadan çıkmak:** Akış her adımdan önce sayfanın ve kampanyanın hâlâ aynı olduğuna bakar;
+  değilse durur. Geç gelen cevap başka bir kampanyanın ekranını ezmez. Akış sürerken alanlar salt
+  okunurdur.
+- **Kalanlar:** `/content/confirm` ucu sunucuda kalır ama ekranda kullanılmaz.
+- **Tetikleyen:** Plan 09; kullanıcı ürünü fazla tıklamalı buldu.

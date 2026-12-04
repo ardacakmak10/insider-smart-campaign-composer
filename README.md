@@ -92,15 +92,20 @@ altında tıklanabilir olarak listelenirler.
 
 1. **Kampanya oluştur.** `ayse@demo` ile girin, **Yeni kampanya**'ya basın. İki kanal da seçili
    gelir; en az biri seçili kalmak zorundadır.
-2. **Brief → kitle.** Örnek brief'lerden **VIP: anlaşılmayan kriter ve öneri**'yi seçip
-   **Kitleyi çıkar**'a basın. Kitle kuralı Türkçe açıklamasıyla, kanal başına kişi sayısı
-   (izinsizler hariç) ile görünür. "VIP müşterilere" ifadesi anlaşılmayan kriter olarak
-   işaretlenir ve alt çubuk "1 anlaşılmayan kriter var" der: kampanya bu haliyle onaya
-   gönderilemez.
-3. **Öneriyi kabul et.** Segmente "son 90 günde en az 5 satın alma" eklenir, kitle daralır.
-4. **İçerik.** **İçeriği üret**'e basın: SMS ve e-posta metni akarak yazılır. Sayaç her
-   placeholder'ı en kötü durum uzunluğuyla sayar (SMS sınırı 160).
-5. **Onaya gönder.** Durum "Onay bekliyor" olur.
+2. **Brief → tek buton.** Ekran yukarıdan aşağı okunur; en üstte brief vardır. Örnek
+   brief'lerden **VIP: anlaşılmayan kriter ve öneri**'yi seçip alttaki **Oluştur ve onaya
+   gönder**'e basın. Buton sırasıyla kitleyi çıkarır (kampanya adı boşsa yapay zekânın önerdiği ad
+   gelir), içeriği üretir ve kampanyayı onaya gönderir; hangi adımda olduğunu alt çubukta yazar.
+3. **Anlaşılmayan kriter.** "VIP müşterilere" ifadesi anlaşılmayan kriter olarak işaretlenir ve
+   akış burada durur: alt çubuk "1 anlaşılmayan kriter var" der. **Öneriyi kabul et**'e basın:
+   segmente "son 90 günde en az 5 satın alma" eklenir, kitle daralır ve akış kendiliğinden devam
+   eder.
+4. **İçerik.** SMS ve e-posta metni akarak yazılır. Sayaç her placeholder'ı en kötü durum
+   uzunluğuyla sayar (SMS sınırı 160). Metin kuralı bozarsa akış durur ve hatalı alan
+   işaretlenir; düzeltip aynı butona basın.
+5. **Onay bekliyor.** Durum "Onay bekliyor" olur. Taslakta ad ve metinler düzenlenebilir; alandan
+   çıkınca kendiliğinden kaydedilir. Açık brief'te (ör. **Sepet hatırlatması**) bütün akış tek tıkla
+   biter.
 6. **Onay.** Çıkış yapıp `mehmet@demo` ile girin, kampanyayı açıp **Onayla**'ya basın (ya da
    gerekçe yazıp **Reddet**). Onaydan sonra içerik kilitlenir.
 7. **Dört göz.** `zeynep@demo` ile girip kendi "VIP sepet hatırlatması" kampanyasını açın:
@@ -139,8 +144,8 @@ altında tıklanabilir olarak listelenirler.
 
 Diğer örnekler: **Prompt injection denemesi** segment üretmez (hata gösterilir), **Karakter
 limiti aşımı** içerik üretir ama hatalı alanları işaretler ve gönderimi engeller, **Onarım
-(repair)** ilk denemede hatalı içeriği bir kez düzelttirir. Segmenti değiştirince var olan içerik
-"eski" işaretlenir: yeniden üretin ya da **İçerik hâlâ uygun** deyin.
+(repair)** ilk denemede hatalı içeriği bir kez düzelttirir. Brief değiştirilip butona basılırsa
+var olan kitle ve içerik (önce sorulur) yeni brief'le yeniden üretilir.
 
 ## Sorun giderme
 

@@ -181,3 +181,143 @@ it('sends scheduled_at when scheduling', async () => {
   expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ scheduled_at: '2026-12-05T07:00:00.000Z' })
   expect(s.campaign?.status).toBe('scheduled')
 })
+
+// --- compose (plan 09) ---
+const seg = { conditions: [] }
+const draft = { ...base, brief: 'eski', segment: null, unmapped: null, content_errors: null, content_stale: false }
+const withSegment = { ...draft, brief: 'yeni', version: 5, segment: seg, unmapped: [] }
+const withContent = { ...withSegment, version: 6, sms_body: 'Merhaba' }
+const contentStream = () => sse([['field', { field: 'sms_body', text: 'Merhaba' }], ['done', { valid: true, version: 6 }]])
+
+async function loadedWith(fn: ReturnType<typeof vi.fn>, c: object) {
+  fn.mockResolvedValueOnce(json(200, { campaign: c }))
+  vi.stubGlobal('fetch', fn)
+  const s = useComposerStore()
+  await s.load(5)
+  return s
+}
+
+const calls = (fn: ReturnType<typeof vi.fn>) =>
+  fn.mock.calls.slice(1).map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${url}`)
+
+it('compose runs segment, content and submit in order on a fresh draft', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, draft)
+  const steps: string[] = []
+  fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...draft, brief: 'yeni', version: 4 } }) })
+  fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: withSegment }) })
+  fn.mockImplementationOnce(async () => { steps.push(s.step); return contentStream() })
+  fn.mockResolvedValueOnce(json(200, { campaign: withContent }))
+  fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, status: 'pending_approval' } }) })
+
+  expect(await s.compose({ brief: 'yeni' })).toBe('submitted')
+  expect(calls(fn)).toEqual([
+    'PATCH /api/campaigns/5',
+    'POST /api/campaigns/5/segment',
+    'POST /api/campaigns/5/content',
+    'GET /api/campaigns/5',
+    'POST /api/campaigns/5/submit',
+  ])
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 3, brief: 'yeni' })
+  expect(steps).toEqual(['saving', 'segment', 'content', 'submitting'])
+  expect(s.step).toBe('idle')
+})
+
+it('compose skips steps that are already done', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withContent)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, status: 'pending_approval' } }))
+  expect(await s.compose({ brief: 'yeni', sms_body: 'Merhaba' })).toBe('submitted')
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/submit'])
+})
+
+it('compose stops on unmapped without content or submit', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, { ...draft, brief: 'yeni' })
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withSegment, unmapped: [{ phrase: 'VIP', reason: 'x', suggestion: null }] } }))
+  expect(await s.compose({ brief: 'yeni' })).toBe('unmapped')
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/segment'])
+})
+
+it('compose stops on content errors without submit', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withSegment)
+  fn.mockResolvedValueOnce(contentStream())
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, content_errors: [{ field: 'sms_body', code: 'too_long', message: 'x' }] } }))
+  expect(await s.compose({ brief: 'yeni' })).toBe('content_invalid')
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/content', 'GET /api/campaigns/5'])
+})
+
+it('compose saves edits and submits without regenerating', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withContent)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, version: 7, sms_body: 'Yeni' } }))
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, version: 8, status: 'pending_approval' } }))
+  expect(await s.compose({ brief: 'yeni', sms_body: 'Yeni' })).toBe('submitted')
+  expect(calls(fn)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6, sms_body: 'Yeni' })
+  expect(JSON.parse(fn.mock.calls[2]?.[1]?.body)).toEqual({ version: 7 })
+})
+
+it('compose stops without submit when aborted', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withSegment)
+  const ctrl = new AbortController()
+  fn.mockImplementationOnce(async () => {
+    ctrl.abort()
+    throw new DOMException('aborted', 'AbortError')
+  })
+  expect(await s.compose({ brief: 'yeni' }, ctrl.signal)).toBe('aborted')
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/content'])
+})
+
+it('compose reports a stream error', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withSegment)
+  fn.mockResolvedValueOnce(sse([['error', { code: 'llm_unavailable' }]]))
+  expect(await s.compose({ brief: 'yeni' })).toBe('stream_error')
+  expect(s.streamError).toBe(t('errors.llm_unavailable'))
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/content'])
+})
+
+it('compose rethrows api errors and goes back to idle', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withContent)
+  fn.mockResolvedValueOnce(json(409, { error: { code: 'submit_blocked', message: 'x', fields: {} } }))
+  await expect(s.compose({ brief: 'yeni' })).rejects.toMatchObject({ code: 'submit_blocked' })
+  expect(s.step).toBe('idle')
+})
+
+// --- final review fixes ---
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+it('compose stops before submit when aborted during save', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withContent)
+  const ctrl = new AbortController()
+  fn.mockImplementationOnce(async () => {
+    ctrl.abort()
+    return json(200, { campaign: { ...withContent, version: 7, sms_body: 'Yeni' } })
+  })
+  expect(await s.compose({ brief: 'yeni', sms_body: 'Yeni' }, ctrl.signal)).toBe('aborted')
+  expect(calls(fn)).toEqual(['PATCH /api/campaigns/5'])
+})
+
+it('a late answer for another campaign does not replace the loaded one', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, { ...draft, brief: 'yeni' })
+  const seg = deferred<Response>()
+  fn.mockImplementationOnce(() => seg.promise)
+  const running = s.compose({ brief: 'yeni' })
+  await Promise.resolve()
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...draft, id: 6 } }))
+  await s.load(6)
+  seg.resolve(json(200, { campaign: withSegment }))
+  expect(await running).toBe('aborted')
+  expect(s.campaign?.id).toBe(6)
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/segment', 'GET /api/campaigns/6'])
+})

@@ -32,3 +32,9 @@ it('shows tabs only for the selected channels', () => {
   expect(w.find('[data-test="field-sms_body"]').exists()).toBe(true)
   expect(w.find('[data-test="field-email_subject"]').exists()).toBe(false)
 })
+
+it('emits commit when a field changes', async () => {
+  const w = editor('Merhaba')
+  await w.get('[data-test="field-sms_body"]').trigger('change')
+  expect(w.emitted('commit')).toHaveLength(1)
+})

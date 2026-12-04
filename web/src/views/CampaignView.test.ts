@@ -58,19 +58,75 @@ it('lets another approver approve', async () => {
   expect(w.find('textarea[data-test="field-sms_body"]').attributes('readonly')).toBeDefined()
 })
 
-it('blocks submit while a phrase is unmapped', async () => {
+it('blocks compose while a phrase is unmapped', async () => {
   const w = await setup(ayse, { unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] })
-  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
-  expect(w.get('[data-test="submit-reason"]').text()).toBe('1 anla\u015f\u0131lmayan kriter var')
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="compose-reason"]').text()).toBe('1 anla\u015f\u0131lmayan kriter var')
   expect(w.get('[data-test="accept-0"]').text()).toBe(tr.composer.segment.accept)
 })
 
-it('shows the stale warning with both actions', async () => {
+it('shows one compose button and none of the step buttons on a draft', async () => {
   const w = await setup(ayse, { content_stale: true })
+  expect(w.get('[data-test="compose"]').text()).toBe(tr.composer.compose.button)
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeUndefined()
+  for (const gone of ['generate-segment', 'generate-content', 'regenerate', 'still-valid', 'save', 'submit']) {
+    expect(w.find(`[data-test="${gone}"]`).exists()).toBe(false)
+  }
   expect(w.text()).toContain(tr.composer.content.stale)
-  expect(w.find('[data-test="regenerate"]').exists()).toBe(true)
-  expect(w.find('[data-test="still-valid"]').exists()).toBe(true)
-  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.submit.stale)
+})
+
+it('runs the whole flow from the brief with one click', async () => {
+  const fresh = { ...base, brief: '', segment: null, unmapped: null, segment_description: '', audience: null, sms_body: null }
+  const segmented = { ...fresh, brief: 'Yeni brief', version: 5, segment: { conditions: [] }, unmapped: [] }
+  let current: object = fresh
+  const w = await setup(ayse, {}, {
+    'GET /api/campaigns/5': () => json(200, { campaign: current }),
+    'PATCH /api/campaigns/5': () => json(200, { campaign: (current = { ...fresh, brief: 'Yeni brief', version: 4 }) }),
+    'POST /api/campaigns/5/segment': () => json(200, { campaign: (current = segmented) }),
+    'POST /api/campaigns/5/content': () => {
+      current = { ...segmented, version: 6, sms_body: 'Merhaba' }
+      return new Response('event: done\ndata: {"valid":true,"version":6}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    },
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: (current = { ...segmented, version: 7, sms_body: 'Merhaba', status: 'pending_approval' }) }),
+  })
+  await w.get('[data-test="brief"]').setValue('Yeni brief')
+  await w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  const posts = w.fn.mock.calls.filter(([, i]) => i?.method).map(([u, i]) => `${i?.method} ${u}`)
+  expect(posts).toEqual([
+    'PATCH /api/campaigns/5', 'POST /api/campaigns/5/segment', 'POST /api/campaigns/5/content', 'POST /api/campaigns/5/submit',
+  ])
+  expect(w.text()).toContain(tr.status.pending_approval)
+})
+
+it('continues after accepting the suggestion', async () => {
+  const blocked = { ...base, sms_body: null, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] }
+  let current: object = blocked
+  const w = await setup(ayse, {}, {
+    'GET /api/campaigns/5': () => json(200, { campaign: current }),
+    'POST /api/campaigns/5/segment/suggestions/0/accept': () => json(200, { campaign: (current = { ...blocked, version: 4, unmapped: [] }) }),
+    'POST /api/campaigns/5/content': () => {
+      current = { ...blocked, version: 5, unmapped: [], sms_body: 'Merhaba' }
+      return new Response('event: done\ndata: {"valid":true,"version":5}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    },
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: (current = { ...blocked, version: 6, unmapped: [], sms_body: 'Merhaba', status: 'pending_approval' }) }),
+  })
+  await w.get('[data-test="accept-0"]').trigger('click')
+  await flushPromises()
+  const urls = w.fn.mock.calls.filter(([, i]) => i?.method === 'POST').map(([u]) => u)
+  expect(urls).toEqual([
+    '/api/campaigns/5/segment/suggestions/0/accept', '/api/campaigns/5/content', '/api/campaigns/5/submit',
+  ])
+})
+
+it('asks before replacing existing work and sends nothing when cancelled', async () => {
+  vi.stubGlobal('confirm', vi.fn((_m?: string) => false))
+  const w = await setup(ayse, {})
+  await w.get('[data-test="brief"]').setValue('Baska brief')
+  await w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  expect(window.confirm).toHaveBeenCalledWith(tr.composer.brief.replaceConfirm)
+  expect(w.fn.mock.calls.filter(([, i]) => i?.method)).toEqual([])
 })
 
 it('makes the content read-only while streaming', async () => {
@@ -87,26 +143,32 @@ it('lists the audit log', async () => {
   expect(w.get('[data-test="event-log"]').text()).toContain(tr.events.types.created)
 })
 
-it('says a rejected campaign must be edited before it is sent again', async () => {
-  const w = await setup(ayse, { status: 'rejected', rejection_reason: 'ton' })
-  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
-  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.submit.rejected)
-})
-
-it('does not count an unchanged value as an edit', async () => {
-  const w = await setup(ayse, {})
-  await w.get('[data-test="name"]').setValue('Sepet')
+it('offers resend on a rejected campaign only after an edit', async () => {
+  const rejected = { ...base, status: 'rejected', rejection_reason: 'ton' }
+  const w = await setup(ayse, rejected, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...rejected, version: 4, sms_body: 'Daha kisa' } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...rejected, version: 5, sms_body: 'Daha kisa', status: 'pending_approval' } }),
+  })
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="compose-reason"]').text()).toBe(tr.composer.submit.rejected)
+  // Ayni degere donen alan duzenleme sayilmaz.
   await w.get('textarea[data-test="field-sms_body"]').setValue('Merhaba')
-  expect(w.get('[data-test="save"]').attributes('disabled')).toBeDefined()
-  await w.get('[data-test="name"]').setValue('Yeni ad')
-  expect(w.get('[data-test="save"]').attributes('disabled')).toBeUndefined()
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeDefined()
+  await w.get('textarea[data-test="field-sms_body"]').setValue('Daha kisa')
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeUndefined()
+  expect(w.get('[data-test="compose"]').text()).toBe(tr.composer.compose.resubmit)
+  await w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  const posts = w.fn.mock.calls.filter(([, i]) => i?.method).map(([u, i]) => `${i?.method} ${u}`)
+  expect(posts).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
 })
 
 it('aborts the content stream when leaving the page', async () => {
   const w = await setup(ayse, {}, {
     'POST /api/campaigns/5/content': () => new Response(new ReadableStream(), { status: 200 }),
   })
-  await w.get('[data-test="generate-content"]').trigger('click')
+  useComposerStore().campaign!.sms_body = null
+  await w.get('[data-test="compose"]').trigger('click')
   await flushPromises()
   const call = w.fn.mock.calls.find((c) => c[0] === '/api/campaigns/5/content')
   const signal = call?.[1]?.signal as AbortSignal
@@ -284,4 +346,137 @@ it('follows a scheduled campaign live and reloads when it starts', async () => {
   expect(loads()).toBe(2)
   expect(w.get('[data-test="send-state"]').text()).toContain(tr.send.sending)
   expect(w.find('[data-test="dashboard"]').exists()).toBe(true)
+})
+
+// --- otomatik kayit (plan 09) ---
+it('saves an edited field when it loses focus', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+  })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  await field.trigger('change')
+  await flushPromises()
+  const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, sms_body: 'Yeni' })
+  expect(w.get('[data-test="compose"]').attributes('disabled')).toBeUndefined()
+})
+
+it('saves the name when it loses focus', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, name: 'Yeni ad' } }),
+  })
+  const name = w.get('[data-test="name"]')
+  await name.setValue('Yeni ad')
+  await name.trigger('change')
+  await flushPromises()
+  const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, name: 'Yeni ad' })
+})
+
+// Review Focus 1: the blur save and the button click race.
+it('waits for the pending save before composing', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, sms_body: 'Yeni', status: 'pending_approval' } }),
+  })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  void field.trigger('change')
+  void w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  const calls = w.fn.mock.calls.filter(([, i]) => i?.method).map(([u, i]) => `${i?.method} ${u}`)
+  expect(calls).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+  const submit = w.fn.mock.calls.find(([u]) => u === '/api/campaigns/5/submit')
+  expect(JSON.parse(submit?.[1]?.body as string)).toEqual({ version: 4 })
+})
+
+// --- final review fixes ---
+function later() {
+  let resolve!: (r: Response) => void
+  const promise = new Promise<Response>((r) => (resolve = r))
+  return { promise, resolve }
+}
+const methodCalls = (w: { fn: { mock: { calls: unknown[][] } } }) =>
+  w.fn.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method).map(([u, i]) => `${(i as RequestInit).method} ${u}`)
+
+it('stops the flow when leaving while a save is pending', async () => {
+  const patch = later()
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': (() => patch.promise) as unknown as () => Response,
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, status: 'pending_approval' } }),
+  })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  await field.trigger('change')
+  await w.get('[data-test="compose"]').trigger('click')
+  w.unmount()
+  patch.resolve(json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }))
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5'])
+})
+
+it('keeps the fields read-only while the flow runs', async () => {
+  const seg = later()
+  const w = await setup(ayse, { segment: null, sms_body: null }, {
+    'POST /api/campaigns/5/segment': (() => seg.promise) as unknown as () => Response,
+  })
+  await w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test="name"]').attributes('readonly')).toBeDefined()
+  expect(w.get('textarea[data-test="field-sms_body"]').attributes('readonly')).toBeDefined()
+  seg.resolve(json(200, { campaign: { ...base, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: null }] } }))
+  await flushPromises()
+})
+
+it('drops the sent edits when submit fails', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'POST /api/campaigns/5/submit': () => json(409, { error: { code: 'submit_blocked', message: 'x', fields: {} } }),
+  })
+  // Yalnizca input: alandan cikilmadan dogrudan butona basilmis gibi.
+  const el = w.get('textarea[data-test="field-sms_body"]')
+  ;(el.element as HTMLTextAreaElement).value = 'Yeni'
+  await el.trigger('input')
+  await w.get('[data-test="compose"]').trigger('click')
+  await flushPromises()
+  await w.get('textarea[data-test="field-sms_body"]').trigger('change')
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+})
+
+it('waits for the pending save before changing channels', async () => {
+  const patches: (() => Response)[] = []
+  const first = later()
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': (() => patches.length === 0
+      ? (patches.push(() => json(0, {})), first.promise)
+      : json(200, { campaign: { ...base, version: 5, channels: ['sms', 'email'] } })) as unknown as () => Response,
+  })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  await field.trigger('change')
+  await w.get('[data-test="channel-email"]').setValue(true)
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5'])
+  first.resolve(json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }))
+  await flushPromises()
+  const bodies = w.fn.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => JSON.parse(i?.body as string))
+  expect(bodies[1]).toMatchObject({ version: 4, channels: ['sms', 'email'] })
+})
+
+it('does not autosave a rejected campaign and keeps the reason', async () => {
+  const w = await setup(ayse, { status: 'rejected', rejection_reason: 'ton' })
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Yeni')
+  await field.trigger('change')
+  await flushPromises()
+  expect(methodCalls(w)).toEqual([])
+  expect(w.text()).toContain('ton')
+})
+
+it('points an empty segment to the compose button', async () => {
+  const w = await setup(ayse, { segment: null })
+  expect(tr.composer.segment.none).toContain(tr.composer.compose.button)
+  expect(w.text()).toContain(tr.composer.segment.none)
 })
