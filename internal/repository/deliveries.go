@@ -1,0 +1,195 @@
+package repository
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
+)
+
+// Claimed bir dispatcher'in lease ile aldigi gonderim satiridir. ID
+// idempotency key'idir; ClaimID sonucu yazma hakkidir (D7).
+type Claimed struct {
+	ID                string
+	ClaimID           string
+	CampaignID        int64
+	Channel           string
+	To                string
+	Subject           *string
+	Body              string
+	Attempts          int
+	RateLimitedWaitMs int64
+}
+
+// QueueStat bir kanalin kuyruk durumudur: zamani gelmis pending satir
+// sayisi ve en eskisinin bekleme suresi (D28).
+type QueueStat struct {
+	Depth     int
+	OldestAge time.Duration
+}
+
+// DeliveryStore gonderim kuyrugudur (D6, D7). Zaman her zaman parametredir (D27).
+type DeliveryStore interface {
+	// Claim tek transaction'dir. Once claim edilebilir olup izni geri
+	// cekilmis satirlar (en fazla n) skipped_no_consent olur; sonra en fazla n
+	// satir in_flight yapilir (lease = now + lease, attempts + 1, yeni
+	// claim_id). Claim edilebilir: kanal channel, kampanya sending, musterinin
+	// o kanalda izni var ve (pending ve next_attempt_at <= now) ya da
+	// (in_flight ve locked_until < now). Satirlar FOR UPDATE SKIP LOCKED ile
+	// alinir: iki claimer ayni satiri almaz.
+	Claim(ctx context.Context, channel string, now time.Time, lease time.Duration, n int) (rows []Claimed, skipped int, err error)
+	// Sonuc yazanlarin hepsi WHERE id AND claim_id AND status = in_flight
+	// kosuludur; eslesme yoksa false doner ve hicbir sey yazilmaz.
+	MarkSent(ctx context.Context, id, claimID, messageID string, now time.Time) (bool, error)
+	MarkRetry(ctx context.Context, id, claimID string, next time.Time, code, msg string, now time.Time) (bool, error)
+	MarkFailed(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error)
+	// Reschedule429 satiri next'te tekrar denenmek uzere birakir; deneme
+	// sayilmaz (attempts - 1) ve rate_limited_wait_ms waitMs kadar artar (D10).
+	Reschedule429(ctx context.Context, id, claimID string, next time.Time, waitMs int64, now time.Time) (bool, error)
+	// Pause429 kanalin 429 bilgisini yazar (D38). Yalnizca lock sahibi cagirir.
+	Pause429(ctx context.Context, channel string, until time.Time, retryAfterMs int64, now time.Time) error
+	// CompleteFinished pending ya da in_flight satiri kalmayan sending
+	// kampanyalari completed yapar ve her biri icin actor'suz completed olayi
+	// yazar. Tamamlanan kampanya id'lerini doner.
+	CompleteFinished(ctx context.Context, now time.Time) ([]int64, error)
+	// QueueStats her kanal icin zamani gelmis pending satirlari sayar.
+	QueueStats(ctx context.Context, now time.Time) (map[string]QueueStat, error)
+}
+
+type deliveryStore struct{ pool *pgxpool.Pool }
+
+func NewDeliveryStore(pool *pgxpool.Pool) DeliveryStore { return &deliveryStore{pool: pool} }
+
+// claimableSQL claim edilebilir satirlari secer. $1 kanal, $2 now, $3 limit.
+// consent ifadesi musterinin o kanaldaki iznidir; cagiran onu ya da tersini ister.
+const claimableSQL = `SELECT d.id FROM deliveries d
+	JOIN campaigns k ON k.id = d.campaign_id AND k.status = 'sending'
+	JOIN customers c ON c.id = d.customer_id
+	WHERE d.channel = $1
+	  AND ((d.status = 'pending' AND d.next_attempt_at <= $2)
+	    OR (d.status = 'in_flight' AND d.locked_until < $2))
+	  AND (CASE WHEN d.channel = 'sms' THEN c.sms_consent ELSE c.email_consent END) = %s
+	ORDER BY d.next_attempt_at, d.id
+	LIMIT $3
+	FOR UPDATE OF d SKIP LOCKED`
+
+func (s *deliveryStore) Claim(ctx context.Context, channel string, now time.Time, lease time.Duration, n int) ([]Claimed, int, error) {
+	var out []Claimed
+	var skipped int
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Onaydan sonra iznini geri ceken musteriye mesaj gitmez (D7).
+		tag, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'skipped_no_consent', locked_until = NULL, updated_at = $2
+			WHERE id IN (`+claimableWithoutConsent+`)`, channel, now, n)
+		if err != nil {
+			return err
+		}
+		skipped = int(tag.RowsAffected())
+		rows, err := tx.Query(ctx, `UPDATE deliveries SET status = 'in_flight', locked_until = $4,
+				attempts = attempts + 1, claim_id = gen_random_uuid(), updated_at = $2
+			WHERE id IN (`+claimableWithConsent+`)
+			RETURNING id::text, claim_id::text, campaign_id, channel, recipient, rendered_subject, rendered_body,
+				attempts, rate_limited_wait_ms`, channel, now, n, now.Add(lease))
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Claimed, error) {
+			var c Claimed
+			err := r.Scan(&c.ID, &c.ClaimID, &c.CampaignID, &c.Channel, &c.To, &c.Subject, &c.Body,
+				&c.Attempts, &c.RateLimitedWaitMs)
+			return c, err
+		})
+		return err
+	})
+	return out, skipped, err
+}
+
+// Izni olan satirlar claim edilir, izni geri cekilmis olanlar atlanir.
+var (
+	claimableWithConsent    = strings.Replace(claimableSQL, "%s", "true", 1)
+	claimableWithoutConsent = strings.Replace(claimableSQL, "%s", "false", 1)
+)
+
+// settle sonucu yalnizca lease sahibi yazar.
+func (s *deliveryStore) settle(ctx context.Context, set string, args ...any) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE deliveries SET `+set+`
+		WHERE id = $1 AND claim_id = $2 AND status = 'in_flight'`, args...)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (s *deliveryStore) MarkSent(ctx context.Context, id, claimID, messageID string, now time.Time) (bool, error) {
+	return s.settle(ctx, `status = 'sent', provider_message_id = $3, sent_at = $4, locked_until = NULL,
+		last_error_code = NULL, last_error = NULL, updated_at = $4`, id, claimID, messageID, now)
+}
+
+func (s *deliveryStore) MarkRetry(ctx context.Context, id, claimID string, next time.Time, code, msg string, now time.Time) (bool, error) {
+	return s.settle(ctx, `status = 'pending', next_attempt_at = $3, locked_until = NULL,
+		last_error_code = $4, last_error = $5, updated_at = $6`, id, claimID, next, code, msg, now)
+}
+
+func (s *deliveryStore) MarkFailed(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error) {
+	return s.settle(ctx, `status = 'failed', locked_until = NULL,
+		last_error_code = $3, last_error = $4, updated_at = $5`, id, claimID, code, msg, now)
+}
+
+func (s *deliveryStore) Reschedule429(ctx context.Context, id, claimID string, next time.Time, waitMs int64, now time.Time) (bool, error) {
+	return s.settle(ctx, `status = 'pending', next_attempt_at = $3, locked_until = NULL,
+		attempts = attempts - 1, rate_limited_wait_ms = rate_limited_wait_ms + $4,
+		last_error_code = 'http_429', last_error = 'saglayici hiz siniri', updated_at = $5`,
+		id, claimID, next, waitMs, now)
+}
+
+func (s *deliveryStore) Pause429(ctx context.Context, channel string, until time.Time, retryAfterMs int64, now time.Time) error {
+	_, err := s.pool.Exec(ctx, `UPDATE channel_status SET paused_until = $2, last_429_at = $4,
+		last_retry_after_ms = $3, rescheduled_count = rescheduled_count + 1, updated_at = $4
+		WHERE channel = $1`, channel, until, retryAfterMs, now)
+	return err
+}
+
+func (s *deliveryStore) CompleteFinished(ctx context.Context, now time.Time) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `WITH done AS (
+			UPDATE campaigns k SET status = 'completed', completed_at = $1, version = version + 1, updated_at = $1
+			WHERE k.status = 'sending' AND NOT EXISTS (
+				SELECT 1 FROM deliveries d WHERE d.campaign_id = k.id AND d.status IN ('pending', 'in_flight'))
+			RETURNING k.id
+		), ev AS (
+			INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
+			SELECT id, NULL, 'completed', '{}', $1 FROM done
+		)
+		SELECT id FROM done ORDER BY id`, now)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+func (s *deliveryStore) QueueStats(ctx context.Context, now time.Time) (map[string]QueueStat, error) {
+	out := map[string]QueueStat{}
+	for _, ch := range domain.Channels() {
+		out[ch] = QueueStat{}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT d.channel, count(*), min(d.next_attempt_at)
+		FROM deliveries d JOIN campaigns k ON k.id = d.campaign_id AND k.status = 'sending'
+		WHERE d.status = 'pending' AND d.next_attempt_at <= $1
+		GROUP BY d.channel`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ch string
+		var n int
+		var oldest time.Time
+		if err := rows.Scan(&ch, &n, &oldest); err != nil {
+			return nil, err
+		}
+		out[ch] = QueueStat{Depth: n, OldestAge: max(now.Sub(oldest), 0)}
+	}
+	return out, rows.Err()
+}

@@ -87,11 +87,12 @@ func (c Campaign) HasContent() bool {
 	return slices.Contains(c.Channels, ChannelEmail) && (filled(c.EmailSubject) || filled(c.EmailBody))
 }
 
-// CampaignEvent audit log satiridir. ActorID sistem olaylarinda 0'dir.
+// CampaignEvent audit log satiridir. ActorID sistem olaylarinda (worker'in
+// yazdigi completed) nil'dir ve JSON'da null yazilir.
 type CampaignEvent struct {
 	ID         int64           `json:"id"`
 	CampaignID int64           `json:"campaign_id"`
-	ActorID    int64           `json:"actor_id"`
+	ActorID    *int64          `json:"actor_id"`
 	ActorName  string          `json:"actor_name"`
 	Type       string          `json:"type"`
 	Payload    json.RawMessage `json:"payload"`

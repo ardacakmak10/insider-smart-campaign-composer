@@ -320,7 +320,7 @@ func insertEvent(ctx context.Context, tx pgx.Tx, campaignID int64, ev NewEvent, 
 }
 
 func (s *campaignStore) Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error) {
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.campaign_id, coalesce(e.actor_id, 0), coalesce(u.name, ''),
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.campaign_id, e.actor_id, coalesce(u.name, ''),
 		e.type, e.payload, e.created_at
 		FROM campaign_events e LEFT JOIN users u ON u.id = e.actor_id
 		WHERE e.campaign_id = $1 ORDER BY e.id`, id)

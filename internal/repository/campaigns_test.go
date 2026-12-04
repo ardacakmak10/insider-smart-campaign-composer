@@ -190,7 +190,8 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 
 	evs, _ := store.Events(ctx, c.ID)
 	assert.Equal(t, domain.EventApproved, evs[len(evs)-1].Type)
-	assert.Equal(t, approver, evs[len(evs)-1].ActorID)
+	require.NotNil(t, evs[len(evs)-1].ActorID)
+	assert.Equal(t, approver, *evs[len(evs)-1].ActorID)
 }
 
 func TestCampaigns_RejectWritesReason(t *testing.T) {
