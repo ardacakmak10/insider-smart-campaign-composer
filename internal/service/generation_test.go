@@ -88,7 +88,7 @@ func TestSegment_Valid_OneAttempt(t *testing.T) {
 	assert.NotEmpty(t, a.RawOutput)
 	assert.Contains(t, string(a.Input), "son 30 gun")
 	require.Len(t, c.seg, 1)
-	assert.Equal(t, 8000, c.seg[0].MaxTokens)
+	assert.Equal(t, 4000, c.seg[0].MaxTokens)
 	assert.Nil(t, c.seg[0].Repair)
 }
 
@@ -119,8 +119,8 @@ func TestSegment_MaxTokensRetriedOnceWithHigherLimit(t *testing.T) {
 	out, err := segGen(c).Generate(context.Background(), "b")
 	assert.ErrorIs(t, err, service.ErrLLMTruncated)
 	require.Len(t, c.seg, 2)
-	assert.Equal(t, 8000, c.seg[0].MaxTokens)
-	assert.Equal(t, 16000, c.seg[1].MaxTokens)
+	assert.Equal(t, 4000, c.seg[0].MaxTokens)
+	assert.Equal(t, 8000, c.seg[1].MaxTokens)
 	assert.Nil(t, c.seg[1].Repair, "a cut-off answer is retried, not repaired")
 	assert.Equal(t, []string{llm.StatusInvalid, llm.StatusInvalid}, statuses(out.Attempts))
 	assert.Equal(t, []int{1, 2}, []int{out.Attempts[0].Number, out.Attempts[1].Number})

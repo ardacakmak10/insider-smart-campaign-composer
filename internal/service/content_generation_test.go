@@ -80,7 +80,7 @@ func TestContent_ValidStream(t *testing.T) {
 	assert.Equal(t, llm.ContentPromptVersion, a.PromptVersion)
 	assert.Equal(t, llm.StatusValid, a.ValidationStatus)
 	require.Len(t, c.content, 1)
-	assert.Equal(t, 16000, c.content[0].MaxTokens)
+	assert.Equal(t, 8000, c.content[0].MaxTokens)
 	assert.Equal(t, "Sehir Ankara", c.content[0].SegmentDescription)
 }
 
@@ -137,7 +137,7 @@ func TestContent_MaxTokensRetriedOnce(t *testing.T) {
 	_, evs, err := run(t, conGen(c), context.Background(), input("sms"))
 	assert.ErrorIs(t, err, service.ErrLLMTruncated)
 	require.Len(t, c.content, 2)
-	assert.Equal(t, 32000, c.content[1].MaxTokens)
+	assert.Equal(t, 16000, c.content[1].MaxTokens)
 	assert.Equal(t, []string{"field", "retrying", "field", "error"}, evs.types())
 	assert.Equal(t, "llm_truncated", evs[len(evs)-1].Code)
 }

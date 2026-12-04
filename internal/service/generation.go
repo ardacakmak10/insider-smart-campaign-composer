@@ -16,12 +16,13 @@ import (
 // MaxBriefRunes brief'in en fazla karakter sayisidir (D17).
 const MaxBriefRunes = 2000
 
-// max_tokens: ilk deneme ve kesik cevaptan sonraki tek retry (D16).
+// max_tokens: ilk deneme ve kesik cevaptan sonraki tek retry (D16). Retry
+// limiti LLM_TIMEOUT icinde bitebilecek kadar kucuk tutulur (D50).
 const (
-	segmentMaxTokens      = 8000
-	segmentRetryMaxTokens = 16000
-	contentMaxTokens      = 16000
-	contentRetryMaxTokens = 32000
+	segmentMaxTokens      = 4000
+	segmentRetryMaxTokens = 8000
+	contentMaxTokens      = 8000
+	contentRetryMaxTokens = 16000
 )
 
 // LLM uretim hatalari. Handler bunlari HTTP koduna ve tr.json mesajina cevirir (plan 05).
