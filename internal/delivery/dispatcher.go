@@ -82,6 +82,9 @@ func (d *Dispatcher) Tick(ctx context.Context) (time.Duration, error) {
 		// Onceki sahibin 429 duraklamasi bellekteydi; DB'deki kayittan devam edilir.
 		until, err := d.store.PausedUntil(ctx, d.cfg.Channel)
 		if err != nil {
+			// Duraklama okunamadan claim edilmez: lock birakilir, sonraki adim bastan dener.
+			_ = d.lock.Release(context.WithoutCancel(ctx))
+			d.lock = nil
 			return d.cfg.LockRetry, err
 		}
 		d.pause(until)

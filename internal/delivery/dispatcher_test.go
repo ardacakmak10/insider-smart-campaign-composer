@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -602,4 +603,32 @@ func TestDispatcher_TakeoverHonorsActivePause(t *testing.T) {
 	w.mu.Unlock()
 	w.runUntilDone(t, d, 2*time.Second)
 	assert.Equal(t, map[string]int{"sent": 3}, w.statuses(t))
+}
+
+// pauseFailOnce PausedUntil'in ilk okumasinda hata verir.
+type pauseFailOnce struct {
+	repository.DeliveryStore
+	failed bool
+}
+
+func (s *pauseFailOnce) PausedUntil(ctx context.Context, ch string) (time.Time, error) {
+	if !s.failed {
+		s.failed = true
+		return time.Time{}, errors.New("db gecici hata")
+	}
+	return s.DeliveryStore.PausedUntil(ctx, ch)
+}
+
+func TestDispatcher_TakeoverPauseReadErrorKeepsPause(t *testing.T) {
+	w := newWorld(t, 3)
+	require.NoError(t, w.store.Pause429(context.Background(), domain.ChannelSMS, t0.Add(3*time.Second), 3000, t0))
+	d := w.dispatcher(t, deliveryConfig(), &pauseFailOnce{DeliveryStore: w.store})
+	_, err := d.Tick(context.Background())
+	require.Error(t, err)
+	for w.clk.Now().Before(t0.Add(3 * time.Second)) {
+		w.tick(t, d)
+	}
+	w.mu.Lock()
+	assert.Empty(t, w.hits, "a failed pause read must not drop the pause")
+	w.mu.Unlock()
 }
