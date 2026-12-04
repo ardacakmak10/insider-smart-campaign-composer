@@ -68,6 +68,9 @@ type DeliveryStore interface {
 	// kampanyalari completed yapar ve her biri icin actor'suz completed olayi
 	// yazar. Tamamlanan kampanya id'lerini doner.
 	CompleteFinished(ctx context.Context, now time.Time) ([]int64, error)
+	// StartDue scheduled_at'i gelmis scheduled kampanyalari sending yapar ve her biri
+	// icin actor'suz started olayi yazar (D44, D57). Baslayan id'leri doner.
+	StartDue(ctx context.Context, now time.Time) ([]int64, error)
 	// QueueStats her kanal icin zamani gelmis pending satirlari sayar.
 	QueueStats(ctx context.Context, now time.Time) (map[string]QueueStat, error)
 }
@@ -228,6 +231,31 @@ func (s *deliveryStore) CompleteFinished(ctx context.Context, now time.Time) ([]
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+func (s *deliveryStore) StartDue(ctx context.Context, now time.Time) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `WITH due AS (
+			UPDATE campaigns SET status = 'sending', started_at = $1, version = version + 1, updated_at = $1
+			WHERE status = 'scheduled' AND scheduled_at <= $1
+			RETURNING id
+		), ev AS (
+			INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
+			SELECT id, NULL, 'started', '{}', $1 FROM due
+		)
+		SELECT id FROM due ORDER BY id`, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }
 
 func (s *deliveryStore) QueueStats(ctx context.Context, now time.Time) (map[string]QueueStat, error) {

@@ -209,3 +209,12 @@ func TestConfig_ProviderURL(t *testing.T) {
 		assert.Error(t, err, bad)
 	}
 }
+
+func TestLoad_SchedulePoll(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, 5*time.Second, c.Delivery.SchedulePoll)
+	_, err = config.Load(env(map[string]string{"SCHEDULE_POLL": "0"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "SCHEDULE_POLL")
+}

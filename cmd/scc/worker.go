@@ -73,6 +73,11 @@ func runWorker(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		defer wg.Done()
 		delivery.RunCompleter(runCtx, store, clk, completeEvery, log)
 	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		delivery.RunScheduler(runCtx, store, clk, cfg.Delivery.SchedulePoll, log)
+	}()
 	// Config LogValue ile yazilir: API key degeri hicbir zaman loga dusmez.
 	log.Info("worker basladi", "addr", ln.Addr().String(), "config", cfg)
 
