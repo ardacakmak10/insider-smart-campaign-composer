@@ -577,3 +577,11 @@ mock-provider (healthz) → worker
   ima ettiğinden küçük olduğu anlaşılmaz.
 - **Sonuç:** Açıklama kanal seçimine bağlıdır. Kanal seçimi değişince açıklama, kitle sayılarıyla
   birlikte yeniden üretilir (plan 05). Şablonlar `internal/segment/data/describe_tr.json`'dadır.
+
+## D49. `min_count` üst sınırı 1000
+- **Kural:** Olay koşulundaki `min_count` `null` ya da 1–1000 arasıdır; dışı `out_of_range`.
+- **Neden:** Spec yalnızca alt sınırı ("≥ 1") veriyordu. 99999999999999 gibi bir değer
+  doğrulamadan geçiyor, derleniyor ve açıklamada "en az 99999999999999 kez" olarak approver'a
+  gösteriliyordu. Seed'de bir müşterinin bir yıldaki olay sayısı bunun çok altında; 1000
+  gerçekçi her brief'i kapsar ve LLM'in uydurduğu büyük sayıyı onarım adımına düşürür.
+- **Tetikleyen:** Plan 03 son incelemesi (Minor 4). Kullanıcı onayladı.

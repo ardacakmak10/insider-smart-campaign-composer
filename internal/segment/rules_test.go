@@ -104,6 +104,9 @@ func TestParse_EventRules(t *testing.T) {
 		{"within float", event("purchase", "did", "7.5", "null"), ".within_days", "invalid_type"},
 		{"min_count 0", event("purchase", "did", "30", "0"), ".min_count", "out_of_range"},
 		{"min_count 1", event("cart_add", "did", "30", "1"), "", ""},
+		{"min_count 1000", event("purchase", "did", "365", "1000"), "", ""},
+		{"min_count 1001", event("purchase", "did", "365", "1001"), ".min_count", "out_of_range"},
+		{"min_count huge", event("purchase", "did", "365", "99999999999999"), ".min_count", "out_of_range"},
 		{"did_not min_count", event("purchase", "did_not", "30", "2"), ".min_count", "not_allowed"},
 		{"did_not null", event("purchase", "did_not", "30", "null"), "", ""},
 		{"event refund", event("refund", "did", "30", "null"), ".event", "unknown_value"},
@@ -134,7 +137,7 @@ func TestParse_UnknownValueMessageListsAllowedValues(t *testing.T) {
 }
 
 func TestCatalog_RangesMatchSpec(t *testing.T) {
-	for field, want := range map[string][2]int{"age": {13, 120}, "membership_days": {1, 3650}, "within_days": {1, 365}} {
+	for field, want := range map[string][2]int{"age": {13, 120}, "membership_days": {1, 3650}, "within_days": {1, 365}, "min_count": {1, 1000}} {
 		lo, hi, ok := segment.Range(field)
 		require.True(t, ok, field)
 		assert.Equal(t, want, [2]int{lo, hi}, field)

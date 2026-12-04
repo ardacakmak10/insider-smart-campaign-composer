@@ -66,8 +66,8 @@ func checkEvent(c Condition, path string, errs *Errors) {
 	switch {
 	case c.Mode == ModeDidNot:
 		errs.add(mpath, CodeNotAllowed, "min_count is only allowed with mode did; use null with did_not")
-	case *c.MinCount < 1:
-		errs.add(mpath, CodeOutOfRange, fmt.Sprintf("min_count must be at least 1 or null, got %d", *c.MinCount))
+	case *c.MinCount < minCountMin || *c.MinCount > minCountMax:
+		errs.add(mpath, CodeOutOfRange, fmt.Sprintf("min_count must be null or between %d and %d, got %d", minCountMin, minCountMax, *c.MinCount))
 	}
 }
 

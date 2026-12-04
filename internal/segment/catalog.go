@@ -65,6 +65,10 @@ var (
 const (
 	withinDaysMin = 1
 	withinDaysMax = 365
+	// min_count siniri (D49): bir yilda 1000'den fazla olay anlamli bir
+	// segment kosulu degil; LLM'in buyuk bir sayi uydurmasini da yakalar.
+	minCountMin = 1
+	minCountMax = 1000
 )
 
 // Fields katalogdaki attribute alanlaridir (sirali).
@@ -82,11 +86,14 @@ func Ops(name string) []string {
 	return slices.Clone(f.ops)
 }
 
-// Range sayisal alanin (age, membership_days) ya da olay penceresinin
-// ("within_days") kapali araligidir.
+// Range sayisal alanin (age, membership_days) ya da olay kosulunun
+// ("within_days", "min_count") kapali araligidir.
 func Range(name string) (min, max int, ok bool) {
-	if name == "within_days" {
+	switch name {
+	case "within_days":
 		return withinDaysMin, withinDaysMax, true
+	case "min_count":
+		return minCountMin, minCountMax, true
 	}
 	f, found := fields[name]
 	if !found || f.kind != intValue {

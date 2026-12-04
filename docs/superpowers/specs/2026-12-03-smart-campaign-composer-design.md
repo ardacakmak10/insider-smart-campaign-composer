@@ -440,7 +440,7 @@ checklist'i izlenir (§17).
 | attribute | `language` | enum | `eq` | `tr` \| `en` | `customers.language` |
 | attribute | `age` | int | `gte`, `lte`, `between` | 13–120; `between` için `[min, max]` | `birth_date`'ten `$as_of`'a göre |
 | attribute | `membership_days` | int | `gte`, `lte`, `between` | 1–3650; `between` için `[min, max]` | `customers.created_at`'ten `$as_of`'a göre |
-| event | `product_view`, `cart_add`, `purchase` | — | `mode`: `did` \| `did_not` | `within_days` 1–365; `min_count` ≥ 1 (yalnızca `did`) | `customer_events` |
+| event | `product_view`, `cart_add`, `purchase` | — | `mode`: `did` \| `did_not` | `within_days` 1–365; `min_count` 1–1000 (yalnızca `did`; D49) | `customer_events` |
 
 - Kapsam dışı: harcama tutarı ("500 TL üzeri"), cinsiyet, ürün veya kategori. Brief'te geçerse
   `unmapped`'a düşer.
@@ -452,7 +452,7 @@ checklist'i izlenir (§17).
 - `field`, `event`, `op` whitelist'te olmalı; operatör alan tipine uymalı.
 - `city` değerleri bilinen şehir listesinde olmalı; `language` ∈ {`tr`, `en`}.
 - `age` 13–120 arası; `membership_days` 1–3650, `within_days` 1–365 arası.
-- `min_count` yalnızca `mode = did` ile ve ≥ 1.
+- `min_count` yalnızca `mode = did` ile ve 1–1000 arası (D49).
 - `any_of` grubunda en az 2 koşul olmalı.
 - Toplam koşul sayısı sınırlı (ör. ≤ 10).
 - `suggestion` alanı da aynı kurallarla doğrulanır; geçersiz öneri listeden çıkarılır ve
