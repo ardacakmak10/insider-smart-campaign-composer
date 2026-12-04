@@ -47,7 +47,7 @@ func DemoBriefs() []DemoBrief {
 
 // Normalize eslesme icin brief'i sadelestirir: bastaki/sondaki bosluklar
 // silinir, ardisik bosluklar teke iner, Turkce kurallarla kucuk harfe cevrilir
-// ("I" -> "ı", "İ" -> "i").
+// ("I" -> dotless i, "\u0130" -> "i").
 func Normalize(brief string) string {
 	return strings.ToLowerSpecial(unicode.TurkishCase, strings.Join(strings.Fields(brief), " "))
 }
