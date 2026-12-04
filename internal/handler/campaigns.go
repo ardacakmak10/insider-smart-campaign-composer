@@ -339,6 +339,8 @@ func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw, scheduled := body["scheduled_at"]
+	// null, alanin hic gelmemesiyle aynidir: hemen baslatir.
+	scheduled = scheduled && string(bytes.TrimSpace(raw)) != "null"
 	delete(body, "scheduled_at")
 	if len(body) > 0 {
 		bad := map[string]string{}

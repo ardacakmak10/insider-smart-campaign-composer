@@ -137,6 +137,11 @@ func TestSchedule_Permissions(t *testing.T) {
 	own := e.approved(t, "zeynep")
 	_, err = e.svc.Schedule(ctx, e.users["zeynep"], own.ID, at)
 	assert.ErrorIs(t, err, service.ErrForbidden, "the owner, even as an approver")
+	// Yetki ve kayit kontrolu saatten once gelir: gecmis saat 403/404'u gizlemez.
+	_, err = e.svc.Schedule(ctx, e.users["can"], c.ID, campNow.Add(-time.Hour))
+	assert.ErrorIs(t, err, service.ErrForbidden, "editor with a past time")
+	_, err = e.svc.Schedule(ctx, e.users["mehmet"], 999999, campNow.Add(-time.Hour))
+	assert.ErrorIs(t, err, service.ErrNotFound, "missing campaign with a past time")
 }
 
 func TestStop_Scheduled(t *testing.T) {

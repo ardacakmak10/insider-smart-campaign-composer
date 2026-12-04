@@ -41,6 +41,15 @@ func TestStartHandler_Schedule(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), `"scheduled_at":"`)
 }
 
+func TestStartHandler_NullScheduleStartsNow(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	cj := a.approvedVia(t, ayse, mehmet)
+	rec := a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": nil})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "sending", decodeCampaign(t, rec).Status)
+}
+
 func TestStartHandler_EmptyBodyOK(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
