@@ -51,7 +51,7 @@ func jsonList(vals []string) string {
 func TestParse_AttributeRules(t *testing.T) {
 	eleven := jsonList(domain.KnownCities()[:11])
 	runRules(t, []ruleCase{
-		{"city eq istanbul", attr("city", "eq", `"İstanbul"`), "", ""},
+		{"city eq istanbul", attr("city", "eq", `"\u0130stanbul"`), "", ""},
 		{"city eq ascii Istanbul", attr("city", "eq", `"Istanbul"`), ".value", "unknown_value"},
 		{"city eq lowercase", attr("city", "eq", `"istanbul"`), ".value", "unknown_value"},
 		{"city eq empty", attr("city", "eq", `""`), ".value", "unknown_value"},
