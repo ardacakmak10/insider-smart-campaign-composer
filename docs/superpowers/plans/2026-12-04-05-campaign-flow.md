@@ -131,7 +131,7 @@ listesi), `internal/domain/campaign_test.go`
 - Consumes: `domain.Campaign`, `domain.CampaignEvent`, `llm.Attempt`.
 - Produces:
   ```go
-  var ErrNotFound = errors.New("not found")   // repository paketinde yoksa eklenir
+  // ErrNotFound zaten var (internal/repository/doc.go); ErrConflict oraya eklenir.
   var ErrConflict = errors.New("conflict")
   type NewEvent struct { ActorID int64; Type string; Payload any }
   type CampaignStore interface {
@@ -305,7 +305,8 @@ Test `internal/service/campaign_perms_test.go`
 
 ### Task 6: İçerik üretimi işi — kritik
 
-**Files:** Create `internal/service/campaign_content.go`; Test
+**Files:** Create `internal/service/campaign_content.go`; Modify
+`internal/service/content_generation.go` (`ContentEvent.Version`); Test
 `internal/service/campaign_content_test.go`
 
 **Interfaces:**
@@ -439,6 +440,7 @@ Create `internal/seed/campaigns.go`; Test `internal/seed/campaigns_test.go`,
   // DemoCampaigns kampanya tablosu bossa §16.1'deki iki kampanyayi gercek akisla kurar:
   // ayse@demo "normal" ornek brief (sms+email) ve zeynep@demo "vip" ornek brief'i (oneri
   // kabul edilerek); ikisi de segment + icerik uretilip onaya gonderilir. Bos degilse dokunmaz.
+  // Kullanici id'leri users.ByEmail ile bulunur.
   func DemoCampaigns(ctx context.Context, svc *service.CampaignService, users repository.UserStore,
       campaigns repository.CampaignStore) (int, error)
   ```
@@ -459,7 +461,7 @@ Create `internal/seed/campaigns.go`; Test `internal/seed/campaigns_test.go`,
 
 ### Task 10: Smoke testi — rutin
 
-**Files:** Modify smoke betiği (`scripts/smoke.sh` ya da Makefile'ın çağırdığı dosya)
+**Files:** Modify `scripts/smoke.sh`
 
 - [ ] **Step 1:** Smoke'a ekle: ayse ile giriş → kampanya oluştur → normal örnek brief → segment
   → içerik stream'i nginx üzerinden (`curl -N`): `event: field` ve `event: done` görülür,
