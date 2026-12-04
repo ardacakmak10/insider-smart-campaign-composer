@@ -142,8 +142,13 @@ const setChannels = (chs: Channel[]) => run(async () => {
 })
 
 // Sayfadan cikilinca suren akis iptal edilir (bir sonraki kampanyaya yazmasin).
+// left sayfadan cikildigini tutar: sonradan donen bir cevap yeni bir akis baslatmasin.
 let streamCtrl: AbortController | null = null
-onBeforeUnmount(() => streamCtrl?.abort())
+let left = false
+onBeforeUnmount(() => {
+  left = true
+  streamCtrl?.abort()
+})
 
 // flow Generate'in akisidir: kaydet, kitle, icerik; onaya gondermez (D63).
 function flow() {
@@ -154,6 +159,7 @@ function flow() {
 // duzenlemeyi birakir. Kontrolcu beklemeden once kurulur: bekleme sirasinda sayfadan
 // cikilirsa istek gitmez.
 async function guarded(fn: (sent: EditFields, signal: AbortSignal) => Promise<unknown>) {
+  if (left) return
   const ctrl = (streamCtrl = new AbortController())
   await pendingSave
   if (ctrl.signal.aborted) return
@@ -180,7 +186,7 @@ function generate() {
   void run(flow)
 }
 
-const send = () => run(() => guarded((sent) => composer.send(sent)))
+const send = () => run(() => guarded((sent, signal) => composer.send(sent, signal)))
 
 // Oneri kabul edilince anlasilmayan kalmadiysa icerik kendiliginden uretilir; onaya gitmez.
 const accept = (i: number) => run(async () => {
@@ -370,7 +376,9 @@ onMounted(async () => {
       <footer v-if="editable" class="fixed inset-x-0 bottom-0 z-10 border-t border-slate-200 bg-white/95 backdrop-blur">
         <div class="mx-auto flex max-w-3xl items-center gap-4 px-6 py-3">
           <p v-if="error" role="alert" class="text-sm text-rose-700">{{ error }}</p>
-          <span v-else-if="sendBlock" id="send-reason" class="text-sm text-slate-600" data-test="submit-reason" aria-live="polite">{{ sendBlock }}</span>
+          <div v-else data-test="submit-live" aria-live="polite">
+            <span v-if="sendBlock" id="send-reason" class="text-sm text-slate-600" data-test="submit-reason">{{ sendBlock }}</span>
+          </div>
           <span class="flex-1" />
           <button
             type="button"

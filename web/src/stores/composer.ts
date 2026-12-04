@@ -170,10 +170,13 @@ export const useComposerStore = defineStore('composer', () => {
     }
   }
 
-  // send kaydedilmemis duzenlemeyi kaydedip kampanyayi onaya gonderir.
-  async function send(fields: EditFields): Promise<void> {
+  // send kaydedilmemis duzenlemeyi kaydedip kampanyayi onaya gonderir. Kayit
+  // sirasinda sayfadan cikildiysa ya da baska kampanya yuklendiyse gondermez.
+  async function send(fields: EditFields, signal?: AbortSignal): Promise<void> {
     try {
+      const id = current().id
       await saveChanged(fields)
+      if (signal?.aborted || campaign.value?.id !== id) return
       step.value = 'sending'
       await submit()
     } finally {

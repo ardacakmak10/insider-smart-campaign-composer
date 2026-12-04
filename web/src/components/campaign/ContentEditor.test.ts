@@ -58,3 +58,9 @@ it('shows an email preview with the subject and the body', () => {
   expect(p.text()).toContain(`Konu ${tr.composer.preview.city}`)
   expect(p.text()).toContain('Govde')
 })
+
+it('uses readable colors for an empty SMS preview', () => {
+  const cls = editor('').get('[data-test="preview-sms"]').classes()
+  expect(cls).toContain('text-slate-600')
+  expect(cls).not.toContain('text-white')
+})

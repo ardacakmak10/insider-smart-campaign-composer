@@ -46,8 +46,10 @@ const count = computed(() => [...props.modelValue].length)
     <div class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
       <slot />
       <span class="flex-1" />
-      <span v-if="progress" class="inline-flex items-center gap-2 text-sm text-indigo-700" data-test="compose-step" aria-live="polite">
-        <span class="size-3.5 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" aria-hidden="true" />{{ progress }}</span>
+      <div data-test="generate-live" aria-live="polite">
+        <span v-if="progress" class="inline-flex items-center gap-2 text-sm text-indigo-700" data-test="compose-step">
+          <span class="size-3.5 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" aria-hidden="true" />{{ progress }}</span>
+      </div>
       <button
         v-if="!readonly"
         type="button"

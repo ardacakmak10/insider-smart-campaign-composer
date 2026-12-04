@@ -561,3 +561,39 @@ it('points an empty segment to the generate button', async () => {
   expect(tr.composer.segment.none).toContain(tr.composer.generate.button)
   expect(w.text()).toContain(tr.composer.segment.none)
 })
+
+// --- plan 10 final review ---
+it('does not generate after an accept answer that comes back once the page is left', async () => {
+  const acc = later()
+  const blocked = { ...base, sms_body: null, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] }
+  const w = await setup(ayse, blocked, {
+    'POST /api/campaigns/5/segment/suggestions/0/accept': (() => acc.promise) as unknown as () => Response,
+  })
+  await w.get('[data-test="accept-0"]').trigger('click')
+  w.unmount()
+  acc.resolve(json(200, { campaign: { ...blocked, version: 4, unmapped: [] } }))
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/segment/suggestions/0/accept'])
+})
+
+it('does not submit when the page is left while send saves', async () => {
+  const patch = later()
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': (() => patch.promise) as unknown as () => Response,
+  })
+  const el = w.get('textarea[data-test="field-sms_body"]')
+  ;(el.element as HTMLTextAreaElement).value = 'Yeni'
+  await el.trigger('input')
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  w.unmount()
+  patch.resolve(json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }))
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5'])
+})
+
+it('keeps the live regions on the page before they have text', async () => {
+  const w = await setup(ayse, {})
+  expect(w.find('[data-test="generate-live"]').attributes('aria-live')).toBe('polite')
+  expect(w.find('[data-test="submit-live"]').attributes('aria-live')).toBe('polite')
+})

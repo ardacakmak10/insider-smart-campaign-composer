@@ -11,6 +11,6 @@ it('keeps unknown placeholders as they are', () => {
   expect(previewText('{{foo}} {{first_name}}', sample)).toBe('{{foo}} Ay\u015fe')
 })
 
-it('accepts spaces inside braces', () => {
-  expect(previewText('{{ first_name }} / {{city }}', sample)).toBe('Ay\u015fe / \u0130stanbul')
+it('keeps placeholders with spaces, the server does not accept them', () => {
+  expect(previewText('{{ first_name }}', sample)).toBe('{{ first_name }}')
 })

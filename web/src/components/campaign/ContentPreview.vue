@@ -18,8 +18,8 @@ const show = (v: string | null) => (v ? previewText(v, sample.value) : '')
     <div v-if="channel === 'sms'" class="flex min-h-40 flex-col justify-end rounded-2xl bg-slate-100 p-4">
       <p
         data-test="preview-sms"
-        class="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 px-3.5 py-2 text-sm whitespace-pre-wrap text-white shadow-sm"
-        :class="{ 'bg-slate-300 text-slate-600': !values.sms_body }"
+        class="ml-auto max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 text-sm whitespace-pre-wrap shadow-sm"
+        :class="values.sms_body ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'"
       >{{ show(values.sms_body) || '\u2014' }}</p>
     </div>
     <div v-else data-test="preview-email" class="min-h-40 overflow-hidden rounded-xl border border-slate-200 bg-white">
