@@ -45,7 +45,7 @@ func ParseOutput(raw []byte) (Output, []DroppedSuggestion, Errors) {
 		switch k {
 		case "segment", "unmapped", "campaign_name":
 		default:
-			errs.add(k, CodeUnknownField, "unknown field")
+			errs.add(pathKey(k), CodeUnknownField, "unknown field")
 		}
 	}
 
@@ -90,7 +90,7 @@ func parseUnmapped(raw json.RawMessage, errs *Errors) ([]Unmapped, []DroppedSugg
 			switch k {
 			case "phrase", "reason", "suggestion":
 			default:
-				errs.add(key(epath, k), CodeUnknownField, "unknown field")
+				errs.add(key(epath, pathKey(k)), CodeUnknownField, "unknown field")
 			}
 		}
 		var u Unmapped

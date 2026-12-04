@@ -6,22 +6,24 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Mesajlar onarim denemesinde Claude'a gider (plan 04): ne yanlis, neler
-// izinli. Mesaj metni Ingilizce ve ASCII; katalog degerleri ve girdideki deger
-// ise birebir (UTF-8) yazilir, cunku onarim dogru yazimi gormelidir.
+// izinli. Mesajlar Ingilizce ve ASCII'dir. Katalog degerleri kacisla birebir
+// yazilir ("\u0130stanbul"): onarim dogru yazimi gormelidir. LLM'den gelen
+// deger ise kirpilir (quoteInput); mesaj girdiyi buyutmez.
 
 func checkAttribute(c Condition, path string, errs *Errors) {
 	f, ok := fields[c.Field]
 	if !ok {
 		errs.add(key(path, "field"), CodeUnknownValue,
-			fmt.Sprintf("unknown field %s; allowed: %s", strconv.Quote(c.Field), quoteList(fieldOrder)))
+			fmt.Sprintf("unknown field %s; allowed: %s", quoteInput(c.Field), quoteList(fieldOrder)))
 		return
 	}
 	if !slices.Contains(f.ops, c.Op) {
 		errs.add(key(path, "op"), CodeNotAllowed,
-			fmt.Sprintf("op %s is not allowed for %s; allowed: %s", strconv.Quote(c.Op), c.Field, quoteList(f.ops)))
+			fmt.Sprintf("op %s is not allowed for %s; allowed: %s", quoteInput(c.Op), c.Field, quoteList(f.ops)))
 		return
 	}
 	vpath := key(path, "value")
@@ -50,11 +52,11 @@ func checkAttribute(c Condition, path string, errs *Errors) {
 func checkEvent(c Condition, path string, errs *Errors) {
 	if !slices.Contains(eventOrder, c.Event) {
 		errs.add(key(path, "event"), CodeUnknownValue,
-			fmt.Sprintf("unknown event %s; allowed: %s", strconv.Quote(c.Event), quoteList(eventOrder)))
+			fmt.Sprintf("unknown event %s; allowed: %s", quoteInput(c.Event), quoteList(eventOrder)))
 	}
 	if !slices.Contains(modeOrder, c.Mode) {
 		errs.add(key(path, "mode"), CodeUnknownValue,
-			fmt.Sprintf("unknown mode %s; allowed: %s", strconv.Quote(c.Mode), quoteList(modeOrder)))
+			fmt.Sprintf("unknown mode %s; allowed: %s", quoteInput(c.Mode), quoteList(modeOrder)))
 	}
 	checkRange(c.WithinDays, key(path, "within_days"), "within_days", withinDaysMin, withinDaysMax, errs)
 	if c.MinCount == nil {
@@ -99,7 +101,7 @@ func checkStringList(raw json.RawMessage, path, field string, allowed []string, 
 func checkAllowed(s, path, field string, allowed []string, errs *Errors) {
 	if !slices.Contains(allowed, s) {
 		errs.add(path, CodeUnknownValue,
-			fmt.Sprintf("unknown %s %s; allowed (exact spelling): %s", field, strconv.Quote(s), quoteList(allowed)))
+			fmt.Sprintf("unknown %s %s; allowed (exact spelling): %s", field, quoteInput(s), quoteList(allowed)))
 	}
 }
 
@@ -131,7 +133,30 @@ func checkRange(n int, path, field string, min, max int, errs *Errors) {
 func quoteList(vals []string) string {
 	q := make([]string, len(vals))
 	for i, v := range vals {
-		q[i] = strconv.Quote(v)
+		q[i] = strconv.QuoteToASCII(v)
 	}
 	return strings.Join(q, ", ")
+}
+
+// maxEcho LLM'den gelen bir degerin mesajda ya da yolda gosterilen en fazla
+// karakter (rune) sayisidir.
+const maxEcho = 64
+
+// quoteInput girdiyi kirpip ASCII kacisla tirnak icine alir.
+func quoteInput(s string) string {
+	if utf8.RuneCountInString(s) > maxEcho {
+		s = string([]rune(s)[:maxEcho]) + "..."
+	}
+	return strconv.QuoteToASCII(s)
+}
+
+// pathKey bilinmeyen bir anahtari yolda gosterir: duz bir ad oldugu gibi,
+// digerleri kirpilmis ve kacislanmis olarak.
+func pathKey(k string) string {
+	if len(k) > 0 && len(k) <= maxEcho && strings.IndexFunc(k, func(r rune) bool {
+		return !(r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
+	}) < 0 {
+		return k
+	}
+	return quoteInput(k)
 }

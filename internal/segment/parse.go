@@ -40,7 +40,7 @@ func Parse(raw []byte) (Valid, Errors) {
 func parseSegment(top map[string]json.RawMessage, path string, errs *Errors) Segment {
 	for _, k := range sortedKeys(top) {
 		if k != "conditions" {
-			errs.add(key(path, k), CodeUnknownField, "unknown field")
+			errs.add(key(path, pathKey(k)), CodeUnknownField, "unknown field")
 		}
 	}
 
@@ -95,7 +95,7 @@ func parseItem(raw json.RawMessage, path string, errs *Errors) (Item, int) {
 	}
 	for _, k := range sortedKeys(obj) {
 		if k != "any_of" {
-			errs.add(key(path, k), CodeUnknownField, "unknown field")
+			errs.add(key(path, pathKey(k)), CodeUnknownField, "unknown field")
 		}
 	}
 
@@ -163,7 +163,7 @@ func parseCondition(obj map[string]json.RawMessage, path string, errs *Errors) (
 				errs.add(key(path, k), CodeNotAllowed, "field belongs to the other kind; only null is allowed")
 			}
 		default:
-			errs.add(key(path, k), CodeUnknownField, "unknown field")
+			errs.add(key(path, pathKey(k)), CodeUnknownField, "unknown field")
 		}
 	}
 
