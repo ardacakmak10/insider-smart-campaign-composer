@@ -19,50 +19,20 @@ async function logout() {
 </script>
 
 <template>
-  <header class="app-header">
-    <span class="product">{{ t('app.product') }}</span>
-    <span v-if="config.llmMode === 'mock'" class="tag-mock">{{ t('header.mockTag') }}</span>
-    <span class="spacer" />
-    <template v-if="auth.user">
-      <span class="user">{{ t('header.user', { name: auth.user.name, roles }) }}</span>
-      <button type="button" class="logout" @click="logout">{{ t('header.logout') }}</button>
-    </template>
+  <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div class="mx-auto flex h-14 max-w-5xl items-center gap-3 px-6">
+      <RouterLink to="/" class="rounded text-sm font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+        {{ t('app.product') }}
+      </RouterLink>
+      <span
+        v-if="config.llmMode === 'mock'"
+        class="tag-mock rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200"
+      >{{ t('header.mockTag') }}</span>
+      <span class="flex-1" />
+      <template v-if="auth.user">
+        <span class="hidden text-sm text-slate-600 sm:inline">{{ t('header.user', { name: auth.user.name, roles }) }}</span>
+        <button type="button" class="logout btn btn-secondary" @click="logout">{{ t('header.logout') }}</button>
+      </template>
+    </div>
   </header>
 </template>
-
-<style scoped>
-.app-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 24px;
-  border-bottom: 1px solid #e5e7eb;
-  background: #fff;
-}
-.product {
-  font-weight: 600;
-}
-.tag-mock {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #fef3c7;
-  color: #92400e;
-}
-.spacer {
-  flex: 1;
-}
-.user {
-  font-size: 14px;
-  color: #374151;
-}
-.logout {
-  padding: 4px 10px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: #fff;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-}
-</style>
