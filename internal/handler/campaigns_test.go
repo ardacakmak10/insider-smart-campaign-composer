@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,6 +41,8 @@ type app struct {
 	h     http.Handler
 	store repository.CampaignStore
 	logs  *bytes.Buffer
+	url   string
+	pool  *pgxpool.Pool
 }
 
 func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
@@ -68,7 +71,7 @@ func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
 		Campaigns:    camp,
 		SSEHeartbeat: heartbeat,
 	})
-	return &app{h: h, store: store, logs: logs}
+	return &app{h: h, store: store, logs: logs, url: url, pool: pool}
 }
 
 // call sends a JSON request as the session in c and returns the recorder.
