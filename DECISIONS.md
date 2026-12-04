@@ -738,3 +738,19 @@ mock-provider (healthz) → worker
 - **Devralma:** Kanalın lock'unu yeni alan dispatcher `channel_status.paused_until`'u okur ve
   önceki sahibin 429 duraklamasına uyar. Lock bağlantısının canlılık kontrolü en fazla 2 sn sürer.
 - **Tetikleyen:** Plan 07.
+
+## D60. Zamanlanmış gönderim ve CI
+- **Uç:** Zamanlama ayrı bir uç değildir: `POST /campaigns/{id}/start` gövdesinde
+  `scheduled_at` (RFC3339) gelirse kampanya `scheduled` olur, gelmezse hemen başlar. Saat
+  gelecekte ve en fazla 30 gün sonra olmalıdır; saat UTC olarak saklanır. Gövdede bilinmeyen bir
+  alan 422'dir. Başlatma kuralları (approver, dört göz, yalnızca `approved`) aynen geçerlidir.
+- **Başlatan:** Saati gelen kampanyayı worker `SCHEDULE_POLL` aralığıyla (varsayılan 5 sn)
+  `sending` yapar. Durum değişikliği ve `started` olayı tek SQL'de yazılır; iki worker aynı anda
+  çalışsa da olay bir kez yazılır. Olayın aktörü yoktur (geçmişte "Sistem"). Durdurulan
+  zamanlanmış kampanya başlatılmaz.
+- **Durdurma:** `scheduled` kampanya, `sending` gibi durdurulabilir; satırları `cancelled` olur.
+- **Arayüz:** Zamanlanmış kampanyanın ekranı canlı akışı dinler; saat gelince kendiliğinden
+  "Gönderiliyor"a geçer. Liste, `scheduled` kampanya varken de 5 sn'de bir yenilenir (D59).
+- **CI:** GitHub Actions her push ve pull request'te yalnızca `make test`'i çalıştırır (Docker
+  içinde, API key'siz). Smoke CI'da çalışmaz; nginx ya da compose değişince yerelde çalıştırılır.
+- **Tetikleyen:** Plan 08.

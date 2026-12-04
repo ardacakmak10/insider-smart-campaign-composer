@@ -81,6 +81,8 @@ type DeliveryConfig struct {
 	RetryAfterCap      time.Duration
 	MaxRateLimitedWait time.Duration
 	Concurrency        int
+	// SchedulePoll: zamanlanmis kampanyalarin kontrol araligi (D44).
+	SchedulePoll time.Duration
 	// ProviderURL: SMS/e-posta saglayicisinin adresi (compose'ta mock-provider).
 	ProviderURL string
 }
@@ -131,6 +133,7 @@ func Load(getenv func(string) string) (Config, error) {
 			RetryAfterCap:      r.duration("RETRY_AFTER_CAP", 60*time.Second),
 			MaxRateLimitedWait: r.duration("MAX_RATE_LIMITED_WAIT", 10*time.Minute),
 			Concurrency:        r.integer("DISPATCH_CONCURRENCY", 32),
+			SchedulePoll:       r.duration("SCHEDULE_POLL", 5*time.Second),
 			ProviderURL:        r.httpURL("PROVIDER_URL", "http://mock-provider:9090"),
 		},
 		Location: r.location("TIMEZONE", "Europe/Istanbul"),
@@ -170,6 +173,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("lease_duration", c.Delivery.LeaseDuration.String()),
 		slog.String("provider_timeout", c.Delivery.ProviderTimeout.String()),
 		slog.String("provider_url", c.Delivery.ProviderURL),
+		slog.String("schedule_poll", c.Delivery.SchedulePoll.String()),
 		slog.String("timezone", c.Location.String()),
 	)
 }

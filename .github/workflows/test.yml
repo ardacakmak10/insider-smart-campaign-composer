@@ -1,0 +1,22 @@
+# make test: Go testleri gercek Postgres'e karsi ve frontend testleri, hepsi
+# Docker'da (D44). API key gerekmez; LLM testleri mock ile calisir.
+name: test
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test

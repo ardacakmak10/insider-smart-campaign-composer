@@ -45,7 +45,10 @@ type CampaignStore interface {
 	// Start onaylanmis kampanyanin gonderimini baslatir: durum approved ve
 	// kampanya actor'un degil (D2). Tutmazsa ErrConflict.
 	Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
-	// Stop gonderimi durdurur: durum sending olmali. Ayni tx'te pending satirlar
+	// Schedule onaylanmis kampanyayi scheduledAt'e zamanlar (D44). Kosullar Start
+	// ile ayni: durum approved ve kampanya actor'un degil; tutmazsa ErrConflict.
+	Schedule(ctx context.Context, id, actor int64, scheduledAt, at time.Time) (domain.Campaign, error)
+	// Stop gonderimi durdurur: durum sending ya da scheduled olmali. Ayni tx'te pending satirlar
 	// cancelled olur; in_flight satirlar normal tamamlanir (D22). Yetki service'te.
 	Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
 	// Reject reddeder; kosullar Approve ile ayni.
@@ -69,7 +72,7 @@ type queryRower interface {
 const campaignColumns = `c.id, c.name, c.created_by, u.name, c.created_at, c.updated_at, c.version,
 	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, c.sms_body,
 	c.email_subject, c.email_body, c.content_errors, c.content_stale, c.status, c.submitted_at,
-	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason, c.started_at, c.stopped_at, c.completed_at`
+	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason, c.scheduled_at, c.started_at, c.stopped_at, c.completed_at`
 
 const campaignFrom = ` FROM campaigns c JOIN users u ON u.id = c.created_by`
 
@@ -79,7 +82,7 @@ func scanCampaign(row pgx.Row) (domain.Campaign, error) {
 	err := row.Scan(&c.ID, &c.Name, &c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.Version,
 		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &c.SMSBody,
 		&c.EmailSubject, &c.EmailBody, &contentErrors, &c.ContentStale, &c.Status, &c.SubmittedAt,
-		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason, &c.StartedAt, &c.StoppedAt, &c.CompletedAt)
+		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason, &c.ScheduledAt, &c.StartedAt, &c.StoppedAt, &c.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Campaign{}, ErrNotFound
 	}
@@ -312,12 +315,35 @@ func (s *campaignStore) Start(ctx context.Context, id, actor int64, at time.Time
 	return out, err
 }
 
+func (s *campaignStore) Schedule(ctx context.Context, id, actor int64, scheduledAt, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'scheduled', scheduled_at = $3,
+			version = version + 1, updated_at = $4
+			WHERE id = $1 AND status = 'approved' AND created_by <> $2`, id, actor, scheduledAt, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		ev := NewEvent{ActorID: actor, Type: domain.EventScheduled,
+			Payload: map[string]string{"scheduled_at": scheduledAt.UTC().Format(time.RFC3339)}}
+		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
 func (s *campaignStore) Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'stopped', stopped_by = $2, stopped_at = $3,
 			version = version + 1, updated_at = $3
-			WHERE id = $1 AND status = 'sending'`, id, actor, at)
+			WHERE id = $1 AND status IN ('sending', 'scheduled')`, id, actor, at)
 		if err != nil {
 			return err
 		}

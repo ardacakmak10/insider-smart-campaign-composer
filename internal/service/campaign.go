@@ -288,18 +288,38 @@ func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, v
 // Start onaylanmis kampanyanin gonderimini baslatir. Surume bagli degildir:
 // onaydan sonra kampanyanin icerigi degisemez (D55).
 func (s *CampaignService) Start(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStart, domain.StatusApproved, s.store.Start)
+	return s.transition(ctx, u, id, canStart, []string{domain.StatusApproved}, s.store.Start)
 }
 
-// Stop gonderimi durdurur; durdurulan gonderim yeniden baslatilamaz (D22).
+// maxScheduleAhead zamanlamanin en uzak noktasidir (bolum 7, D44).
+const maxScheduleAhead = 30 * 24 * time.Hour
+
+// Schedule onaylanmis kampanyayi ileri bir saate zamanlar; yetki Start ile aynidir.
+// Saat gelecekte ve en fazla 30 gun sonra olmali.
+func (s *CampaignService) Schedule(ctx context.Context, u domain.User, id int64, at time.Time) (domain.Campaign, error) {
+	now := s.clk.Now()
+	switch {
+	case !at.After(now):
+		return domain.Campaign{}, &ValidationError{Fields: map[string]string{"scheduled_at": "gecmis"}}
+	case at.After(now.Add(maxScheduleAhead)):
+		return domain.Campaign{}, &ValidationError{Fields: map[string]string{"scheduled_at": "en fazla 30 gun"}}
+	}
+	at = at.UTC()
+	return s.transition(ctx, u, id, canStart, []string{domain.StatusApproved},
+		func(ctx context.Context, id, actor int64, now time.Time) (domain.Campaign, error) {
+			return s.store.Schedule(ctx, id, actor, at, now)
+		})
+}
+
+// Stop gonderimi ya da zamanlanmis gonderimi durdurur; yeniden baslatilamaz (D22).
 func (s *CampaignService) Stop(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStop, domain.StatusSending, s.store.Stop)
+	return s.transition(ctx, u, id, canStop, []string{domain.StatusSending, domain.StatusScheduled}, s.store.Stop)
 }
 
 // transition gonderim gecislerinin ortak kontroludur: yetki, durum, sonra
 // store'un kosullu UPDATE'i. Kosul tutmazsa arada durum degismistir.
 func (s *CampaignService) transition(ctx context.Context, u domain.User, id int64,
-	allowed func(domain.User, domain.Campaign) bool, from string,
+	allowed func(domain.User, domain.Campaign) bool, from []string,
 	apply func(context.Context, int64, int64, time.Time) (domain.Campaign, error)) (domain.Campaign, error) {
 	c, err := s.load(ctx, id)
 	if err != nil {
@@ -308,7 +328,7 @@ func (s *CampaignService) transition(ctx context.Context, u domain.User, id int6
 	if !allowed(u, c) {
 		return domain.Campaign{}, ErrForbidden
 	}
-	if c.Status != from {
+	if !slices.Contains(from, c.Status) {
 		return domain.Campaign{}, ErrInvalidState
 	}
 	out, err := apply(ctx, id, u.ID, s.clk.Now())

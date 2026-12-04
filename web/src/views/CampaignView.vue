@@ -44,7 +44,7 @@ const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
 const hasContent = computed(() => !!c.value && (c.value.sms_body !== null || c.value.email_subject !== null || c.value.email_body !== null))
 const contentReady = computed(() => hasSegment.value && unmapped.value.length === 0)
-const sendStates = ['approved', 'sending', 'stopped', 'completed']
+const sendStates = ['approved', 'scheduled', 'sending', 'stopped', 'completed']
 // Durdurma ya da tamamlanma zamani son ilgili olaydan okunur.
 const endedAt = computed(() => {
   const st = c.value?.status
@@ -167,11 +167,12 @@ const confirmContent = () => run(() => composer.confirmContent())
 const submit = () => run(() => composer.submit())
 const approve = () => run(() => composer.approve())
 const reject = (reason: string) => run(() => composer.reject(reason))
-const start = () => run(() => composer.start())
+const start = (scheduledAt?: string) => run(() => composer.start(scheduledAt))
 const stop = () => run(() => composer.stop())
 
 // Gonderim baslayinca canli ozet acilir; sayfadan cikinca kapanir.
-const liveStates = ['sending', 'stopped', 'completed']
+// scheduled da izlenir: saat gelince ozetin durumu degisir ve kampanya yeniden yuklenir.
+const liveStates = ['scheduled', 'sending', 'stopped', 'completed']
 let liveFor: number | null = null
 // Kaynak yalnizca bu sayfanin kampanyasidir: store'da onceki ziyaretten kalan kampanya
 // ayniysa immediate ile hemen baglanilir, baskasiysa yuklenmesi beklenir.
@@ -231,8 +232,10 @@ onMounted(async () => {
         {{ t('approval.rejected', { reason: c.rejection_reason }) }}
       </p>
 
-      <SendDashboard v-if="dashboard.stats" :stats="dashboard.stats" :connection="dashboard.connection" />
-      <p v-else-if="liveStates.includes(c.status)" class="muted">{{ t('dashboard.waiting') }}</p>
+      <template v-if="c.status !== 'scheduled'">
+        <SendDashboard v-if="dashboard.stats" :stats="dashboard.stats" :connection="dashboard.connection" />
+        <p v-else-if="liveStates.includes(c.status)" class="muted">{{ t('dashboard.waiting') }}</p>
+      </template>
 
       <div class="columns">
         <div class="col">

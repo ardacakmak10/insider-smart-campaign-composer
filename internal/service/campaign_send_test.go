@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,4 +99,53 @@ func TestStart_Permissions(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrForbidden, "an editor who is not the owner cannot stop")
 	_, err = e.svc.Stop(ctx, e.users["zeynep"], own.ID)
 	assert.NoError(t, err, "the owner can stop")
+}
+
+// Review Focus 1.
+func TestSchedule_Bounds(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	for _, at := range []time.Time{campNow, campNow.Add(-time.Second), campNow.Add(30*24*time.Hour + time.Second)} {
+		c := e.approved(t, "ayse")
+		_, err := e.svc.Schedule(ctx, e.users["mehmet"], c.ID, at)
+		var verr *service.ValidationError
+		require.ErrorAs(t, err, &verr, at.String())
+		assert.Contains(t, verr.Fields, "scheduled_at")
+	}
+
+	c := e.approved(t, "ayse")
+	got, err := e.svc.Schedule(ctx, e.users["mehmet"], c.ID, campNow.Add(30*24*time.Hour))
+	require.NoError(t, err, "exactly 30 days is allowed")
+	assert.Equal(t, domain.StatusScheduled, got.Status)
+
+	c = e.approved(t, "ayse")
+	at, err := time.Parse(time.RFC3339, "2026-12-05T13:00:00+03:00")
+	require.NoError(t, err)
+	got, err = e.svc.Schedule(ctx, e.users["mehmet"], c.ID, at)
+	require.NoError(t, err)
+	require.NotNil(t, got.ScheduledAt)
+	assert.True(t, got.ScheduledAt.Equal(time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)))
+}
+
+func TestSchedule_Permissions(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	at := campNow.Add(time.Hour)
+	c := e.approved(t, "ayse")
+	_, err := e.svc.Schedule(ctx, e.users["can"], c.ID, at)
+	assert.ErrorIs(t, err, service.ErrForbidden, "editor")
+	own := e.approved(t, "zeynep")
+	_, err = e.svc.Schedule(ctx, e.users["zeynep"], own.ID, at)
+	assert.ErrorIs(t, err, service.ErrForbidden, "the owner, even as an approver")
+}
+
+func TestStop_Scheduled(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := e.approved(t, "ayse")
+	_, err := e.svc.Schedule(ctx, e.users["mehmet"], c.ID, campNow.Add(time.Hour))
+	require.NoError(t, err)
+	got, err := e.svc.Stop(ctx, e.users["ayse"], c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusStopped, got.Status)
 }

@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -323,8 +326,50 @@ func isLLMError(err error) bool {
 // start ve stop surume bagli degildir (D55); govde bos ya da {} olabilir.
 // scheduled_at (zamanlanmis gonderim, D44) henuz desteklenmez: bilinmeyen
 // her alan 422 olur.
+// start gonderimi hemen baslatir; govdede scheduled_at varsa zamanlar (D44).
+// Govde bos ya da {} olabilir; scheduled_at disindaki her alan 422'dir.
 func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
-	a.sendTransition(w, r, a.svc.Start)
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var body map[string]json.RawMessage
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	b, err := io.ReadAll(r.Body)
+	if err != nil || (len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &body) != nil) {
+		WriteError(w, http.StatusBadRequest, "invalid_json", "Istek govdesi gecerli JSON degil", nil)
+		return
+	}
+	raw, scheduled := body["scheduled_at"]
+	delete(body, "scheduled_at")
+	if len(body) > 0 {
+		bad := map[string]string{}
+		for k := range body {
+			bad[k] = "desteklenmiyor"
+		}
+		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", bad)
+		return
+	}
+	u, _ := UserFrom(r.Context())
+	var c domain.Campaign
+	if !scheduled {
+		c, err = a.svc.Start(r.Context(), u, id)
+	} else {
+		var s string
+		var at time.Time
+		if json.Unmarshal(raw, &s) != nil {
+			err = &service.ValidationError{Fields: map[string]string{"scheduled_at": "metin olmali"}}
+		} else if at, err = time.Parse(time.RFC3339, s); err != nil {
+			err = &service.ValidationError{Fields: map[string]string{"scheduled_at": "RFC 3339 olmali"}}
+		} else {
+			c, err = a.svc.Schedule(r.Context(), u, id, at)
+		}
+	}
+	if err != nil {
+		writeServiceError(w, a.log, err)
+		return
+	}
+	a.respond(w, r, http.StatusOK, c.ID)
 }
 
 func (a campaignAPI) stop(w http.ResponseWriter, r *http.Request) {

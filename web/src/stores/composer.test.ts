@@ -171,3 +171,13 @@ it('starts and stops with a bodyless POST and takes the returned campaign', asyn
   expect(fn.mock.calls[2]?.[1]?.method).toBe('POST')
   expect(s.campaign?.status).toBe('stopped')
 })
+
+it('sends scheduled_at when scheduling', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'scheduled', version: 4 } }))
+  await s.start('2026-12-05T07:00:00.000Z')
+  expect(fn.mock.calls[1]?.[0]).toBe('/api/campaigns/5/start')
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ scheduled_at: '2026-12-05T07:00:00.000Z' })
+  expect(s.campaign?.status).toBe('scheduled')
+})

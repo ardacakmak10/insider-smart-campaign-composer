@@ -127,3 +127,41 @@ func TestGet_SendTimestamps(t *testing.T) {
 	assert.True(t, got.StoppedAt.Equal(stopped))
 	assert.Nil(t, got.CompletedAt)
 }
+
+func TestSchedule_ApprovedBecomesScheduled(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, pool, 2)
+	when := t0.Add(time.Hour)
+
+	_, err := store.Schedule(ctx, c.ID, owner, when, t0)
+	assert.ErrorIs(t, err, repository.ErrConflict, "the owner never schedules (D2)")
+
+	got, err := store.Schedule(ctx, c.ID, approver, when, t0)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusScheduled, got.Status)
+	require.NotNil(t, got.ScheduledAt)
+	assert.True(t, got.ScheduledAt.Equal(when))
+	assert.Equal(t, c.Version+1, got.Version)
+	evs, _ := store.Events(ctx, c.ID)
+	assert.Equal(t, domain.EventScheduled, evs[len(evs)-1].Type)
+
+	_, err = store.Schedule(ctx, c.ID, approver, when, t0)
+	assert.ErrorIs(t, err, repository.ErrConflict, "only from approved")
+}
+
+func TestStop_ScheduledCancelsAll(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, pool, 3)
+	_, err := store.Schedule(ctx, c.ID, approver, t0.Add(time.Hour), t0)
+	require.NoError(t, err)
+
+	at := t0.Add(time.Minute)
+	got, err := store.Stop(ctx, c.ID, owner, at)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusStopped, got.Status)
+	require.NotNil(t, got.StoppedAt)
+	assert.True(t, got.StoppedAt.Equal(at))
+	assert.Equal(t, map[string]int{"cancelled": 3}, statusCounts(t, pool, c.ID))
+}

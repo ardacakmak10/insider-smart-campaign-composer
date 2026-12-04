@@ -83,6 +83,17 @@ describe('polling while sending (D40)', () => {
     expect(fn).toHaveBeenCalledTimes(2)
   })
 
+  it('also polls while a campaign is scheduled', async () => {
+    const fn = listing(['scheduled'])
+    vi.stubGlobal('fetch', fn)
+    const s = useCampaignsStore()
+    s.startPolling()
+    await s.list()
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(fn).toHaveBeenCalledTimes(2)
+    s.stopPolling()
+  })
+
   it('keeps the status filter of the last list', async () => {
     const fn = listing(['sending'])
     vi.stubGlobal('fetch', fn)

@@ -76,6 +76,7 @@ type Campaign struct {
 	ApprovedAt         *time.Time      `json:"approved_at"`
 	RejectedBy         *int64          `json:"rejected_by"`
 	RejectionReason    *string         `json:"rejection_reason"`
+	ScheduledAt        *time.Time      `json:"scheduled_at"`
 	StartedAt          *time.Time      `json:"started_at"`
 	StoppedAt          *time.Time      `json:"stopped_at"`
 	CompletedAt        *time.Time      `json:"completed_at"`

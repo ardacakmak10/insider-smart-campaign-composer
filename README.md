@@ -57,7 +57,8 @@ make test
 ```
 
 Go testleri (gerçek Postgres'e karşı), frontend tip kontrolü ve frontend testleri container
-içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez.
+içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez. GitHub Actions aynı komutu
+her push ve pull request'te çalıştırır (`.github/workflows/test.yml`).
 
 ```bash
 make smoke
@@ -106,7 +107,7 @@ altında tıklanabilir olarak listelenirler.
    onay butonları pasiftir ve "Kendi kampanyanızı onaylayamazsınız" yazar. Aynı hesapla
    Ayşe'nin "Sepet hatırlatması"nı onaylayabilir.
 
-8. **Gönderimi başlat.** `mehmet@demo` ile onaylanan kampanyada **Gönderimi başlat**'a basın ve
+8. **Gönderimi başlat.** `mehmet@demo` ile onaylanan kampanyada **Şimdi başlat**'a basın ve
    onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
    olacak şekilde gönderir. Kampanya ekranının üstünde canlı panel açılır: durum kartları
    (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi), kanal başına son 60
@@ -131,6 +132,10 @@ altında tıklanabilir olarak listelenirler.
 11. **Durdurma.** Başka bir kampanyayı başlatıp **Gönderimi durdur**'a basın (sahip ya da
     approver). Sıradaki mesajlar iptal edilir; o anda yolda olan birkaç mesaj yine de gidebilir.
     Durdurulan gönderim yeniden başlatılamaz.
+12. **Zamanlama.** Onaylanan bir kampanyada **Gönderim saati**'ni seçip **Zamanla**'ya basın
+    (en fazla 30 gün sonrası). Durum "Zamanlandı" olur; saat gelince worker gönderimi başlatır,
+    açık ekran kendiliğinden "Gönderiliyor"a geçer ve canlı panel açılır. Saat gelmeden
+    **Gönderimi durdur** zamanlamayı iptal eder.
 
 Diğer örnekler: **Prompt injection denemesi** segment üretmez (hata gösterilir), **Karakter
 limiti aşımı** içerik üretir ama hatalı alanları işaretler ve gönderimi engeller, **Onarım
@@ -194,3 +199,6 @@ docker compose down -v && docker compose up -d --build
   kaydedilir); kullanıcı içeriği yeniden üretmelidir.
 - Aynı kampanya iki sekmede açıksa geç kalan sekmenin değişikliği `version_conflict` ile
   reddedilir; sekme kendini otomatik yenilemez, kullanıcı sayfayı yenilemelidir.
+- Zamanlamanın hassasiyeti `SCHEDULE_POLL` kadardır (varsayılan 5 sn): gönderim seçilen saatten
+  birkaç saniye sonra başlayabilir (D60).
+- Zamanlanmış kampanyanın saati değiştirilemez; durdurulup yeniden oluşturulur (D60).

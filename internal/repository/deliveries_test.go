@@ -505,3 +505,95 @@ func TestPausedUntil_ReadsChannelStatus(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.IsZero(), "per channel")
 }
+
+// scheduledCampaign is an sms campaign with n recipients that an approver scheduled for at.
+func scheduledCampaign(t *testing.T, pool *pgxpool.Pool, n int, at time.Time) (repository.CampaignStore, domain.Campaign, int64) {
+	t.Helper()
+	store, c, owner, approver := approvedCampaign(t, pool, n)
+	c, err := store.Schedule(context.Background(), c.ID, approver, at, t0)
+	require.NoError(t, err)
+	return store, c, owner
+}
+
+func TestStartDue_OnlyDue(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	at := t0.Add(10 * time.Second)
+	store, c, _ := scheduledCampaign(t, pool, 2, at)
+	ds := repository.NewDeliveryStore(pool)
+
+	ids, err := ds.StartDue(ctx, at.Add(-time.Second))
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, at.Add(-time.Second), lease, 10)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "nothing is sent before the scheduled time")
+
+	ids, err = ds.StartDue(ctx, at)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{c.ID}, ids)
+	got, err := store.Get(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSending, got.Status)
+	require.NotNil(t, got.StartedAt)
+	assert.True(t, got.StartedAt.Equal(at))
+	evs, _ := store.Events(ctx, c.ID)
+	last := evs[len(evs)-1]
+	assert.Equal(t, domain.EventStarted, last.Type)
+	assert.Nil(t, last.ActorID, "the worker starts it (D57)")
+
+	rows, _, err = ds.Claim(ctx, domain.ChannelSMS, at, lease, 10)
+	require.NoError(t, err)
+	assert.Len(t, rows, 2)
+}
+
+// Review Focus 2.
+func TestStartDue_ConcurrentOneEvent(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	at := t0.Add(time.Second)
+	store, c, _ := scheduledCampaign(t, pool, 1, at)
+	ds := repository.NewDeliveryStore(pool)
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	total := 0
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ids, err := ds.StartDue(ctx, at)
+			assert.NoError(t, err)
+			mu.Lock()
+			total += len(ids)
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	assert.Equal(t, 1, total)
+	evs, _ := store.Events(ctx, c.ID)
+	started := 0
+	for _, e := range evs {
+		if e.Type == domain.EventStarted {
+			started++
+		}
+	}
+	assert.Equal(t, 1, started)
+}
+
+// Review Focus 3.
+func TestStartDue_IgnoresStopped(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	at := t0.Add(time.Second)
+	store, c, owner := scheduledCampaign(t, pool, 2, at)
+	_, err := store.Stop(ctx, c.ID, owner, t0)
+	require.NoError(t, err)
+
+	ids, err := repository.NewDeliveryStore(pool).StartDue(ctx, at.Add(time.Second))
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+	got, _ := store.Get(ctx, c.ID)
+	assert.Equal(t, domain.StatusStopped, got.Status)
+	assert.Equal(t, map[string]int{"cancelled": 2}, statusCounts(t, pool, c.ID))
+}

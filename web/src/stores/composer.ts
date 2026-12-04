@@ -64,7 +64,9 @@ export const useComposerStore = defineStore('composer', () => {
   const approve = () => versioned('/approve')
   const reject = (reason: string) => versioned('/reject', { reason })
   // Baslat ve durdur surume bagli degildir (D55); govde gonderilmez.
-  const start = () => call('/start', { method: 'POST' })
+  // start gonderimi hemen baslatir; scheduledAt (UTC ISO) verilirse zamanlar (D44).
+  const start = (scheduledAt?: string) =>
+    call('/start', scheduledAt ? { method: 'POST', body: JSON.stringify({ scheduled_at: scheduledAt }) } : { method: 'POST' })
   const stop = () => call('/stop', { method: 'POST' })
 
   async function events(): Promise<CampaignEvent[]> {
