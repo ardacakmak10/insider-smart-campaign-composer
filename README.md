@@ -57,7 +57,8 @@ make test
 ```
 
 Go testleri (gerçek Postgres'e karşı), frontend tip kontrolü ve frontend testleri container
-içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez.
+içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez. GitHub Actions aynı komutu
+her push ve pull request'te çalıştırır (`.github/workflows/test.yml`).
 
 ```bash
 make smoke
