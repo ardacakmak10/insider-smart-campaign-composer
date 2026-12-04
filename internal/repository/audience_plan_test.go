@@ -55,9 +55,9 @@ func analyzedDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// Indeks sorgunun bicimine uyar: siralı tarama kapatilinca planlayici
+// Indeks sorgunun bicimine uyar: sirali tarama kapatilinca planlayici
 // customer_events'e yalnizca bu indeksle ulasir. (Kucuk veride planlayici
-// siralı taramayi secebilir; gercek plan spec bolum 14'te.)
+// sirali taramayi secebilir; gercek plan spec bolum 14'te.)
 func TestAudienceQuery_CanUseEventIndex(t *testing.T) {
 	pool := analyzedDB(t)
 	ctx := context.Background()
