@@ -19,22 +19,33 @@ export interface DemoAccount {
   purpose: string
 }
 
+// DemoBrief, arayuzde tiklanabilir ornek brief'tir. Mock modunda yalnizca
+// bunlar cozulur; gercek API modunda hazir metin olarak listelenir (D35).
+export interface DemoBrief {
+  id: string
+  title: string
+  brief: string
+}
+
 // useConfigStore, GET /api/config'ten gelen herkese acik ayarlari tutar.
 export const useConfigStore = defineStore('config', () => {
   const llmMode = ref<LLMMode | null>(null)
   const demoAccounts = ref<DemoAccount[]>([])
   const demoPasswordIsDefault = ref(false)
+  const demoBriefs = ref<DemoBrief[]>([])
 
   async function load(): Promise<void> {
     const cfg = await apiFetch<{
       llm_mode: LLMMode
       demo_accounts?: DemoAccount[]
       demo_password_is_default?: boolean
+      demo_briefs?: DemoBrief[]
     }>('/config')
     llmMode.value = cfg.llm_mode
     demoAccounts.value = cfg.demo_accounts ?? []
     demoPasswordIsDefault.value = cfg.demo_password_is_default === true
+    demoBriefs.value = cfg.demo_briefs ?? []
   }
 
-  return { llmMode, demoAccounts, demoPasswordIsDefault, load }
+  return { llmMode, demoAccounts, demoPasswordIsDefault, demoBriefs, load }
 })

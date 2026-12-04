@@ -1,0 +1,212 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "segment",
+    "unmapped",
+    "campaign_name"
+  ],
+  "properties": {
+    "segment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conditions"
+      ],
+      "properties": {
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        }
+      }
+    },
+    "unmapped": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/unmapped"
+      }
+    },
+    "campaign_name": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "item": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/attribute"
+        },
+        {
+          "$ref": "#/$defs/event"
+        },
+        {
+          "$ref": "#/$defs/group"
+        }
+      ]
+    },
+    "condition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/attribute"
+        },
+        {
+          "$ref": "#/$defs/event"
+        }
+      ]
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "field",
+        "op",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "attribute"
+          ]
+        },
+        "field": {
+          "type": "string",
+          "enum": [
+            "city",
+            "language",
+            "age",
+            "membership_days"
+          ]
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "eq",
+            "neq",
+            "in",
+            "not_in",
+            "gte",
+            "lte",
+            "between"
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "event",
+        "mode",
+        "within_days",
+        "min_count"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "event"
+          ]
+        },
+        "event": {
+          "type": "string",
+          "enum": [
+            "product_view",
+            "cart_add",
+            "purchase"
+          ]
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "did",
+            "did_not"
+          ]
+        },
+        "within_days": {
+          "type": "integer"
+        },
+        "min_count": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "any_of"
+      ],
+      "properties": {
+        "any_of": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        }
+      }
+    },
+    "unmapped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "phrase",
+        "reason",
+        "suggestion"
+      ],
+      "properties": {
+        "phrase": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "suggestion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/attribute"
+            },
+            {
+              "$ref": "#/$defs/event"
+            },
+            {
+              "$ref": "#/$defs/group"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

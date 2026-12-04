@@ -145,3 +145,52 @@ func TestLoad_TimezoneDefaultsToIstanbul(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "TIMEZONE")
 }
+
+func TestLoad_LLMDefaults(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "low", c.LLM.SegmentEffort)
+	assert.Equal(t, "medium", c.LLM.ContentEffort)
+	assert.Equal(t, 2, c.LLM.MaxRetries)
+	assert.Equal(t, 120*time.Second, c.LLM.Timeout)
+	assert.False(t, c.LLM.ServerFallback)
+}
+
+func TestLoad_LLMSettings(t *testing.T) {
+	c, err := config.Load(env(map[string]string{
+		"LLM_SEGMENT_EFFORT": "high", "LLM_CONTENT_EFFORT": "max", "LLM_MAX_RETRIES": "0",
+		"LLM_TIMEOUT": "30s", "ANTHROPIC_SERVER_FALLBACK": "true",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, "high", c.LLM.SegmentEffort)
+	assert.Equal(t, "max", c.LLM.ContentEffort)
+	assert.Equal(t, 0, c.LLM.MaxRetries, "0 turns SDK retries off")
+	assert.Equal(t, 30*time.Second, c.LLM.Timeout)
+	assert.True(t, c.LLM.ServerFallback)
+}
+
+func TestLoad_RejectsBadLLMSettings(t *testing.T) {
+	cases := map[string]string{
+		"LLM_SEGMENT_EFFORT": "extreme",
+		"LLM_CONTENT_EFFORT": "LOW!",
+		"LLM_MAX_RETRIES":    "6",
+	}
+	for name, v := range cases {
+		_, err := config.Load(env(map[string]string{name: v}))
+		require.Error(t, err, name)
+		assert.Contains(t, err.Error(), name)
+	}
+	_, err := config.Load(env(map[string]string{"LLM_MAX_RETRIES": "-1"}))
+	assert.ErrorContains(t, err, "LLM_MAX_RETRIES")
+}
+
+func TestConfig_LogValueShowsLLMSettingsNotKey(t *testing.T) {
+	c, err := config.Load(env(map[string]string{"ANTHROPIC_API_KEY": "sk-secret-123"}))
+	require.NoError(t, err)
+	var buf bytes.Buffer
+	slog.New(slog.NewJSONHandler(&buf, nil)).Info("cfg", "config", c)
+	assert.Contains(t, buf.String(), `"llm_segment_effort":"low"`)
+	assert.Contains(t, buf.String(), `"llm_content_effort":"medium"`)
+	assert.Contains(t, buf.String(), `"llm_server_fallback":false`)
+	assert.NotContains(t, buf.String(), "sk-secret-123")
+}

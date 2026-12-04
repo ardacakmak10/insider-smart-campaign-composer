@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
@@ -48,4 +49,13 @@ func (s *AudienceService) Count(ctx context.Context, v segment.Valid, channels [
 		aud.Channels[ch] = counts[ch]
 	}
 	return aud, nil
+}
+
+// PlaceholderLengths icerik limit kontrolu icin segment kitlesindeki en uzun
+// placeholder degerlerini doner (D20).
+func (s *AudienceService) PlaceholderLengths(ctx context.Context, v segment.Valid) (content.Lengths, error) {
+	if v.IsZero() {
+		return content.Lengths{}, &ValidationError{Fields: map[string]string{"segment": "dogrulanmis segment yok"}}
+	}
+	return s.store.PlaceholderLengths(ctx, segment.Compile(v, s.clk.Now(), s.loc))
 }

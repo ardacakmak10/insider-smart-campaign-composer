@@ -585,3 +585,24 @@ mock-provider (healthz) → worker
   gösteriliyordu. Seed'de bir müşterinin bir yıldaki olay sayısı bunun çok altında; 1000
   gerçekçi her brief'i kapsar ve LLM'in uydurduğu büyük sayıyı onarım adımına düşürür.
 - **Tetikleyen:** Plan 03 son incelemesi (Minor 4). Kullanıcı onayladı.
+
+## D50. `max_tokens` küçültüldü; erken biten stream ağ hatasıdır
+- **Kural 1:** İlk deneme / tek retry `max_tokens` değerleri segment için 4000 / 8000, içerik için
+  8000 / 16000'dir. `LLM_TIMEOUT` (varsayılan 120 sn) bütün stream'i kapsar ve `max_tokens`'tan
+  önce gelir.
+- **Neden:** Eski değerlerle (8000/16000, 16000/32000) ilk deneme bile kaçak bir üretimde
+  `max_tokens`'a ulaşmadan timeout'a düşerdi. SMS + e-posta çıktısı ve düşünme birkaç bin token'ı
+  geçmez; daha düşük limit geçerli cevabı kesme riski taşır.
+- **Bilinen açık:** Saniyede 50–100 çıktı token'ı varsayımıyla (ölçülmedi) ilk deneme 120 sn'ye
+  sığar, ama retry sığmayabilir: içerik retry'ı 16000 token için 160–320 sn, segment retry'ı
+  8000 token için 80–160 sn sürer. Model yavaşsa retry `llm_timeout` ile biter ve kullanıcı bunu
+  görür. Timeout'u büyütmek (ör. 300 sn) bekleme süresini en kötü durumda 3 × timeout'a çıkardığı
+  için seçilmedi. Değerler gerçek modelle ölçülünce ayarlanmalı (D34).
+- **Kural 2:** `message_stop` gelmeden biten stream `ErrUnavailable` (aktarım hatası) sayılır;
+  yarım metin model çıktısı olarak ayrıştırılmaz.
+- **Neden:** SDK, bağlantı temiz kapanırsa (proxy veya load balancer idle-close) hata vermez.
+  Yarım JSON `invalid_json` sayılıp tek onarım hakkı bir ağ hatasına harcanıyordu.
+- **Ek:** Brief'teki `<`/`>` kaçışlandığı için (D17) iki system prompt modele `&lt;`/`&gt;`'nin
+  `<`/`>` anlamına geldiğini ve çıktıya entity yazmamasını söyler; prompt sürümleri `-v2` oldu.
+  Aksi halde model `&gt;`'yi mesaja kopyalayabilir ve müşteri onu olduğu gibi görürdü.
+- **Tetikleyen:** Plan 04 son incelemesi (Important 1, 2; Minor 1). Kullanıcı onayladı.

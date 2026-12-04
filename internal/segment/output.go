@@ -2,12 +2,20 @@ package segment
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
 
 // MaxCampaignNameRunes kampanya adinin en fazla karakter (rune) sayisidir.
 const MaxCampaignNameRunes = 100
+
+// unmapped listesinin sinirlari: LLM ciktisi ve onay ekrani makul boyutta kalsin.
+const (
+	MaxUnmapped    = 10
+	MaxPhraseRunes = 200
+	MaxReasonRunes = 300
+)
 
 // Unmapped LLM'in katalogla eslestiremedigi bir ifadedir (D5). Suggestion
 // gecerli bir oneri ya da nil'dir; gecersiz oneri dusurulur ama ifade kalir.
@@ -77,6 +85,10 @@ func parseUnmapped(raw json.RawMessage, errs *Errors) ([]Unmapped, []DroppedSugg
 	}
 	var entries []json.RawMessage
 	_ = json.Unmarshal(raw, &entries)
+	if len(entries) > MaxUnmapped {
+		errs.add(path, CodeTooMany, fmt.Sprintf("unmapped has at most %d entries", MaxUnmapped))
+		return nil, nil
+	}
 
 	out := make([]Unmapped, 0, len(entries))
 	var dropped []DroppedSuggestion
@@ -94,8 +106,8 @@ func parseUnmapped(raw json.RawMessage, errs *Errors) ([]Unmapped, []DroppedSugg
 			}
 		}
 		var u Unmapped
-		u.Phrase = nonEmptyString(obj, epath, "phrase", errs)
-		u.Reason = nonEmptyString(obj, epath, "reason", errs)
+		u.Phrase = boundedString(obj, epath, "phrase", MaxPhraseRunes, errs)
+		u.Reason = boundedString(obj, epath, "reason", MaxReasonRunes, errs)
 
 		spath := key(epath, "suggestion")
 		sraw, present := obj["suggestion"]
@@ -138,6 +150,16 @@ func parseCampaignName(raw json.RawMessage, errs *Errors) string {
 		errs.add(path, CodeTooMany, "campaign_name has at most 100 characters")
 	}
 	return name
+}
+
+// boundedString bos olmayan ve en fazla maxRunes rune'luk bir string okur.
+func boundedString(obj map[string]json.RawMessage, path, k string, maxRunes int, errs *Errors) string {
+	before := len(*errs)
+	s := nonEmptyString(obj, path, k, errs)
+	if len(*errs) == before && utf8.RuneCountInString(s) > maxRunes {
+		errs.add(key(path, k), CodeOutOfRange, fmt.Sprintf("%s has at most %d characters", k, maxRunes))
+	}
+	return s
 }
 
 func nonEmptyString(obj map[string]json.RawMessage, path, k string, errs *Errors) string {

@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sms_body",
+    "email_subject",
+    "email_body"
+  ],
+  "properties": {
+    "sms_body": {
+      "type": "string"
+    },
+    "email_subject": {
+      "type": "string"
+    },
+    "email_body": {
+      "type": "string"
+    }
+  }
+}

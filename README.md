@@ -21,6 +21,12 @@ Arayüz: <http://localhost:8000>. Aynı komut `make up` ile de çalışır; durd
 çalışır; arayüzün başlığında `Mock LLM modu` etiketi görünür. Ayarları değiştirmek için
 `.env.example`'ı `.env` olarak kopyalayın.
 
+`ANTHROPIC_API_KEY` verilirse gerçek Claude API kullanılır (varsayılan model
+`claude-opus-5-5`). İlgili ayarlar `.env.example`'da: `LLM_SEGMENT_EFFORT` (`low`),
+`LLM_CONTENT_EFFORT` (`medium`), `LLM_MAX_RETRIES` (yalnızca SDK'nın retry'ı, `2`),
+`LLM_TIMEOUT` (`120s`), `ANTHROPIC_SERVER_FALLBACK` (beta, varsayılan kapalı). Mock modunda
+yalnızca örnek brief'ler çözülür; liste `GET /api/config` yanıtındaki `demo_briefs` alanındadır.
+
 ### Demo hesapları
 
 İlk açılışta `seed` servisi dört demo hesabı ve yaklaşık 5.000 müşteri (davranış olaylarıyla)
@@ -111,3 +117,8 @@ docker compose down -v && docker compose up -d --build
   `make reseed` veriyi tazeler (D27).
 - LLM'in segment JSON'unda aynı anahtar iki kez yazılırsa sonuncusu geçerli olur. Doğrulanan ve
   çalıştırılan değer aynıdır; yalnızca belirsiz çıktı hata olarak bildirilmez.
+- Sunucu tarafı fallback (`ANTHROPIC_SERVER_FALLBACK`) stream'in ortasında devreye girerse iki
+  modelin metni birleşebilir; bu durum test edilmedi. Bu yüzden varsayılan olarak kapalıdır.
+- `max_tokens` limitleri (segment 4000/8000, içerik 8000/16000) gerçek modelin hızı ölçülmeden,
+  tahminle seçildi. Model yavaşsa kesik cevaptan sonraki retry 120 sn'lik timeout'a takılabilir;
+  kullanıcı o zaman `llm_timeout` görür (D50).

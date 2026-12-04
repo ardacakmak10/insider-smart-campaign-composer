@@ -31,3 +31,23 @@ it('load reads whether the demo password is the default', async () => {
   await store.load()
   expect(store.demoPasswordIsDefault).toBe(true)
 })
+
+it('load reads the demo briefs and defaults to an empty list', async () => {
+  const brief = { id: 'normal', title: 'Normal', brief: 'Son 30 gun...' }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ llm_mode: 'mock', demo_briefs: [brief] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ))
+  const store = useConfigStore()
+  expect(store.demoBriefs).toEqual([])
+  await store.load()
+  expect(store.demoBriefs).toEqual([brief])
+
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ llm_mode: 'anthropic' }), { status: 200, headers: { 'Content-Type': 'application/json' } }),
+  ))
+  await store.load()
+  expect(store.demoBriefs).toEqual([])
+})
