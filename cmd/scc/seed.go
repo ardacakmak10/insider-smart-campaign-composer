@@ -48,7 +48,10 @@ func runSeed(ctx context.Context, cfg config.Config, log *slog.Logger, reset boo
 		service.NewSegmentGenerator(demo, clk), service.NewContentGenerator(demo, clk), clk, log)
 	n, err := campaigns.Seed(ctx, svc, repository.NewUserStore(pool), store)
 	if err != nil {
-		return err
+		// Demo kampanyalar istege baglidir; yazilamamasi uygulamanin acilmasini
+		// engellemez. Tipik neden: eski bir seed'in musteri verisi (make reseed).
+		log.Warn("seed: demo kampanyalar yazilamadi (yenilemek icin: make reseed)", "error", err)
+		return nil
 	}
 	if n == 0 {
 		log.Info("seed: kampanyalar zaten var")
