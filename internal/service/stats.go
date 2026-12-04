@@ -57,7 +57,7 @@ func (s *StatsService) Get(ctx context.Context, id int64) (domain.CampaignStats,
 		}
 		avg := 0.0
 		if window > 0 {
-			avg = float64(sum) / float64(window)
+			avg = float64(sum) / window
 		}
 		out.Channels = append(out.Channels, domain.ChannelStats{
 			Channel: ch.Channel, PerSecond: ch.PerSecond, AvgPerSec: avg, LimitPerSec: s.ratePerSec,
@@ -74,12 +74,14 @@ func (s *StatsService) Get(ctx context.Context, id int64) (domain.CampaignStats,
 	return out, nil
 }
 
-// windowSeconds ortalamanin paydasidir: baslangictan beri gecen tam saniye, en fazla 60.
-func windowSeconds(started *time.Time, now time.Time) int {
-	if started == nil {
+// windowSeconds ortalamanin paydasidir: baslangictan beri gecen sure (kesirli), en
+// fazla 60 sn. Pay suren saniyedeki gonderimleri de icerdigi icin payda da kesirli olur;
+// ilk saniyede paydanin 1'den kucuk olmasi ortalamayi sisirmesin diye en az 1'dir.
+func windowSeconds(started *time.Time, now time.Time) float64 {
+	if started == nil || !now.After(*started) {
 		return 0
 	}
-	return min(int(now.Sub(*started)/time.Second), repository.StatsWindow)
+	return min(max(now.Sub(*started).Seconds(), 1), repository.StatsWindow)
 }
 
 func maskRecipient(channel, to string) string {

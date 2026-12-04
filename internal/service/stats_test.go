@@ -105,3 +105,14 @@ func TestStats_EndedAtFromStop(t *testing.T) {
 	assert.True(t, got.EndedAt.Equal(campNow.Add(time.Minute)))
 	assert.Equal(t, got.Total, got.Cancelled)
 }
+
+// Final review, Important 2: the current partial second must not push the average above the rate.
+func TestStats_AverageUsesFractionalElapsed(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.started(t)
+	e.clk.Advance(1500 * time.Millisecond)
+	e.markSent(t, c.ID, 3, campNow.Add(time.Second))
+	got, err := e.stats().Get(context.Background(), c.ID)
+	require.NoError(t, err)
+	assert.InDelta(t, 2.0, got.Channels[0].AvgPerSec, 1e-9, "3 sent over 1.5 s")
+}

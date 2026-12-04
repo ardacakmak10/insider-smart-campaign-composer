@@ -725,8 +725,9 @@ mock-provider (healthz) → worker
   60 sn'nin saniye saniye `sent` sayısı, ortalama ve limit, `channel_status` (D38) ve en yeni 20
   hata (alıcı maskeli, D23). Spec'teki ayrı `GET /campaigns/{id}/errors` ucu yazılmadı: son hatalar
   zaten özetin içinde gelir, ayrı uç aynı veriyi ikinci kez sunardı.
-- **Ortalama:** Son 60 sn'deki gönderim, başlangıçtan beri geçen süreye (en fazla 60 sn) bölünür.
-  Yeni başlamış kampanyada payda 0 ise ortalama 0'dır.
+- **Ortalama:** Son 60 sn'deki gönderim, başlangıçtan beri geçen kesirli süreye bölünür (en az 1,
+  en fazla 60 sn). Payda tam saniye olsaydı ilk saniyelerde ortalama limitin üstünde görünürdü.
+  Henüz hiç süre geçmediyse ortalama 0'dır.
 - **Akış:** İlk olay tam özettir (D24), sonra her saniye yenisi gelir. Gönderim bitince
   (`completed`, ya da `stopped` ve yolda mesaj kalmadı) son özet gönderilir; akış DB'yi sorgulamayı
   bırakır ve istemci gidene kadar yalnızca heartbeat ile açık kalır. Bağlantı koparsa tarayıcının
