@@ -690,15 +690,18 @@ Aggregate (actual time=3.864..3.866 rows=1 loops=1)
                     ->  Bitmap Index Scan on customers_city_idx (rows=2046 loops=1)
               ->  Hash (actual time=2.623..2.623 rows=2787 loops=1)
                     ->  Seq Scan on customer_events e (actual time=0.005..2.374 rows=2787 loops=1)
-                          Filter: ((occurred_at < as_of) AND (type = 'cart_add') AND (occurred_at >= as_of - '30 days'))
+                          Filter: ((occurred_at < as_of) AND (type = 'cart_add') AND (occurred_at >= as_of - '720:00:00'))
                           Rows Removed by Filter: 27263
         ->  Index Only Scan using customer_events_customer_type_time_idx on customer_events e_1
               (actual time=0.001..0.001 rows=0 loops=704)
-              Index Cond: ((customer_id = c.id) AND (type = 'purchase') AND (occurred_at >= as_of - '30 days') AND (occurred_at < as_of))
+              Index Cond: ((customer_id = c.id) AND (type = 'purchase') AND (occurred_at >= as_of - '720:00:00') AND (occurred_at < as_of))
 Planning Time: 0.497 ms
 Execution Time: 3.914 ms
 ```
-(Zaman damgaları okunabilirlik için `as_of` olarak kısaltıldı; buffer satırları çıkarıldı.)
+(Zaman damgaları okunabilirlik için `as_of` olarak kısaltıldı; buffer satırları çıkarıldı.
+"N gün" her zaman N × 24 saat olarak derlenir (`make_interval(hours => N * 24)`): takvim günüyle
+çıkarma, oturumun saat dilimi yaz saati uyguluyorsa pencereyi 1 saat kaydırır
+(`TestAudience_EventWindowIgnoresSessionDST`). Bu değişiklikten sonra plan ve satır sayıları aynı.)
 
 **Beklenen planla karşılaştırma:**
 - `customers` için `city` index'i kullanılıyor (bitmap scan): beklendiği gibi.

@@ -26,7 +26,11 @@ var stringColumns = map[string]string{
 // Compile dogrulanmis bir segmenti parametreli SQL'e derler. Yas, as_of'un
 // loc'taki takvim gunune gore hesaplanir (bugun dogum gunu olan o yasa
 // girmis sayilir); uyelik gunu ve olay penceresi as_of anina goredir. Olay
-// penceresi [as_of - within_days gun, as_of) araligidir.
+// penceresi [as_of - within_days * 24 saat, as_of) araligidir.
+//
+// "N gun" her zaman N * 24 saattir: make_interval(days => N) timestamptz'den
+// oturumun saat dilimine gore cikarilir ve yaz saati gecisinde 1 saat kayar.
+// hours bileseni saat diliminden bagimsizdir.
 func Compile(v Valid, asOf time.Time, loc *time.Location) Query {
 	b := &builder{args: []any{asOf, asOf.In(loc).Format(time.DateOnly)}}
 	parts := make([]string, 0, len(v.seg.Conditions))
@@ -107,16 +111,16 @@ func (b *builder) age(op string, n int) string {
 // membership: en az N gunluk uye = as_of - N gunde ya da once kayit olmus.
 func (b *builder) membership(op string, n int) string {
 	if op == OpGte {
-		return "c.created_at <= $1::timestamptz - make_interval(days => " + b.arg(n) + "::int)"
+		return "c.created_at <= $1::timestamptz - make_interval(hours => " + b.arg(n) + "::int * 24)"
 	}
-	return "c.created_at > $1::timestamptz - make_interval(days => " + b.arg(n) + "::int + 1)"
+	return "c.created_at > $1::timestamptz - make_interval(hours => (" + b.arg(n) + "::int + 1) * 24)"
 }
 
 // event: min_count null ya da 1 ise EXISTS (en az bir olay ile ayni anlam,
 // sayim yapmadan); daha buyukse alt sorgudaki sayim. did_not -> NOT EXISTS.
 func (b *builder) event(c Condition) string {
 	sub := "FROM customer_events e WHERE e.customer_id = c.id AND e.type = " + b.arg(c.Event) +
-		" AND e.occurred_at >= $1::timestamptz - make_interval(days => " + b.arg(c.WithinDays) + "::int)" +
+		" AND e.occurred_at >= $1::timestamptz - make_interval(hours => " + b.arg(c.WithinDays) + "::int * 24)" +
 		" AND e.occurred_at < $1::timestamptz"
 	switch {
 	case c.Mode == ModeDidNot:

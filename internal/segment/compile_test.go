@@ -25,9 +25,9 @@ func mustLoc(t *testing.T, name string) *time.Location {
 
 const exampleWhere = `c.city = $3` +
 	` AND EXISTS (SELECT 1 FROM customer_events e WHERE e.customer_id = c.id AND e.type = $4` +
-	` AND e.occurred_at >= $1::timestamptz - make_interval(days => $5::int) AND e.occurred_at < $1::timestamptz)` +
+	` AND e.occurred_at >= $1::timestamptz - make_interval(hours => $5::int * 24) AND e.occurred_at < $1::timestamptz)` +
 	` AND NOT EXISTS (SELECT 1 FROM customer_events e WHERE e.customer_id = c.id AND e.type = $6` +
-	` AND e.occurred_at >= $1::timestamptz - make_interval(days => $7::int) AND e.occurred_at < $1::timestamptz)`
+	` AND e.occurred_at >= $1::timestamptz - make_interval(hours => $7::int * 24) AND e.occurred_at < $1::timestamptz)`
 
 func TestCompile_ExampleBrief(t *testing.T) {
 	v := requireValid(t, []byte(exampleSegment))
@@ -65,7 +65,7 @@ func TestCompile_ValuesNeverAppearInSQL(t *testing.T) {
 	for _, w := range []string{
 		"c", "e", "city", "language", "birth_date", "created_at", "id", "customer_id", "type", "occurred_at",
 		"customer_events", "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "EXISTS", "ANY", "ALL",
-		"count", "make_interval", "days", "years", "int", "date", "timestamptz",
+		"count", "make_interval", "hours", "years", "int", "date", "timestamptz",
 	} {
 		sqlWords[w] = true
 	}
@@ -75,10 +75,10 @@ func TestCompile_ValuesNeverAppearInSQL(t *testing.T) {
 		for _, w := range wordRe.FindAllString(q.Where, -1) {
 			assert.True(t, sqlWords[w], "SQL'de beklenmeyen kelime %q: %s", w, q.Where)
 		}
-		// $n disindaki tek sayi "SELECT 1" ve "+ 1" sabitleridir.
+		// $n disindaki sayilar "SELECT 1", "+ 1" ve "* 24" sabitleridir.
 		rest := placeholder.ReplaceAllString(q.Where, "$$")
 		for _, d := range digitsRe.FindAllString(rest, -1) {
-			assert.Equal(t, "1", d, q.Where)
+			assert.Contains(t, []string{"1", "24"}, d, q.Where)
 		}
 	}
 }
