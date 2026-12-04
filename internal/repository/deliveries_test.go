@@ -449,3 +449,41 @@ func TestSettle_RetryAfterStopCancels(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, map[string]int{domain.DeliveryCancelled: 2}, statusCounts(t, pool, c.ID))
 }
+
+// Final review, Important 3: ClaimHeld claims only while the given backend
+// holds the channel's advisory lock.
+func TestClaimHeld_OnlyWhileLockHeld(t *testing.T) {
+	ctx := context.Background()
+	url, pool := lockDB(t)
+	_, c := sending(t, pool, 3)
+	ds := repository.NewDeliveryStore(pool)
+
+	l, ok, err := repository.TryChannelLock(ctx, url, domain.ChannelSMS)
+	require.NoError(t, err)
+	require.True(t, ok)
+	other, ok, err := repository.TryChannelLock(ctx, url, domain.ChannelEmail)
+	require.NoError(t, err)
+	require.True(t, ok)
+	t.Cleanup(func() { _ = other.Release(ctx) })
+
+	rows, _, err := ds.ClaimHeld(ctx, other.PID(), domain.ChannelSMS, t0, lease, 1)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "the email lock does not allow claiming sms")
+	rows, _, err = ds.ClaimHeld(ctx, l.PID(), domain.ChannelSMS, t0, lease, 1)
+	require.NoError(t, err)
+	assert.Len(t, rows, 1)
+
+	pid := l.PID()
+	_, err = pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, int32(pid))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		var n int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, int32(pid)).Scan(&n))
+		return n == 0
+	}, 5*time.Second, 10*time.Millisecond)
+	rows, skipped, err := ds.ClaimHeld(ctx, pid, domain.ChannelSMS, t0, lease, 10)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "a terminated lock backend claims nothing")
+	assert.Zero(t, skipped)
+	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryPending: 2}, statusCounts(t, pool, c.ID))
+}

@@ -101,7 +101,9 @@ func (d *Dispatcher) Tick(ctx context.Context) (time.Duration, error) {
 		}
 		return d.cfg.IdlePoll, nil
 	}
-	rows, skipped, err := d.store.Claim(ctx, d.cfg.Channel, now, d.cfg.Delivery.LeaseDuration, n)
+	// Claim lock'u ayni transaction'da dogrular: lock baglantisi koptuysa
+	// Alive kontrolunu beklemeden hicbir satir alinmaz (D9).
+	rows, skipped, err := d.store.ClaimHeld(ctx, d.lock.PID(), d.cfg.Channel, now, d.cfg.Delivery.LeaseDuration, n)
 	if err != nil {
 		return d.cfg.IdlePoll, err
 	}

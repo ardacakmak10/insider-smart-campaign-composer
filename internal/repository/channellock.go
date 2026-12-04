@@ -34,6 +34,10 @@ func TryChannelLock(ctx context.Context, databaseURL, channel string) (*ChannelL
 	return &ChannelLock{conn: conn, channel: channel}, true, nil
 }
 
+// PID lock'u tutan sunucu surecinin id'sidir; ClaimHeld bununla claim'in
+// lock sahibince yapildigini dogrular.
+func (l *ChannelLock) PID() uint32 { return l.conn.PgConn().PID() }
+
 // Alive baglantinin hala acik oldugunu dogrular. Hata, lock'un kaybedildigi
 // sayilir: dispatcher claim etmeyi birakir.
 func (l *ChannelLock) Alive(ctx context.Context) error {

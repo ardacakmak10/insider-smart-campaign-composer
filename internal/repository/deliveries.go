@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -44,6 +45,11 @@ type DeliveryStore interface {
 	// (in_flight ve locked_until < now). Satirlar FOR UPDATE SKIP LOCKED ile
 	// alinir: iki claimer ayni satiri almaz.
 	Claim(ctx context.Context, channel string, now time.Time, lease time.Duration, n int) (rows []Claimed, skipped int, err error)
+	// ClaimHeld Claim'dir; ek olarak ayni transaction'da holder surecinin
+	// kanalin advisory lock'unu hala tuttugunu dogrular. Tutmuyorsa (baglanti
+	// koptu, lock baska worker'a gecti) hicbir sey yapmadan bos doner (D9).
+	// Dispatcher her zaman bunu kullanir; Claim testler ve araclar icindir.
+	ClaimHeld(ctx context.Context, holder uint32, channel string, now time.Time, lease time.Duration, n int) (rows []Claimed, skipped int, err error)
 	// Sonuc yazanlarin hepsi WHERE id AND claim_id AND status = in_flight
 	// kosuludur; eslesme yoksa false doner ve hicbir sey yazilmaz. MarkRetry ve
 	// Reschedule429 kampanya durdurulduysa satiri pending yerine cancelled yapar.
@@ -81,10 +87,41 @@ const claimableSQL = `SELECT d.id FROM deliveries d
 	LIMIT $3
 	FOR UPDATE OF d SKIP LOCKED`
 
+// lockHeldSQL: $1 surecinin bu veritabaninda $2 kanalinin dispatch lock'unu
+// tuttugu. bigint advisory lock pg_locks'ta classid (ust 32 bit) ve objid
+// (alt 32 bit) olarak gorunur; objsubid 1'dir.
+const lockHeldSQL = `SELECT EXISTS (SELECT 1 FROM pg_locks
+	WHERE locktype = 'advisory' AND granted AND pid = $1 AND objsubid = 1
+	  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+	  AND classid = ((hashtext('dispatch:' || $2)::bigint >> 32) & 4294967295)::oid
+	  AND objid = (hashtext('dispatch:' || $2)::bigint & 4294967295)::oid)`
+
 func (s *deliveryStore) Claim(ctx context.Context, channel string, now time.Time, lease time.Duration, n int) ([]Claimed, int, error) {
+	return s.claim(ctx, 0, channel, now, lease, n)
+}
+
+func (s *deliveryStore) ClaimHeld(ctx context.Context, holder uint32, channel string, now time.Time, lease time.Duration, n int) ([]Claimed, int, error) {
+	if holder == 0 {
+		return nil, 0, errors.New("ClaimHeld: lock sahibi yok")
+	}
+	return s.claim(ctx, holder, channel, now, lease, n)
+}
+
+// claim holder 0 degilse once lock'un hala onda oldugunu dogrular. Kontrol ile
+// commit arasindaki pencere milisaniyelerdir; Alive kontrolunun 1 sn'si degil.
+func (s *deliveryStore) claim(ctx context.Context, holder uint32, channel string, now time.Time, lease time.Duration, n int) ([]Claimed, int, error) {
 	var out []Claimed
 	var skipped int
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if holder != 0 {
+			var held bool
+			if err := tx.QueryRow(ctx, lockHeldSQL, int64(holder), channel).Scan(&held); err != nil {
+				return err
+			}
+			if !held {
+				return nil
+			}
+		}
 		// Onaydan sonra iznini geri ceken musteriye mesaj gitmez (D7).
 		tag, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'skipped_no_consent', locked_until = NULL, updated_at = $2
 			WHERE id IN (`+claimableWithoutConsent+`)`, channel, now, n)

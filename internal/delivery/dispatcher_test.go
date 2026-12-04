@@ -524,9 +524,20 @@ func TestDispatcher_LostLockStopsClaiming(t *testing.T) {
 		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&pid))
 	_, err := w.pool.Exec(context.Background(), `SELECT pg_terminate_backend($1)`, pid)
 	require.NoError(t, err)
-	w.clk.Advance(2 * time.Second)
+	require.Eventually(t, func() bool {
+		var n int
+		require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&n))
+		return n == 0
+	}, 5*time.Second, 10*time.Millisecond)
 
+	// Final review, Important 3: within the liveness-check interval (no clock
+	// jump) the claim itself must see that the lock is gone.
 	before := len(w.sent(t))
+	_, err = d1.Tick(context.Background())
+	require.NoError(t, err)
+	d1.Wait()
+	assert.Equal(t, before, len(w.sent(t)), "a dispatcher that lost its lock claims nothing, even before its next liveness check")
+	w.clk.Advance(2 * time.Second)
 	w.tick(t, d1)
 	assert.Equal(t, before, len(w.sent(t)), "a dispatcher that lost its lock stops claiming")
 
