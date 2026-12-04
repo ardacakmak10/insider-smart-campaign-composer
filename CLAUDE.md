@@ -48,7 +48,7 @@ kuralın dışındadır.
 
 Türkçe kullanıcı metni ve Türkçe veri yalnızca UTF-8 veri dosyalarında durur:
 `web/src/i18n/tr.json` (arayüz metinleri, `t()` ile; API hataları `errors.<code>` anahtarından),
-`internal/seed/data/`, `internal/domain/data/`, `internal/segment/data/` ve test beklentileri için
+`internal/seed/data/`, `internal/domain/data/`, `internal/segment/data/`, `internal/content/data/`, `internal/llm/fake/data/` ve test beklentileri için
 `internal/segment/testdata/`. Go testinde Türkçe bir değer gerekirse kaçışla
 yazılır (`"\u0130stanbul"`).
 
