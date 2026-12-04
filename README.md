@@ -21,6 +21,27 @@ Arayüz: <http://localhost:8000>. Aynı komut `make up` ile de çalışır; durd
 çalışır; arayüzün başlığında `Mock LLM modu` etiketi görünür. Ayarları değiştirmek için
 `.env.example`'ı `.env` olarak kopyalayın.
 
+### Demo hesapları
+
+İlk açılışta `seed` servisi dört demo hesabı ve yaklaşık 5.000 müşteri (davranış olaylarıyla)
+yazar. Tüm hesapların şifresi `demo1234`'tür (`.env`'de `SEED_DEMO_PASSWORD` ile
+değiştirilebilir). Giriş ekranında hesaba tıklamak e-posta alanını doldurur.
+
+| Hesap | Rol | Ne için |
+|---|---|---|
+| `ayse@demo` | Editör | Kampanya oluşturur ve onaya gönderir. |
+| `can@demo` | Editör | Başkasının kampanyasını düzenleyemediğini görmek için. |
+| `mehmet@demo` | Onaylayıcı | Onaylar veya reddeder, gönderimi başlatır. |
+| `zeynep@demo` | Editör + Onaylayıcı (takım lideri) | Kendi kampanyasını onaylayamadığını (four-eyes) görmek için. |
+
+Seed her açılışta çalışır ama veri varsa dokunmaz. Müşteri olayları seed'in çalıştığı güne göre
+dağılır ("son 30 gün" gibi pencereler o güne göredir). Veriyi silip yeniden yazmak için (oturumlar
+da kapanır):
+
+```bash
+make reseed
+```
+
 ## Testler
 
 ```bash

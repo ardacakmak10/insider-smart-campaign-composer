@@ -46,6 +46,11 @@ Kod dosyalarında (Go, TS, Vue, SQL, YAML, Makefile, shell, `.env.example`) Tür
 yazılır (`olustu`, `gecersiz`), `→` yerine `->`, `§` yerine `bolum`. Markdown dokümanları bu
 kuralın dışındadır.
 
+Türkçe kullanıcı metni ve Türkçe veri yalnızca UTF-8 veri dosyalarında durur:
+`web/src/i18n/tr.json` (arayüz metinleri, `t()` ile; API hataları `errors.<code>` anahtarından),
+`internal/seed/data/` ve `internal/domain/data/`. Go testinde Türkçe bir değer gerekirse kaçışla
+yazılır (`"\u0130stanbul"`).
+
 ## Testler
 
 - TDD: önce testi yaz, düştüğünü gör, sonra kodu yaz.

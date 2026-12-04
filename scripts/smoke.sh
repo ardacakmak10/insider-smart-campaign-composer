@@ -73,6 +73,40 @@ case "$big" in
   *) fail "buyuk govde: $(printf '%s' "$big" | tail -n 1) $(printf '%s' "$big" | head -c 80)" ;;
 esac
 
+# --- guvenlik basliklari ---
+CSP="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+for p in / /campaigns/5 /api/config; do
+  got=$(curl -s -D - -o /dev/null "$BASE$p" | tr -d '\r' | grep -i '^content-security-policy:' | cut -d' ' -f2-)
+  [ "$got" = "$CSP" ] && pass "CSP basligi birebir ($p)" || fail "CSP ($p): $got"
+done
+
+# --- giris akisi ---
+JAR=$(mktemp)
+login_body() { printf '{"email":"%s","password":"%s"}' "$1" "$2"; }
+code=$(curl -s -o /dev/null -w '%{http_code}' -c "$JAR" -H 'Content-Type: application/json' \
+  --data "$(login_body ayse@demo demo1234)" "$BASE/api/auth/login")
+SESSION=$(awk '$6 == "scc_session" { print $7 }' "$JAR")
+[ "$code" = 200 ] && [ -n "$SESSION" ] && pass "ayse@demo ile giris 200 ve cookie" || fail "giris: $code cookie=${SESSION:-yok}"
+# curl'un cookie dosyasi HttpOnly cookie'yi "#HttpOnly_" onekiyle yazar.
+grep -q '^#HttpOnly_.*scc_session' "$JAR" \
+  && pass "oturum cookie'si HttpOnly" || fail "oturum cookie'si HttpOnly degil"
+me=$(curl -s -b "$JAR" -w '\n%{http_code}' "$BASE/api/me")
+case "$me" in *'"email":"ayse@demo"'*200) pass "cookie ile /api/me 200" ;; *) fail "/api/me: $me" ;; esac
+code=$(curl -s -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$BASE/api/auth/logout")
+[ "$code" = 204 ] && pass "cikis 204" || fail "cikis: $code"
+code=$(curl -s -o /dev/null -w '%{http_code}' -b "scc_session=$SESSION" "$BASE/api/me")
+[ "$code" = 401 ] && pass "cikistan sonra ayni cookie ile /api/me 401" || fail "cikis sonrasi /api/me: $code"
+rm -f "$JAR"
+
+# Istemcinin gonderdigi X-Forwarded-For sinirlamayi asmaya yaramamali: nginx
+# basligi ezer, tum denemeler ayni IP'den sayilir (varsayilan 10/dk).
+last=""
+for i in 1 2 3 4 5 6 7 8 9 10 11; do
+  last=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 198.51.100.$i" \
+    -H 'Content-Type: application/json' --data "$(login_body ayse@demo yanlis)" "$BASE/api/auth/login")
+done
+[ "$last" = 429 ] && pass "sahte X-Forwarded-For ile sinirlama asilamaz (429)" || fail "sahte XFF ile son deneme: $last"
+
 # --- log gizliligi (D23, D47) ---
 # Hassas degeri sorgu dizesine koyup hem basarili hem hatali yollari dener:
 # api ayakta, olmayan statik dosya (nginx 404) ve api kapaliyken (nginx 5xx).
@@ -98,6 +132,11 @@ body=$(curl -s "$BASE/api/config")
 case "$body" in *'"llm_mode":"mock"'*) pass "api yeniden baslayinca nginx tekrar ulasir" ;; *) fail "api yeniden basladiktan sonra: $body" ;; esac
 
 logs=$(compose logs --no-color 2>&1)
+if [ -n "${SESSION:-}" ] && printf '%s' "$logs" | grep -qF "$SESSION"; then
+  fail "oturum token'i loglara dustu"
+else
+  pass "oturum token'i hicbir loga dusmedi"
+fi
 if printf '%s' "$logs" | grep -q "$TOKEN"; then
   fail "hassas deger loglara dustu:"
   printf '%s\n' "$logs" | grep "$TOKEN" | sed 's/^/        /'
