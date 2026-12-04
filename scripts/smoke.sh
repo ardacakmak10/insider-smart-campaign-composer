@@ -175,6 +175,15 @@ sent=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SA AND status =
 left=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SA AND status IN ('pending', 'in_flight')")
 [ "$left" = 0 ] && pass "bitince bekleyen ya da ucusta satir kalmadi" || fail "bitince kalan satir: $left"
 
+r=$(api "$AYSE" GET "/campaigns/$SA/stats")
+case "$r" in *'"status":"completed"'*200) pass "dashboard ozeti 200 ve completed" ;; *) fail "stats: $(printf '%s' "$r" | tail -c 200)" ;; esac
+case "$r" in *'+90'[0-9]*) fail "dashboard ozetinde maskesiz telefon var" ;; *) pass "dashboard ozetinde ham telefon yok" ;; esac
+SSE=$(mktemp)
+# Akis acik kalir; -m 3 ile kesilir (curl 28 doner).
+curl -s -N -b "$AYSE" -m 3 -o "$SSE" "$BASE/api/campaigns/$SA/stats/stream" || true
+grep -q '^event: stats' "$SSE" && pass "nginx uzerinden canli ozetin ilk olayi geldi" || fail "canli ozet: $(head -c 200 "$SSE")"
+rm -f "$SSE"
+
 set -- $(seeded zeynep@demo)
 SZ=${1:-0}; SZV=${2:-0}
 r=$(api "$MEHMET" POST "/campaigns/$SZ/approve" "{\"version\":$SZV}")
