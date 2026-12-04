@@ -75,6 +75,11 @@
     "ownCampaign": "Kendi kampanyanızı başlatamazsınız",
     "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir."
   },
+  "schedule": {
+    "empty": "Gönderim saatini seçin.",
+    "past": "Geçmiş bir saat seçilemez.",
+    "tooFar": "En fazla 30 gün sonrası seçilebilir."
+  },
   "send": {
     "title": "Gönderim",
     "ready": "Kampanya onaylandı; gönderim başlatılmayı bekliyor.",
@@ -83,7 +88,12 @@
     "sending": "Gönderim sürüyor",
     "stop": "Gönderimi durdur",
     "stopConfirm": "Durdurulan gönderim yeniden başlatılamaz; birkaç mesaj yine de gidebilir. Durdurulsun mu?",
-    "at": "{status}: {at}"
+    "at": "{status}: {at}",
+    "startNow": "Şimdi başlat",
+    "schedule": "Zamanla",
+    "scheduleAt": "Gönderim saati",
+    "scheduleConfirm": "Gönderim seçilen saatte kendiliğinden başlasın mı?",
+    "scheduled": "Zamanlandı: {at}"
   },
   "dashboard": {
     "title": "Canlı gönderim",

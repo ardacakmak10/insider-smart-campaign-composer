@@ -1,24 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '../../i18n'
-import { canStop, startBlockReason } from '../../permissions'
+import { canStop, scheduleBlockReason, startBlockReason } from '../../permissions'
 import type { User } from '../../stores/auth'
 import type { Campaign } from '../../stores/campaigns'
 
-// SendPanel onaylanmis kampanyanin gonderim kontrolleridir. Ilerleme
-// (dashboard) plan 07'dedir; burada yalnizca durum, baslat ve durdur var.
+// SendPanel onaylanmis kampanyanin gonderim kontrolleridir: hemen baslat,
+// zamanla (D44) ve durdur. Ilerleme dashboard'dadir.
 const props = defineProps<{ user: User; campaign: Campaign; busy: boolean; endedAt: string | null }>()
-const emit = defineEmits<{ start: []; stop: [] }>()
+const emit = defineEmits<{ start: [scheduledAt?: string]; stop: [] }>()
 
 const isApprover = computed(() => props.user.roles.includes('approver'))
 const startBlock = computed(() => startBlockReason(props.user, props.campaign))
-const stoppable = computed(() => props.campaign.status === 'sending' && canStop(props.user, props.campaign))
+const stoppable = computed(
+  () => ['sending', 'scheduled'].includes(props.campaign.status) && canStop(props.user, props.campaign),
+)
+// Tarayicinin yerel saati (datetime-local); gonderirken UTC'ye cevrilir.
+const scheduleAt = ref('')
+const scheduleBlock = computed(() => scheduleBlockReason(scheduleAt.value, new Date()))
 
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 function start() {
   if (window.confirm(t('send.startConfirm'))) emit('start')
+}
+
+function schedule() {
+  if (window.confirm(t('send.scheduleConfirm'))) emit('start', new Date(scheduleAt.value).toISOString())
 }
 
 function stop() {
@@ -31,15 +40,29 @@ function stop() {
     <h2>{{ t('send.title') }}</h2>
     <template v-if="campaign.status === 'approved'">
       <p class="muted">{{ t('send.ready') }}</p>
-      <div v-if="isApprover" class="actions">
-        <button type="button" class="primary" data-test="start" :disabled="startBlock !== null || busy" @click="start">
-          {{ t('send.start') }}
-        </button>
-      </div>
-      <p v-if="isApprover && startBlock" class="reason" data-test="start-reason">{{ t(startBlock) }}</p>
+      <template v-if="isApprover">
+        <div class="actions">
+          <button type="button" class="primary" data-test="start" :disabled="startBlock !== null || busy" @click="start">
+            {{ t('send.startNow') }}
+          </button>
+        </div>
+        <div v-if="startBlock === null" class="schedule">
+          <label>
+            {{ t('send.scheduleAt') }}
+            <input v-model="scheduleAt" type="datetime-local" data-test="schedule-at" />
+          </label>
+          <button type="button" data-test="schedule" :disabled="scheduleBlock !== null || busy" @click="schedule">
+            {{ t('send.schedule') }}
+          </button>
+        </div>
+        <p v-if="startBlock" class="reason" data-test="start-reason">{{ t(startBlock) }}</p>
+        <p v-else-if="scheduleBlock" class="reason" data-test="schedule-reason">{{ t(scheduleBlock) }}</p>
+      </template>
     </template>
-    <template v-else-if="campaign.status === 'sending'">
-      <p class="info" data-test="send-state">{{ t('send.sending') }}</p>
+    <template v-else-if="campaign.status === 'sending' || campaign.status === 'scheduled'">
+      <p class="info" data-test="send-state">
+        {{ campaign.status === 'scheduled' && campaign.scheduled_at ? t('send.scheduled', { at: fmt(campaign.scheduled_at) }) : t('send.sending') }}
+      </p>
       <div v-if="stoppable" class="actions">
         <button type="button" class="danger" data-test="stop" :disabled="busy" @click="stop">{{ t('send.stop') }}</button>
       </div>
@@ -53,6 +76,8 @@ function stop() {
 <style scoped>
 .send { border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 8px; padding: 12px; }
 .actions { display: flex; justify-content: flex-end; margin-top: 8px; }
+.schedule { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+.schedule label { display: flex; align-items: center; gap: 6px; }
 .primary { background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; }
 .primary:disabled { opacity: 0.5; }
 .danger { background: #b91c1c; color: #fff; border: 0; border-radius: 6px; padding: 6px 14px; }

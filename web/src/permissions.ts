@@ -40,3 +40,16 @@ export function startBlockReason(u: User, c: Owned): string | null {
   if (c.status !== 'approved') return 'start.notApproved'
   return null
 }
+
+// MAX_SCHEDULE_MS zamanlamanin en uzak noktasidir: 30 gun (bolum 7, D44).
+const MAX_SCHEDULE_MS = 30 * 24 * 60 * 60 * 1000
+
+// scheduleBlockReason, datetime-local degerinin neden zamanlanamayacagini tr.json
+// anahtari olarak doner; zamanlanabiliyorsa null. Sunucu ayrica kontrol eder.
+export function scheduleBlockReason(value: string, now: Date): string | null {
+  const at = new Date(value).getTime()
+  if (!value || Number.isNaN(at)) return 'schedule.empty'
+  if (at <= now.getTime()) return 'schedule.past'
+  if (at - now.getTime() > MAX_SCHEDULE_MS) return 'schedule.tooFar'
+  return null
+}

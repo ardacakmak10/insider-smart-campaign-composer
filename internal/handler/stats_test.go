@@ -186,3 +186,20 @@ func TestStatsStream_NotFoundIsJSON(t *testing.T) {
 	can := login(t, a.h, "can@demo")
 	assertError(t, a.call(t, can, http.MethodGet, path(999999, "/stats/stream"), nil), http.StatusNotFound, "not_found")
 }
+
+// Review Focus 5: a scheduled campaign's stream keeps asking, so the page sees it start.
+func TestStatsStream_ScheduledKeepsPolling(t *testing.T) {
+	a := streamApp(t, 20*time.Millisecond, time.Hour)
+	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	cj := a.approvedVia(t, ayse, mehmet)
+	rec := a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": handlerT0.Add(time.Hour).Format(time.RFC3339)})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	srv := httptest.NewServer(a.h)
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	evs, _ := parseSSE(t, openStream(t, ctx, srv, ayse, cj.ID).Body)
+	require.GreaterOrEqual(t, len(evs), 2)
+	assert.Equal(t, "scheduled", evs[0].Data["status"])
+}

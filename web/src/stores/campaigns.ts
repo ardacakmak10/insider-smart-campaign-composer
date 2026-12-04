@@ -50,6 +50,7 @@ export interface Campaign {
   approved_at: string | null
   rejected_by: number | null
   rejection_reason: string | null
+  scheduled_at: string | null
   started_at: string | null
   stopped_at: string | null
   completed_at: string | null
@@ -89,11 +90,11 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     schedule()
   }
 
-  // schedule her listeden sonra bir sonraki yenilemeyi yalnizca gonderimdeki kampanya varken kurar.
+  // schedule her listeden sonra bir sonraki yenilemeyi yalnizca gonderimdeki ya da zamanlanmis kampanya varken kurar.
   function schedule() {
     clearTimeout(timer)
     timer = undefined
-    if (!polling || !items.value.some((c) => c.status === 'sending')) return
+    if (!polling || !items.value.some((c) => c.status === 'sending' || c.status === 'scheduled')) return
     timer = setTimeout(() => {
       // Hata olursa liste eski haliyle kalir; bir sonraki yenileme denenir.
       list(lastStatus).catch(schedule)

@@ -1,0 +1,54 @@
+import { mount } from '@vue/test-utils'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import tr from '../../i18n/tr.json'
+import type { User } from '../../stores/auth'
+import SendPanel from './SendPanel.vue'
+
+const mehmet: User = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
+const ayse: User = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
+const campaign = { id: 5, created_by: 1, status: 'approved', scheduled_at: null } as never
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-04T12:00:00'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const panel = (user: User = mehmet, c: object = campaign) =>
+  mount(SendPanel, { props: { user, campaign: { ...(campaign as object), ...c } as never, busy: false, endedAt: null } })
+
+it('offers start now and schedule to an approver', () => {
+  const w = panel()
+  expect(w.get('[data-test="start"]').text()).toBe(tr.send.startNow)
+  expect(w.get('[data-test="schedule"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.empty)
+})
+
+it('says why a past time cannot be scheduled', async () => {
+  const w = panel()
+  await w.get('[data-test="schedule-at"]').setValue('2026-12-04T11:00')
+  expect(w.get('[data-test="schedule"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.past)
+  await w.get('[data-test="schedule-at"]').setValue('2027-01-10T11:00')
+  expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.tooFar)
+})
+
+// Review Focus 4.
+it('sends the local time as UTC after confirming', async () => {
+  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  const w = panel()
+  await w.get('[data-test="schedule-at"]').setValue('2026-12-05T10:00')
+  expect(w.find('[data-test="schedule-reason"]').exists()).toBe(false)
+  await w.get('[data-test="schedule"]').trigger('click')
+  expect(w.emitted('start')?.[0]).toEqual([new Date('2026-12-05T10:00').toISOString()])
+})
+
+it('shows the scheduled time and lets the owner stop it', () => {
+  const w = panel(ayse, { status: 'scheduled', scheduled_at: '2026-12-05T07:00:00Z' })
+  expect(w.get('[data-test="send-state"]').text()).toContain(tr.send.scheduled.split('{')[0]!.trim())
+  expect(w.find('[data-test="stop"]').exists()).toBe(true)
+  expect(w.find('[data-test="start"]').exists()).toBe(false)
+})

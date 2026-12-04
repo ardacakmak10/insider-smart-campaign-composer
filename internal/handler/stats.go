@@ -72,11 +72,12 @@ func (a campaignAPI) statsStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// settled ozetin artik degismeyecegini soyler: gonderim bitti ve durdurulmus
+// settled ozetin artik degismeyecegini soyler: gonderim bitti (ya da hic baslamayacak) ve durdurulmus
 // kampanyada da yolda mesaj kalmadi (D22).
 func settled(st domain.CampaignStats) bool {
 	switch st.Status {
-	case domain.StatusSending:
+	case domain.StatusSending, domain.StatusScheduled:
+		// Zamanlanmis kampanya da izlenir: saat gelince sayfa gecisi gorur.
 		return false
 	case domain.StatusStopped:
 		return st.InFlight == 0
