@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import { useAuthStore } from './stores/auth'
-import HomeView from './views/HomeView.vue'
+import CampaignListView from './views/CampaignListView.vue'
+import CampaignView from './views/CampaignView.vue'
 import LoginView from './views/LoginView.vue'
 
 declare module 'vue-router' {
@@ -24,7 +25,8 @@ export function createAppRouter(history: RouterHistory) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/', component: HomeView },
+      { path: '/', component: CampaignListView },
+      { path: '/campaigns/:id(\\d+)', component: CampaignView },
       { path: '/login', component: LoginView, meta: { public: true } },
       // Bilinmeyen adresler ana sayfaya doner (nginx her yolu index.html'e verir).
       { path: '/:pathMatch(.*)*', redirect: '/' },
