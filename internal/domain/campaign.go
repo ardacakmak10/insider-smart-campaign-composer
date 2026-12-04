@@ -76,6 +76,18 @@ type Campaign struct {
 	ApprovedAt         *time.Time      `json:"approved_at"`
 	RejectedBy         *int64          `json:"rejected_by"`
 	RejectionReason    *string         `json:"rejection_reason"`
+	StartedAt          *time.Time      `json:"started_at"`
+	StoppedAt          *time.Time      `json:"stopped_at"`
+	CompletedAt        *time.Time      `json:"completed_at"`
+	// Progress yalnizca listede ve gonderimi baslamis kampanyalarda doludur.
+	Progress *Progress `json:"progress,omitempty"`
+}
+
+// Progress bir kampanyanin gonderim satirlarindan kacinin bittigini soyler.
+// Done: sent, failed, skipped_no_consent ve cancelled.
+type Progress struct {
+	Total int `json:"total"`
+	Done  int `json:"done"`
 }
 
 // HasContent secili kanallardan en az birinin icerik alani dolu mu soyler.

@@ -50,6 +50,11 @@ export interface Campaign {
   approved_at: string | null
   rejected_by: number | null
   rejection_reason: string | null
+  started_at: string | null
+  stopped_at: string | null
+  completed_at: string | null
+  // progress yalnizca listede ve gonderimi baslamis kampanyada gelir.
+  progress?: { total: number; done: number }
 }
 
 // CampaignView kampanya detayidir: placeholder_max canli sayac icindir.

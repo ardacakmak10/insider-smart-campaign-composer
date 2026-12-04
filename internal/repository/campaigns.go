@@ -69,7 +69,7 @@ type queryRower interface {
 const campaignColumns = `c.id, c.name, c.created_by, u.name, c.created_at, c.updated_at, c.version,
 	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, c.sms_body,
 	c.email_subject, c.email_body, c.content_errors, c.content_stale, c.status, c.submitted_at,
-	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason`
+	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason, c.started_at, c.stopped_at, c.completed_at`
 
 const campaignFrom = ` FROM campaigns c JOIN users u ON u.id = c.created_by`
 
@@ -79,7 +79,7 @@ func scanCampaign(row pgx.Row) (domain.Campaign, error) {
 	err := row.Scan(&c.ID, &c.Name, &c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.Version,
 		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &c.SMSBody,
 		&c.EmailSubject, &c.EmailBody, &contentErrors, &c.ContentStale, &c.Status, &c.SubmittedAt,
-		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason)
+		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason, &c.StartedAt, &c.StoppedAt, &c.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Campaign{}, ErrNotFound
 	}
@@ -135,7 +135,45 @@ func (s *campaignStore) List(ctx context.Context, status string) ([]domain.Campa
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.addProgress(ctx, out)
+}
+
+// addProgress gonderimi baslamis kampanyalarin ilerlemesini tek sorguyla doldurur.
+func (s *campaignStore) addProgress(ctx context.Context, cs []domain.Campaign) error {
+	idx := map[int64]int{}
+	var ids []int64
+	for i, c := range cs {
+		switch c.Status {
+		case domain.StatusSending, domain.StatusStopped, domain.StatusCompleted:
+			idx[c.ID] = i
+			ids = append(ids, c.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT campaign_id, count(*),
+		count(*) FILTER (WHERE status IN ('sent', 'failed', 'skipped_no_consent', 'cancelled'))
+		FROM deliveries WHERE campaign_id = ANY($1) GROUP BY campaign_id`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for _, id := range ids {
+		cs[idx[id]].Progress = &domain.Progress{}
+	}
+	for rows.Next() {
+		var id int64
+		var p domain.Progress
+		if err := rows.Scan(&id, &p.Total, &p.Done); err != nil {
+			return err
+		}
+		*cs[idx[id]].Progress = p
+	}
+	return rows.Err()
 }
 
 func (s *campaignStore) Create(ctx context.Context, c domain.Campaign, ev NewEvent, at time.Time) (domain.Campaign, error) {
