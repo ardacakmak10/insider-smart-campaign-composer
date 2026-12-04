@@ -155,7 +155,9 @@ func TestCampaigns_DecideOwnerNeverMatches(t *testing.T) {
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	_, err := store.Decide(ctx, c.ID, owner, c.Version, true, "", t0)
+	_, err := store.Approve(ctx, approveInput(t, c, owner, t0))
+	assert.ErrorIs(t, err, repository.ErrConflict)
+	_, err = store.Reject(ctx, c.ID, owner, c.Version, "r", t0)
 	assert.ErrorIs(t, err, repository.ErrConflict)
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
@@ -166,10 +168,11 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 	pool := migratedDB(t)
 	owner := insertUser(t, pool, "ayse@demo", "editor")
 	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	got, err := store.Decide(ctx, c.ID, approver, c.Version, true, "", t0.Add(2*time.Hour))
+	got, err := store.Approve(ctx, approveInput(t, c, approver, t0.Add(2*time.Hour)))
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusApproved, got.Status)
 	assert.Equal(t, approver, *got.ApprovedBy)
@@ -187,7 +190,8 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 
 	evs, _ := store.Events(ctx, c.ID)
 	assert.Equal(t, domain.EventApproved, evs[len(evs)-1].Type)
-	assert.Equal(t, approver, evs[len(evs)-1].ActorID)
+	require.NotNil(t, evs[len(evs)-1].ActorID)
+	assert.Equal(t, approver, *evs[len(evs)-1].ActorID)
 }
 
 func TestCampaigns_RejectWritesReason(t *testing.T) {
@@ -198,7 +202,7 @@ func TestCampaigns_RejectWritesReason(t *testing.T) {
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	got, err := store.Decide(ctx, c.ID, approver, c.Version, false, "ton uygun degil", t0)
+	got, err := store.Reject(ctx, c.ID, approver, c.Version, "ton uygun degil", t0)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusRejected, got.Status)
 	assert.Equal(t, "ton uygun degil", *got.RejectionReason)
@@ -212,6 +216,7 @@ func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
 	owner := insertUser(t, pool, "ayse@demo", "editor")
 	a1 := insertUser(t, pool, "mehmet@demo", "approver")
 	a2 := insertUser(t, pool, "zeynep@demo", "editor", "approver")
+	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
@@ -221,7 +226,7 @@ func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = store.Decide(context.Background(), c.ID, a, c.Version, true, "", t0)
+			_, errs[i] = store.Approve(context.Background(), approveInput(t, c, a, t0))
 		}()
 	}
 	wg.Wait()
@@ -306,10 +311,13 @@ func TestCampaigns_DecideStaleVersionIsConflict(t *testing.T) {
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	for _, approve := range []bool{true, false} {
-		_, err := store.Decide(ctx, c.ID, approver, c.Version-1, approve, "r", t0)
-		assert.ErrorIs(t, err, repository.ErrConflict)
-	}
+	addCustomer(t, pool, "Ali", "Ankara", true, true)
+	in := approveInput(t, c, approver, t0)
+	in.Version = c.Version - 1
+	_, err := store.Approve(ctx, in)
+	assert.ErrorIs(t, err, repository.ErrConflict)
+	_, err = store.Reject(ctx, c.ID, approver, c.Version-1, "r", t0)
+	assert.ErrorIs(t, err, repository.ErrConflict)
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
 	assert.Equal(t, c.Version, got.Version)

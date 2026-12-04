@@ -83,3 +83,39 @@ func TestRun_SeedRejectsUnknownFlag(t *testing.T) {
 	assert.Equal(t, 2, run(context.Background(), []string{"seed", "--hepsi"}, noEnv, &out))
 	assert.Contains(t, out.String(), "kullanim")
 }
+
+func TestRun_WorkerRequiresDatabaseURL(t *testing.T) {
+	var out bytes.Buffer
+	assert.Equal(t, 1, run(context.Background(), []string{"worker"}, noEnv, &out))
+	assert.Contains(t, out.String(), "DATABASE_URL")
+}
+
+func TestRun_UsageListsWorker(t *testing.T) {
+	var out bytes.Buffer
+	run(context.Background(), nil, noEnv, &out)
+	assert.Contains(t, out.String(), "worker")
+}
+
+func TestRun_DemoUsage(t *testing.T) {
+	env := func(k string) string {
+		if k == "DATABASE_URL" {
+			return "postgres://u:p@127.0.0.1:1/x?sslmode=disable"
+		}
+		return ""
+	}
+	for _, args := range [][]string{
+		{"demo"},
+		{"demo", "zzz"},
+		{"demo", "withdraw-consent"},
+		{"demo", "withdraw-consent", "abc"},
+		{"demo", "withdraw-consent", "0"},
+		{"demo", "withdraw-consent", "7", "0"},
+		{"demo", "withdraw-consent", "7", "101"},
+		{"demo", "withdraw-consent", "7", "x"},
+		{"demo", "withdraw-consent", "7", "6", "fazla"},
+	} {
+		var out bytes.Buffer
+		assert.Equal(t, 2, run(context.Background(), args, env, &out), "%v", args)
+		assert.Contains(t, out.String(), "withdraw-consent", "%v: usage names the demo command", args)
+	}
+}

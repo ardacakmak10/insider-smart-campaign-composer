@@ -1,0 +1,101 @@
+package service_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
+)
+
+func (e *env) approved(t *testing.T, who string) domain.Campaign {
+	t.Helper()
+	c := e.submitted(t, who)
+	approver := "mehmet"
+	if who == "mehmet" {
+		approver = "zeynep"
+	}
+	c, err := e.svc.Approve(context.Background(), e.users[approver], c.ID, c.Version)
+	require.NoError(t, err)
+	return c
+}
+
+// Review Focus 5.
+func TestStart_ConcurrentOneWins(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.approved(t, "ayse")
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i, who := range []string{"mehmet", "zeynep"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.svc.Start(context.Background(), e.users[who], c.ID)
+		}()
+	}
+	wg.Wait()
+	ok := 0
+	for _, err := range errs {
+		if err == nil {
+			ok++
+		} else {
+			assert.ErrorIs(t, err, service.ErrInvalidState)
+		}
+	}
+	assert.Equal(t, 1, ok)
+	started := 0
+	for _, typ := range eventTypes(t, e, c.ID) {
+		if typ == domain.EventStarted {
+			started++
+		}
+	}
+	assert.Equal(t, 1, started)
+}
+
+func TestStart_AfterStopIsInvalidState(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := e.approved(t, "ayse")
+	_, err := e.svc.Start(ctx, e.users["mehmet"], c.ID)
+	require.NoError(t, err)
+	got, err := e.svc.Stop(ctx, e.users["ayse"], c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusStopped, got.Status)
+	_, err = e.svc.Start(ctx, e.users["mehmet"], c.ID)
+	assert.ErrorIs(t, err, service.ErrInvalidState, "a stopped send never restarts (D22)")
+	_, err = e.svc.Stop(ctx, e.users["mehmet"], c.ID)
+	assert.ErrorIs(t, err, service.ErrInvalidState)
+}
+
+func TestStart_NotApprovedIsInvalidState(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := e.submitted(t, "ayse")
+	_, err := e.svc.Start(ctx, e.users["mehmet"], c.ID)
+	assert.ErrorIs(t, err, service.ErrInvalidState)
+	_, err = e.svc.Stop(ctx, e.users["mehmet"], c.ID)
+	assert.ErrorIs(t, err, service.ErrInvalidState)
+	_, err = e.svc.Start(ctx, e.users["mehmet"], 999)
+	assert.ErrorIs(t, err, service.ErrNotFound)
+}
+
+func TestStart_Permissions(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	own := e.approved(t, "zeynep")
+	_, err := e.svc.Start(ctx, e.users["zeynep"], own.ID)
+	assert.ErrorIs(t, err, service.ErrForbidden, "the team lead never starts their own campaign")
+	_, err = e.svc.Start(ctx, e.users["can"], own.ID)
+	assert.ErrorIs(t, err, service.ErrForbidden)
+
+	_, err = e.svc.Start(ctx, e.users["mehmet"], own.ID)
+	require.NoError(t, err)
+	_, err = e.svc.Stop(ctx, e.users["can"], own.ID)
+	assert.ErrorIs(t, err, service.ErrForbidden, "an editor who is not the owner cannot stop")
+	_, err = e.svc.Stop(ctx, e.users["zeynep"], own.ID)
+	assert.NoError(t, err, "the owner can stop")
+}

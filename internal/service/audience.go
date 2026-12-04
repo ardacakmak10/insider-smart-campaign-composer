@@ -59,3 +59,9 @@ func (s *AudienceService) PlaceholderLengths(ctx context.Context, v segment.Vali
 	}
 	return s.store.PlaceholderLengths(ctx, segment.Compile(v, s.clk.Now(), s.loc))
 }
+
+// CompileAt segmenti at anina gore derler. Onay, kitleyi onay aninin
+// kendisiyle okur (as_of = onay zamani).
+func (s *AudienceService) CompileAt(v segment.Valid, at time.Time) segment.Query {
+	return segment.Compile(v, at, s.loc)
+}

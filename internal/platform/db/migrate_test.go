@@ -124,10 +124,15 @@ func TestMigrations_UpDownUp(t *testing.T) {
 	var tables int
 	require.NoError(t, pool.QueryRow(ctx,
 		`SELECT count(*) FROM information_schema.tables
-		 WHERE table_schema = 'public' AND table_name IN ('users', 'sessions', 'customers', 'customer_events', 'campaigns', 'campaign_events', 'llm_generations')`).Scan(&tables))
+		 WHERE table_schema = 'public' AND table_name IN ('users', 'sessions', 'customers', 'customer_events', 'campaigns', 'campaign_events', 'llm_generations', 'deliveries', 'channel_status')`).Scan(&tables))
 	assert.Equal(t, 0, tables, "down tum tablolari silmeli")
 
 	require.NoError(t, m.Up(), "down'dan sonra up tekrar calismali")
+
+	var channels string
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT string_agg(channel, ',' ORDER BY channel) FROM channel_status`).Scan(&channels))
+	assert.Equal(t, "email,sms", channels, "channel_status her kanal icin bir satirla baslar")
 }
 
 func TestMigrations_CustomerChecks(t *testing.T) {

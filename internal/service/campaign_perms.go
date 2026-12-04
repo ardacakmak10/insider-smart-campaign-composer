@@ -18,6 +18,9 @@ func canDecide(u domain.User, c domain.Campaign) bool {
 	return u.HasRole(domain.RoleApprover) && c.CreatedBy != u.ID
 }
 
+// canStart: gonderimi baslatma onay ile ayni hucrelerdir (D21).
+func canStart(u domain.User, c domain.Campaign) bool { return canDecide(u, c) }
+
 // canStop: gonderimi durdurma sahibin ya da herhangi bir approver'indir (D22).
 func canStop(u domain.User, c domain.Campaign) bool {
 	return c.CreatedBy == u.ID || u.HasRole(domain.RoleApprover)

@@ -9,6 +9,7 @@ import ChannelPicker from '../components/campaign/ChannelPicker.vue'
 import ContentEditor, { type ContentField, type ContentValues } from '../components/campaign/ContentEditor.vue'
 import EventLog from '../components/campaign/EventLog.vue'
 import SegmentPanel from '../components/campaign/SegmentPanel.vue'
+import SendPanel from '../components/campaign/SendPanel.vue'
 import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
 import { useAuthStore } from '../stores/auth'
@@ -40,6 +41,13 @@ const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
 const hasContent = computed(() => !!c.value && (c.value.sms_body !== null || c.value.email_subject !== null || c.value.email_body !== null))
 const contentReady = computed(() => hasSegment.value && unmapped.value.length === 0)
+const sendStates = ['approved', 'sending', 'stopped', 'completed']
+// Durdurma ya da tamamlanma zamani son ilgili olaydan okunur.
+const endedAt = computed(() => {
+  const st = c.value?.status
+  if (st !== 'stopped' && st !== 'completed') return null
+  return [...events.value].reverse().find((e) => e.type === st)?.created_at ?? null
+})
 
 const values = computed<ContentValues>(() => {
   const out = { ...composer.live }
@@ -81,6 +89,11 @@ async function run(fn: () => Promise<unknown>) {
     await fn()
   } catch (e) {
     error.value = describe(e)
+    // Durum baska biri tarafindan degistiyse (or. diger approver once basladi)
+    // ekran eski durumu ve eski butonlari gostermesin.
+    if (e instanceof ApiError && e.code === 'invalid_state' && c.value) {
+      await composer.load(c.value.id).catch(() => undefined)
+    }
   } finally {
     busy.value = false
     void refreshEvents()
@@ -88,7 +101,16 @@ async function run(fn: () => Promise<unknown>) {
 }
 
 // describe, submit_blocked'da ilk nedeni, digerlerinde errors.<code> metnini verir.
+// render_too_long ve audience_empty'de hangi alan ya da kanal oldugu eklenir.
 function describe(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'render_too_long') {
+    const parts = Object.entries(e.fields).map(([f, v]) => `${t(`composer.content.${f}`)}: ${v}`)
+    return parts.length ? `${errorText(e)} (${parts.join(', ')})` : errorText(e)
+  }
+  if (e instanceof ApiError && e.code === 'audience_empty') {
+    const chs = Object.keys(e.fields).map((f) => t(`channels.${f.split('.')[1] ?? ''}`))
+    return chs.length ? `${errorText(e)} (${chs.join(', ')})` : errorText(e)
+  }
   if (e instanceof ApiError && e.code === 'submit_blocked') {
     const [field, code] = Object.entries(e.fields)[0] ?? []
     if (field && code) {
@@ -142,6 +164,8 @@ const confirmContent = () => run(() => composer.confirmContent())
 const submit = () => run(() => composer.submit())
 const approve = () => run(() => composer.approve())
 const reject = (reason: string) => run(() => composer.reject(reason))
+const start = () => run(() => composer.start())
+const stop = () => run(() => composer.stop())
 
 onMounted(async () => {
   try {
@@ -246,6 +270,15 @@ onMounted(async () => {
             :busy="busy"
             @approve="approve"
             @reject="reject"
+          />
+          <SendPanel
+            v-if="sendStates.includes(c.status)"
+            :user="user"
+            :campaign="c"
+            :busy="busy"
+            :ended-at="endedAt"
+            @start="start"
+            @stop="stop"
           />
         </div>
       </div>

@@ -122,8 +122,14 @@ func TestSeed_ResetClearsCampaigns(t *testing.T) {
 	e := newEnv(t)
 	e.seedUsers(t, false)
 	e.demo(t)
+	_, err := e.pool.Exec(e.context, `UPDATE channel_status SET rescheduled_count = 5, paused_until = '2026-12-01T09:00:00Z'`)
+	require.NoError(t, err)
 	e.seedUsers(t, true)
-	for _, table := range []string{"campaigns", "campaign_events", "llm_generations"} {
+	var dirty int
+	require.NoError(t, e.pool.QueryRow(e.context,
+		`SELECT count(*) FROM channel_status WHERE rescheduled_count <> 0 OR paused_until IS NOT NULL`).Scan(&dirty))
+	assert.Equal(t, 0, dirty, "reset kanal sayaclarini sifirlar")
+	for _, table := range []string{"campaigns", "campaign_events", "llm_generations", "deliveries"} {
 		assert.Equal(t, 0, e.count(t, table), table)
 	}
 	assert.Equal(t, 2, e.demo(t))

@@ -37,9 +37,19 @@ type CampaignStore interface {
 	// expectStatus tutmali; tutmazsa ErrConflict ve hicbir sey yazilmaz.
 	// Basarida version bir artar, updated_at = at.
 	Save(ctx context.Context, c domain.Campaign, expectVersion int, expectStatus string, ev NewEvent, at time.Time) (domain.Campaign, error)
-	// Decide onaylar ya da reddeder. Kosul tek UPDATE'tedir: durum
-	// pending_approval ve kampanya actor'un degil (D2). Tutmazsa ErrConflict.
-	Decide(ctx context.Context, id, actor int64, version int, approve bool, reason string, at time.Time) (domain.Campaign, error)
+	// Approve onaylar ve gonderim satirlarini ayni transaction'da yazar (D6, D20).
+	// Kosul tek UPDATE'tedir: surum tutmali, durum pending_approval ve kampanya
+	// actor'un degil (D2); tutmazsa ErrConflict. Render hata donerse ya da secili
+	// bir kanalda izinli alici yoksa (EmptyAudienceError) her sey geri alinir.
+	Approve(ctx context.Context, in ApproveInput) (domain.Campaign, error)
+	// Start onaylanmis kampanyanin gonderimini baslatir: durum approved ve
+	// kampanya actor'un degil (D2). Tutmazsa ErrConflict.
+	Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
+	// Stop gonderimi durdurur: durum sending olmali. Ayni tx'te pending satirlar
+	// cancelled olur; in_flight satirlar normal tamamlanir (D22). Yetki service'te.
+	Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
+	// Reject reddeder; kosullar Approve ile ayni.
+	Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error)
 	// Events audit log'u eklenme sirasiyla doner.
 	Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error)
 	// AddGenerations LLM denemelerini yazar (D19); yalnizca eklenir.
@@ -188,34 +198,100 @@ func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersi
 	return out, err
 }
 
-func (s *campaignStore) Decide(ctx context.Context, id, actor int64, version int, approve bool, reason string, at time.Time) (domain.Campaign, error) {
-	sql := `UPDATE campaigns SET status = 'rejected', rejected_by = $2, rejection_reason = $5,
-		version = version + 1, updated_at = $3
-		WHERE id = $1 AND version = $4 AND status = 'pending_approval' AND created_by <> $2`
-	ev := NewEvent{ActorID: actor, Type: domain.EventRejected, Payload: map[string]string{"reason": reason}}
-	args := []any{id, actor, at, version, reason}
-	if approve {
-		// Snapshot ayni UPDATE'te satirin kendisinden kurulur: onaylanan, o anki
-		// satirdir; okuma ile yazma arasinda degisemez.
-		sql = `UPDATE campaigns SET status = 'approved', approved_by = $2, approved_at = $3,
-			approved_snapshot = jsonb_build_object(
-				'segment', segment, 'segment_description', segment_description,
-				'channels', to_jsonb(channels), 'sms_body', sms_body, 'email_subject', email_subject,
-				'email_body', email_body, 'audience', audience),
-			version = version + 1, updated_at = $3
-			WHERE id = $1 AND version = $4 AND status = 'pending_approval' AND created_by <> $2`
-		ev = NewEvent{ActorID: actor, Type: domain.EventApproved}
-		args = args[:4]
-	}
+// decideWhere onay ve retin ortak kosuludur: $1 id, $2 actor, $4 version.
+const decideWhere = `WHERE id = $1 AND version = $4 AND status = 'pending_approval' AND created_by <> $2`
+
+func (s *campaignStore) Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, sql, args...)
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'rejected', rejected_by = $2, rejection_reason = $5,
+			version = version + 1, updated_at = $3 `+decideWhere, id, actor, at, version, reason)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrConflict
 		}
+		ev := NewEvent{ActorID: actor, Type: domain.EventRejected, Payload: map[string]string{"reason": reason}}
+		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Snapshot ayni UPDATE'te satirin kendisinden kurulur: onaylanan, o anki
+		// satirdir; okuma ile yazma arasinda degisemez.
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'approved', approved_by = $2, approved_at = $3,
+			approved_snapshot = jsonb_build_object(
+				'segment', segment, 'segment_description', segment_description,
+				'channels', to_jsonb(channels), 'sms_body', sms_body, 'email_subject', email_subject,
+				'email_body', email_body, 'audience', audience),
+			version = version + 1, updated_at = $3 `+decideWhere, in.ID, in.Actor, in.At, in.Version)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		counts, err := insertDeliveries(ctx, tx, in)
+		if err != nil {
+			return err
+		}
+		ev := NewEvent{ActorID: in.Actor, Type: domain.EventApproved, Payload: map[string]any{"deliveries": counts}}
+		if err := insertEvent(ctx, tx, in.ID, ev, in.At); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, in.ID)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'sending', started_at = $3,
+			version = version + 1, updated_at = $3
+			WHERE id = $1 AND status = 'approved' AND created_by <> $2`, id, actor, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		if err := insertEvent(ctx, tx, id, NewEvent{ActorID: actor, Type: domain.EventStarted}, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'stopped', stopped_by = $2, stopped_at = $3,
+			version = version + 1, updated_at = $3
+			WHERE id = $1 AND status = 'sending'`, id, actor, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		tag, err = tx.Exec(ctx, `UPDATE deliveries SET status = 'cancelled', updated_at = $2
+			WHERE campaign_id = $1 AND status = 'pending'`, id, at)
+		if err != nil {
+			return err
+		}
+		ev := NewEvent{ActorID: actor, Type: domain.EventStopped, Payload: map[string]int64{"cancelled": tag.RowsAffected()}}
 		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
 			return err
 		}
@@ -244,7 +320,7 @@ func insertEvent(ctx context.Context, tx pgx.Tx, campaignID int64, ev NewEvent, 
 }
 
 func (s *campaignStore) Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error) {
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.campaign_id, coalesce(e.actor_id, 0), coalesce(u.name, ''),
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.campaign_id, e.actor_id, coalesce(u.name, ''),
 		e.type, e.payload, e.created_at
 		FROM campaign_events e LEFT JOIN users u ON u.id = e.actor_id
 		WHERE e.campaign_id = $1 ORDER BY e.id`, id)

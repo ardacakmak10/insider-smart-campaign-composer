@@ -75,6 +75,10 @@ Ayrıntılar tasarım dokümanında:
 
 - **web:** nginx; Vue arayüzünü sunar ve `/api/` isteklerini api'ye iletir (tek origin).
 - **api:** Go (`scc api`); HTTP API.
+- **worker:** Go (`scc worker`); kuyruktaki mesajları gönderir. Kanal başına tek dispatcher
+  (advisory lock), token bucket ile 100/sn, retry ve 429 beklemesi. Kuyruk Postgres'tedir.
+- **mock-provider:** SMS ve e-posta sağlayıcısının sahte hali; hata, 429 ve kayıp cevap oranları
+  `MOCK_*` ayarlarıyla değişir (`.env.example`).
 - **migrate:** Go (`scc migrate`); veritabanı migration'larını uygular ve çıkar.
 - **db:** Postgres 16.
 
@@ -101,6 +105,25 @@ altında tıklanabilir olarak listelenirler.
 7. **Dört göz.** `zeynep@demo` ile girip kendi "VIP sepet hatırlatması" kampanyasını açın:
    onay butonları pasiftir ve "Kendi kampanyanızı onaylayamazsınız" yazar. Aynı hesapla
    Ayşe'nin "Sepet hatırlatması"nı onaylayabilir.
+
+8. **Gönderimi başlat.** `mehmet@demo` ile onaylanan kampanyada **Gönderimi başlat**'a basın ve
+   onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
+   olacak şekilde gönderir. `zeynep@demo` kendi kampanyasını başlatamaz ("Kendi kampanyanızı
+   başlatamazsınız"); `ayse@demo` (editor) başlat butonunu görmez.
+9. **Gönderim sürerken izin geri çekme.** Kampanyanın id'si adres çubuğundadır
+   (`/campaigns/<id>`). Gönderim sürerken:
+
+   ```bash
+   make demo-withdraw-consent CAMPAIGN=<id> COUNT=6
+   ```
+
+   Hâlâ sırada olan 6 alıcının izni kaldırılır; worker bu satırları göndermeden
+   `skipped_no_consent` yapar.
+10. **Bitiş.** Bekleyen mesaj kalmayınca kampanya kendiliğinden "Tamamlandı" olur; geçmişte
+    "Sistem · gönderim tamamlandı" görünür (sayfayı yenileyin; canlı panel plan 07'de).
+11. **Durdurma.** Başka bir kampanyayı başlatıp **Gönderimi durdur**'a basın (sahip ya da
+    approver). Sıradaki mesajlar iptal edilir; o anda yolda olan birkaç mesaj yine de gidebilir.
+    Durdurulan gönderim yeniden başlatılamaz.
 
 Diğer örnekler: **Prompt injection denemesi** segment üretmez (hata gösterilir), **Karakter
 limiti aşımı** içerik üretir ama hatalı alanları işaretler ve gönderimi engeller, **Onarım
@@ -138,6 +161,13 @@ docker compose down -v && docker compose up -d --build
 - "Sepete ekleyip almayan" brief'inde satın almanın sepete eklemeden önce mi sonra mı olduğuna
   bakılmaz; olaylar arası sıra desteklenmiyor (D26).
 - Harcama tutarına, cinsiyete veya ürüne göre segment yok; bu ifadeler `unmapped`'a düşer (D41).
+- Idempotency key'i desteklemeyen provider'larda gönderim at-least-once kalır (D8).
+- Rate limit kanal başına tek dispatcher ile uygulanıyor. Birden fazla worker yedekleme sağlar,
+  hız artışı sağlamaz (D9).
+- Durdurulan gönderim yeniden başlatılamaz; durdurma anında birkaç mesaj daha gidebilir (D22).
+- Mock provider'ın idempotency kayıtları bellekte; yeniden başlatılırsa sıfırlanır (D30).
+- 429 bilgisi (`channel_status`) kanal düzeyindedir; aynı kanalda eşzamanlı gönderilen başka bir
+  kampanyanın 429'u da görünür (D38).
 - Demo DB'si günlerce açık kalırsa kitle sayıları kayar (olaylar seed anına göre dağıtıldı);
   `make reseed` veriyi tazeler (D27).
 - LLM'in segment JSON'unda aynı anahtar iki kez yazılırsa sonuncusu geçerli olur. Doğrulanan ve

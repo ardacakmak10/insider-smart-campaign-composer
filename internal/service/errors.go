@@ -32,3 +32,22 @@ type SubmitBlockedError struct {
 func (e *SubmitBlockedError) Error() string {
 	return fmt.Sprintf("onaya gonderilemez: %v", e.Reasons)
 }
+
+// RenderLimitError onay anindaki gercek render'in bir limiti astigini soyler
+// (D20). Length ve Limit rune'dur.
+type RenderLimitError struct {
+	Field  string
+	Length int
+	Limit  int
+}
+
+func (e *RenderLimitError) Error() string {
+	return fmt.Sprintf("%s render sonrasi %d karakter, sinir %d", e.Field, e.Length, e.Limit)
+}
+
+// AudienceEmptyError onay aninda secili bir kanalda izinli alici kalmadigini soyler.
+type AudienceEmptyError struct{ Channel string }
+
+func (e *AudienceEmptyError) Error() string {
+	return fmt.Sprintf("%s kanalinda izinli alici yok", e.Channel)
+}

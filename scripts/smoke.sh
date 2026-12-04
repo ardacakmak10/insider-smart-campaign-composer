@@ -36,6 +36,7 @@ echo "stack kuruluyor ($PROJECT, $BASE)..."
 compose up -d --build >/dev/null 2>&1 || { echo "FAIL  docker compose up"; exit 1; }
 wait_healthy web || { fail "web healthy olmadi"; compose ps -a; exit 1; }
 pass "db -> migrate -> api -> web ayakta"
+wait_healthy worker || fail "worker healthy olmadi"
 
 # --- temel akis ---
 body=$(curl -s "$BASE/api/config")
@@ -147,6 +148,53 @@ r=$(api "$MEHMET" POST "/campaigns/$CID/approve" "{\"version\":$V}")
 case "$r" in *'"status":"approved"'*200) pass "mehmet onayladi (200)" ;; *) fail "onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
 r=$(api "$AYSE" POST "/campaigns/$CID/approve" "{\"version\":$V}")
 [ "$(status_of "$r")" = 403 ] && pass "editor onaylayamaz (403)" || fail "editor onay: $(status_of "$r")"
+# --- gonderim (plan 06) ---
+# Seed'in onay bekleyen kampanyalari: ayse'ninki gonderilip biter, zeynep'inki
+# baslatilip hemen durdurulur.
+seeded() {
+  sql "SELECT c.id || ' ' || c.version FROM campaigns c JOIN users u ON u.id = c.created_by
+       WHERE u.email = '$1' AND c.status = 'pending_approval' ORDER BY c.id LIMIT 1"
+}
+campaign_status() { sql "SELECT status FROM campaigns WHERE id = $1"; }
+
+set -- $(seeded ayse@demo)
+SA=${1:-0}; SAV=${2:-0}
+r=$(api "$MEHMET" POST "/campaigns/$SA/approve" "{\"version\":$SAV}")
+[ "$(status_of "$r")" = 200 ] && pass "mehmet ayse'nin seed kampanyasini onayladi" || fail "seed onay: $(printf '%s' "$r" | tail -c 200)"
+r=$(api "$MEHMET" POST "/campaigns/$SA/start")
+case "$r" in *'"status":"sending"'*200) pass "mehmet gonderimi baslatti (200)" ;; *) fail "baslat: $(printf '%s' "$r" | tail -c 200)" ;; esac
+i=0; st=""
+while [ $i -lt 60 ]; do
+  st=$(campaign_status "$SA")
+  [ "$st" = completed ] && break
+  i=$((i + 1)); sleep 2
+done
+sent=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SA AND status = 'sent'")
+[ "$st" = completed ] && [ "${sent:-0}" -gt 0 ] && pass "gonderim 120 sn icinde completed ($sent mesaj gitti)" \
+  || fail "gonderim bitmedi: status=$st sent=$sent"
+left=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SA AND status IN ('pending', 'in_flight')")
+[ "$left" = 0 ] && pass "bitince bekleyen ya da ucusta satir kalmadi" || fail "bitince kalan satir: $left"
+
+set -- $(seeded zeynep@demo)
+SZ=${1:-0}; SZV=${2:-0}
+r=$(api "$MEHMET" POST "/campaigns/$SZ/approve" "{\"version\":$SZV}")
+[ "$(status_of "$r")" = 200 ] || fail "zeynep kampanyasi onay: $(status_of "$r")"
+r=$(api "$MEHMET" POST "/campaigns/$SZ/start")
+[ "$(status_of "$r")" = 200 ] || fail "zeynep kampanyasi baslat: $(status_of "$r")"
+r=$(api "$MEHMET" POST "/campaigns/$SZ/stop")
+case "$r" in *'"status":"stopped"'*200) pass "gonderim hemen durduruldu (200)" ;; *) fail "durdur: $(printf '%s' "$r" | tail -c 200)" ;; esac
+sleep 5
+[ "$(campaign_status "$SZ")" = stopped ] && pass "durdurulan kampanya 5 sn sonra hala stopped" \
+  || fail "durdurulan kampanya: $(campaign_status "$SZ")"
+pend=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SZ AND status = 'pending'")
+[ "$pend" = 0 ] && pass "durdurulunca bekleyen satir kalmadi (cancelled)" || fail "durdurulunca pending: $pend"
+
+for svc in worker mock-provider; do
+  id=$(compose ps -q "$svc")
+  [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ] \
+    && pass "$svc healthy" || fail "$svc healthy degil"
+done
+
 CAMPAIGN_COOKIES="$(awk '$6 == "scc_session" { print $7 }' "$AYSE" "$MEHMET")"
 rm -f "$AYSE" "$MEHMET"
 
@@ -197,7 +245,8 @@ fi
 for c in ${CAMPAIGN_COOKIES:-}; do
   printf '%s' "$logs" | grep -qF "$c" && fail "kampanya akisindaki oturum token'i loglara dustu"
 done
-# Seed musterilerinin e-posta ve telefonlari (musteriNNNNN@, +90...) loga dusmemeli.
+# Seed musterilerinin e-posta ve telefonlari (musteriNNNNN@, +90...) hicbir loga
+# dusmemeli: api, worker ve mock-provider dahil (compose logs hepsini kapsar).
 if printf '%s' "$logs" | grep -qE 'musteri[0-9]{5}@|\+90[0-9]{10}'; then
   fail "musteri e-postasi ya da telefonu loglara dustu"
 else

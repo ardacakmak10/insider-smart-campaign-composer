@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
@@ -284,7 +285,40 @@ func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, v
 	return s.decide(ctx, u, id, version, false, reason)
 }
 
-// decide onay ve reddi yapar. Asil garanti store.Decide'in kosullu
+// Start onaylanmis kampanyanin gonderimini baslatir. Surume bagli degildir:
+// onaydan sonra kampanyanin icerigi degisemez (D55).
+func (s *CampaignService) Start(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
+	return s.transition(ctx, u, id, canStart, domain.StatusApproved, s.store.Start)
+}
+
+// Stop gonderimi durdurur; durdurulan gonderim yeniden baslatilamaz (D22).
+func (s *CampaignService) Stop(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
+	return s.transition(ctx, u, id, canStop, domain.StatusSending, s.store.Stop)
+}
+
+// transition gonderim gecislerinin ortak kontroludur: yetki, durum, sonra
+// store'un kosullu UPDATE'i. Kosul tutmazsa arada durum degismistir.
+func (s *CampaignService) transition(ctx context.Context, u domain.User, id int64,
+	allowed func(domain.User, domain.Campaign) bool, from string,
+	apply func(context.Context, int64, int64, time.Time) (domain.Campaign, error)) (domain.Campaign, error) {
+	c, err := s.load(ctx, id)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if !allowed(u, c) {
+		return domain.Campaign{}, ErrForbidden
+	}
+	if c.Status != from {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	out, err := apply(ctx, id, u.ID, s.clk.Now())
+	if errors.Is(err, repository.ErrConflict) {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	return out, err
+}
+
+// decide onay ve reddi yapar. Asil garanti store'un kosullu
 // UPDATE'idir; buradaki kontroller dogru hata kodunu vermek icindir.
 func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, version int, approve bool, reason string) (domain.Campaign, error) {
 	c, err := s.load(ctx, id)
@@ -300,7 +334,13 @@ func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, v
 	if c.Version != version {
 		return domain.Campaign{}, ErrVersionConflict
 	}
-	out, err := s.store.Decide(ctx, id, u.ID, version, approve, reason, s.clk.Now())
+	at := s.clk.Now()
+	var out domain.Campaign
+	if approve {
+		out, err = s.approve(ctx, u, c, at)
+	} else {
+		out, err = s.store.Reject(ctx, id, u.ID, version, reason, at)
+	}
 	if errors.Is(err, repository.ErrConflict) {
 		// Arada baska biri karar verdi ya da kampanya duzenlendi.
 		if now, lerr := s.load(ctx, id); lerr == nil && now.Status == domain.StatusPendingApproval {
@@ -309,6 +349,60 @@ func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, v
 		return domain.Campaign{}, ErrInvalidState
 	}
 	return out, err
+}
+
+// approve kampanyayi onaylar ve her izinli alicinin mesajini onay anindaki
+// kitleyle render eder (D20'nin ikinci kontrolu). c, surumu kontrol edilmis
+// kampanyadir; store ayni surum kosuluyla yazdigi icin render edilen icerik
+// onaylanan icerikle aynidir.
+func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.Campaign, at time.Time) (domain.Campaign, error) {
+	v, ok := validSegment(c)
+	if !ok {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	out, err := s.store.Approve(ctx, repository.ApproveInput{
+		ID: c.ID, Actor: u.ID, Version: c.Version, At: at, Channels: c.Channels,
+		Audience: s.aud.CompileAt(v, at),
+		Render:   renderer(c),
+	})
+	var empty *repository.EmptyAudienceError
+	if errors.As(err, &empty) {
+		return domain.Campaign{}, &AudienceEmptyError{Channel: empty.Channel}
+	}
+	return out, err
+}
+
+// renderer kampanyanin icerigini bir aliciya uygular ve limitleri rune olarak
+// kontrol eder. Ilk limit asimi onayi durdurur.
+func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDelivery, error) {
+	text := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	return func(r repository.Recipient) (repository.NewDelivery, error) {
+		v := content.Values{FirstName: r.FirstName, City: r.City}
+		d := repository.NewDelivery{CustomerID: r.CustomerID, Channel: r.Channel, To: r.To}
+		if r.Channel == domain.ChannelEmail {
+			subject := content.Render(text(c.EmailSubject), v)
+			if err := checkLimit(content.FieldEmailSubject, subject, content.MaxSubject); err != nil {
+				return d, err
+			}
+			d.Subject = &subject
+			d.Body = content.Render(text(c.EmailBody), v)
+			return d, checkLimit(content.FieldEmailBody, d.Body, content.MaxBody)
+		}
+		d.Body = content.Render(text(c.SMSBody), v)
+		return d, checkLimit(content.FieldSMSBody, d.Body, content.MaxSMS)
+	}
+}
+
+func checkLimit(field, text string, limit int) error {
+	if n := utf8.RuneCountInString(text); n > limit {
+		return &RenderLimitError{Field: field, Length: n, Limit: limit}
+	}
+	return nil
 }
 
 func (s *CampaignService) load(ctx context.Context, id int64) (domain.Campaign, error) {

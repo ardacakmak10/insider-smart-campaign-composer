@@ -35,6 +35,8 @@ func (a campaignAPI) routes(r chi.Router) {
 		r.Post("/submit", a.versioned(a.svc.Submit))
 		r.Post("/approve", a.approve)
 		r.Post("/reject", a.reject)
+		r.Post("/start", a.start)
+		r.Post("/stop", a.stop)
 	})
 }
 
@@ -311,4 +313,33 @@ func isLLMError(err error) bool {
 		}
 	}
 	return false
+}
+
+// start ve stop surume bagli degildir (D55); govde bos ya da {} olabilir.
+// scheduled_at (zamanlanmis gonderim, D44) henuz desteklenmez: bilinmeyen
+// her alan 422 olur.
+func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
+	a.sendTransition(w, r, a.svc.Start)
+}
+
+func (a campaignAPI) stop(w http.ResponseWriter, r *http.Request) {
+	a.sendTransition(w, r, a.svc.Stop)
+}
+
+func (a campaignAPI) sendTransition(w http.ResponseWriter, r *http.Request,
+	apply func(context.Context, domain.User, int64) (domain.Campaign, error)) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	if !emptyBody(w, r) {
+		return
+	}
+	u, _ := UserFrom(r.Context())
+	c, err := apply(r.Context(), u, id)
+	if err != nil {
+		writeServiceError(w, a.log, err)
+		return
+	}
+	a.respond(w, r, http.StatusOK, c.ID)
 }

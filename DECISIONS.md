@@ -654,3 +654,67 @@ mock-provider (healthz) → worker
   sürüm, durum ve geçmiş aynı kalır. Önceden boş bir kayıt onay bekleyen kampanyayı taslağa
   çekiyordu.
 - **Tetikleyen:** Plan 05 son incelemesi (Important 2, Minor 6). Kullanıcı onayladı.
+
+## D54. Mesajlar onay anında Go'da render edilir; boş kanal onayı durdurur
+- **Kural:** Onay transaction'ı kampanyayı `approved` yaparken `deliveries` satırlarını da yazar.
+  Her alıcının metni Go'da `content.Render` ile (içerik üretimindeki fonksiyonun aynısı) üretilir
+  ve satıra kaydedilir; worker metni yeniden üretmez. Alıcılar segment o anki zamanla
+  derlenerek seçilir (`CompileAt`).
+- **Sınır kontrolü:** Gerçek ad ve şehirle render edilen SMS 160 karakteri (rune sayısı) aşarsa
+  onay `422 render_too_long` ile reddedilir; `fields` alanı ve uzunluğu söyler
+  (`{"sms_body":"168/160"}`). Plan 05'in "submit içeriği güncel placeholder uzunluklarına
+  göre yeniden doğrulamıyor" notunu kapatır.
+- **Boş kanal:** Seçili bir kanalda izinli alıcı kalmadıysa onay `422 audience_empty` ile
+  reddedilir (`{"audience.email":"empty"}`). Boş bir kanalla "onaylandı" denmesi yanıltıcı olurdu.
+- **Neden SQL'de değil:** Render'ın tek tanımı Go'dadır; SQL'de ikinci bir kopyası placeholder
+  kuralları ayrıştığında sessizce farklı metin üretirdi.
+- **Tetikleyen:** Plan 06.
+
+## D55. Başlat ve durdur sürüme bağlı değildir
+- **Kural:** `POST /start` ve `/stop` gövde almaz (boş ya da `{}` kabul edilir; başka alan
+  `422 validation_error`). Koşul durumdadır: başlat yalnızca `approved`, durdur yalnızca
+  `sending` kampanyada çalışır; aksi `409 invalid_state`.
+- **Neden:** Onaydan sonra içerik kilitlidir (D53); başlatılacak şey onaylanan sürümdür ve
+  değişemez. Durdurmanın amacı "şimdi dur"dur; sürüm çakışmasıyla reddedilmesi zarar verir.
+- **Yetki:** Başlatma onayla aynı kuraldır: approver ve sahip değil (D2, D21). Durdurma: sahip
+  ya da herhangi bir approver (D22).
+- **Tetikleyen:** Plan 06.
+
+## D56. Token bucket: `golang.org/x/time/rate`
+- **Alternatifler:** Elle yazılmış token bucket; Postgres'te sayaç.
+- **Seçilen:** `x/time/rate`. Zamanı parametre alan API'si (`TokensAt`, `AllowN`) sayesinde
+  `clock.Clock` ile sahte saatle test edilir. Dispatcher yalnızca boş token kadar satır claim
+  eder; claim edilen her satır bir token harcar (retry ve 429 sonrası tekrar dahil).
+- **Kullanıcı onayı:** Yeni bağımlılık; alternatif söylenip onay alındı.
+- **Tetikleyen:** Plan 06.
+
+## D57. Worker yalnızca gönderim ayarlarını alır; sistem olaylarının aktörü yoktur
+- **Worker ayarları:** compose worker'a `.env`'nin tamamını vermez; yalnızca gönderim
+  ayarlarını (`RATE_LIMIT_PER_SEC`, `LEASE_DURATION`, ...) tek tek aktarır.
+  `ANTHROPIC_API_KEY` worker container'ına hiç girmez. Yeni bir gönderim ayarı `compose.yaml`'a
+  da eklenmelidir.
+- **Sistem olayları:** Kampanyayı `completed` yapan worker'dır; bu olayın `actor_id`'si JSON'da
+  `null`'dır, arayüz "Sistem" yazar. Önceden olaylar aktörü 0'a çeviriyordu (plan 05, Minor 8).
+- **Demo komutu:** İzin geri çekme yalnızca CLI'dadır (`scc demo withdraw-consent`); HTTP ucu
+  yoktur. Kampanyada hâlâ `pending` satırı olan müşteriler id sırasıyla seçilir.
+- **Tetikleyen:** Plan 06.
+
+## D58. Gönderim kenar durumları (plan 06 son incelemesi)
+- **429 beklemesi:** Her 429'dan sonra kanal en az `BACKOFF_BASE` bekler; `Retry-After: 0` ya da
+  geçmiş tarih kanalı boş döngüye sokmaz ve bekleme `MAX_RATE_LIMITED_WAIT` bütçesinden düşer.
+  `Retry-After` yoksa bekleme kanaldaki art arda 429 sayısıyla büyür; başarılı bir gönderim
+  sayacı sıfırlar. Taşacak kadar büyük `Retry-After` en uzun süre sayılır ve `RETRY_AFTER_CAP` ile
+  kırpılır.
+- **Durdurma anında yoldaki mesajlar:** Sonucu yazılamamış (worker çöktü, DB hatası) ve lease'i
+  dolmuş satırlar durdurulmuş kampanyada da yeniden claim edilir; aynı idempotency key ile
+  gittiği için provider "zaten işlendi" der ve satır `sent` olur. Durdurmadan sonra gelen
+  "tekrar dene" sonucu (5xx, 429) satırı kuyruğa döndürmez, `cancelled` yapar. Böylece
+  durdurulan kampanyada hiçbir satır `in_flight` ya da `pending` kalmaz (D22).
+- **Lock ile claim:** Claim transaction'ı, lock bağlantısının sürecinin kanalın advisory
+  lock'unu hâlâ tuttuğunu `pg_locks`'tan doğrular. Lock bağlantısı koparsa dispatcher bir sonraki
+  canlılık kontrolünü beklemeden claim etmeyi bırakır; iki dispatcher'ın aynı kanalda claim
+  ettiği pencere saniyelerden milisaniyelere iner. Kalan örtüşme, o anda yoldaki HTTP
+  istekleridir (en fazla `DISPATCH_CONCURRENCY`) (D9).
+- **Arayüz:** Başlat/durdur `409 invalid_state` dönerse kampanya yeniden yüklenir; ekran eski
+  butonları göstermez.
+- **Tetikleyen:** Plan 06 son incelemesi (Important 1–3, Minor 1 ve 3). Kullanıcı onayladı.

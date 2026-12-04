@@ -1,8 +1,11 @@
 // Command scc, uygulamanin tek binary'sidir. Alt komutlar:
 //
 //	scc api               HTTP API'yi baslatir
+//	scc worker            gonderim worker'ini baslatir (kanal basina dispatcher)
 //	scc migrate           veritabani migration'larini uygular
 //	scc seed [--reset]    demo verisini yazar (--reset: once siler)
+//	scc demo withdraw-consent <kampanya-id> [sayi]
+//	                      gonderim surerken alicilarin iznini kaldirir (varsayilan 6, en fazla 100)
 //	scc healthcheck <url> url 200 donerse 0, donmezse 1 ile cikar (container healthcheck'i)
 package main
 
@@ -21,7 +24,7 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/logger"
 )
 
-const usage = "kullanim: scc <api|migrate|seed [--reset]|healthcheck <url>>"
+const usage = "kullanim: scc <api|worker|migrate|seed [--reset]|demo withdraw-consent <kampanya-id> [sayi]|healthcheck <url>>"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -48,7 +51,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 			return 1
 		}
 		return 0
-	case "api", "migrate", "seed":
+	case "api", "worker", "migrate", "seed", "demo":
+		var demo withdrawArgs
+		if args[0] == "demo" {
+			var err error
+			if demo, err = parseDemo(args); err != nil {
+				fmt.Fprintln(stderr, usage)
+				return 2
+			}
+		}
 		reset := false
 		if args[0] == "seed" && len(args) > 1 {
 			if len(args) != 2 || args[1] != "--reset" {
@@ -70,10 +81,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		switch args[0] {
 		case "api":
 			err = runAPI(ctx, cfg, log)
+		case "worker":
+			err = runWorker(ctx, cfg, log)
 		case "migrate":
 			err = runMigrate(cfg, log)
 		case "seed":
 			err = runSeed(ctx, cfg, log, reset)
+		case "demo":
+			err = runDemo(ctx, cfg, log, demo)
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "scc %s: %v\n", args[0], err)

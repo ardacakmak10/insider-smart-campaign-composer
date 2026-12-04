@@ -11,6 +11,9 @@ Gereken tek şey Docker. Go veya Node kurulu olmak zorunda değil; `make` hedefl
 container'da çalıştırır. Yerelde Go varsa hook onu kullanır.
 
 - `make up`: uygulamayı derleyip başlatır (`http://localhost:8000`). `make down` durdurur.
+  Servisler: db, migrate, seed, api (`scc api`), worker (`scc worker`), mock-provider, web.
+- `make demo-withdraw-consent CAMPAIGN=<id> [COUNT=6]`: gönderim sürerken sıradaki alıcıların
+  iznini kaldırır (`scc demo withdraw-consent`); HTTP ucu yoktur.
 - `make test`: tüm testler (`make test-backend` + `make test-frontend`). API key gerekmez.
 - `make test-backend`: Go testleri, gerçek Postgres'e karşı (`compose.test.yaml`).
 - `make test-frontend`: `vue-tsc` tip kontrolü ve vitest.

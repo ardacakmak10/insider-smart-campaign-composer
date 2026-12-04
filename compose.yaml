@@ -71,6 +71,68 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # SMS ve e-posta saglayicisinin sahte hali (D29). Disari port acmaz; yalnizca
+  # worker konusur. Hata ve 429 oranlari MOCK_* ayarlaridir (.env.example).
+  mock-provider:
+    image: scc:local
+    pull_policy: never
+    entrypoint: ["/mockprovider"]
+    command: []
+    environment:
+      MOCK_ADDR: ":9090"
+      MOCK_SEED: ${MOCK_SEED:-1}
+      MOCK_FAIL_RATE: ${MOCK_FAIL_RATE:-0.02}
+      MOCK_RATE_LIMIT_RATE: ${MOCK_RATE_LIMIT_RATE:-0.002}
+      MOCK_RETRY_AFTER: ${MOCK_RETRY_AFTER:-2s}
+      MOCK_LATENCY_MIN: ${MOCK_LATENCY_MIN:-20ms}
+      MOCK_LATENCY_MAX: ${MOCK_LATENCY_MAX:-120ms}
+      MOCK_LOST_RATE: ${MOCK_LOST_RATE:-0.002}
+      MOCK_LOST_DELAY: ${MOCK_LOST_DELAY:-7s}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/scc", "healthcheck", "http://localhost:9090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # Gonderim worker'i: kanal basina tek dispatcher (D9), kuyruk Postgres'te.
+  # Disari port acmaz. .env'den yalnizca gonderim ayarlari gelir; API key verilmez.
+  worker:
+    image: scc:local
+    pull_policy: never
+    command: ["worker"]
+    environment:
+      DATABASE_URL: postgres://scc:scc@db:5432/scc?sslmode=disable
+      HTTP_ADDR: ":8081"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PROVIDER_URL: http://mock-provider:9090
+      RATE_LIMIT_PER_SEC: ${RATE_LIMIT_PER_SEC:-100}
+      RATE_BURST: ${RATE_BURST:-10}
+      PROVIDER_TIMEOUT: ${PROVIDER_TIMEOUT:-5s}
+      LEASE_DURATION: ${LEASE_DURATION:-30s}
+      MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
+      BACKOFF_BASE: ${BACKOFF_BASE:-1s}
+      BACKOFF_MAX: ${BACKOFF_MAX:-60s}
+      RETRY_AFTER_CAP: ${RETRY_AFTER_CAP:-60s}
+      MAX_RATE_LIMITED_WAIT: ${MAX_RATE_LIMITED_WAIT:-10m}
+      DISPATCH_CONCURRENCY: ${DISPATCH_CONCURRENCY:-32}
+      TIMEZONE: ${TIMEZONE:-Europe/Istanbul}
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      mock-provider:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/scc", "healthcheck", "http://localhost:8081/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
   # Arayuz ve /api proxy'si. Yalnizca bu makineden erisilir (127.0.0.1).
   web:
     build:

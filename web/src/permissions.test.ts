@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canCreate, canDecide, canEdit, canStop, decideBlockReason } from './permissions'
+import { canCreate, canDecide, canEdit, canStop, decideBlockReason, startBlockReason } from './permissions'
 import type { Campaign } from './stores/campaigns'
 import type { User } from './stores/auth'
 import { t } from './i18n'
@@ -37,4 +37,27 @@ it('has a text for every block reason', () => {
   for (const key of ['decide.notApprover', 'decide.ownCampaign', 'decide.notPending']) {
     expect(t(key)).not.toBe(key)
   }
+})
+
+// Same cells as Go's canStart (= canDecide on an approved campaign) and canStop.
+it('follows the D21 matrix for start and stop', () => {
+  const approved = { created_by: owner, status: 'approved' } as Campaign
+  const rows: [string, User, string | null, boolean][] = [
+    ['editor, owner', user(owner, ['editor']), 'start.notApprover', true],
+    ['editor, not owner', user(other, ['editor']), 'start.notApprover', false],
+    ['approver only', user(other, ['approver']), null, true],
+    ['team lead, owner', user(owner, ['editor', 'approver']), 'start.ownCampaign', true],
+    ['team lead, not owner', user(other, ['editor', 'approver']), null, true],
+  ]
+  for (const [name, u, reason, stop] of rows) {
+    expect([startBlockReason(u, approved), canStop(u, approved)], name).toEqual([reason, stop])
+  }
+  expect(startBlockReason(user(other, ['approver']), { ...approved, status: 'sending' })).toBe('start.notApproved')
+})
+
+it('has a text for every start block reason', () => {
+  for (const key of ['start.notApprover', 'start.ownCampaign', 'start.notApproved']) {
+    expect(t(key)).not.toBe(key)
+  }
+  expect(t('start.ownCampaign')).toBe('Kendi kampanyan\u0131z\u0131 ba\u015flatamazs\u0131n\u0131z')
 })
