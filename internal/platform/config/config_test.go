@@ -131,3 +131,17 @@ func TestLoad_SeedDemoPasswordDefaultsAndIsNotLogged(t *testing.T) {
 	slog.New(slog.NewJSONHandler(&buf, nil)).Info("x", "config", c)
 	assert.NotContains(t, buf.String(), "gizli-demo-sifre")
 }
+
+func TestLoad_TimezoneDefaultsToIstanbul(t *testing.T) {
+	c, err := config.Load(env(nil))
+	require.NoError(t, err)
+	assert.Equal(t, "Europe/Istanbul", c.Location.String())
+
+	c, err = config.Load(env(map[string]string{"TIMEZONE": "UTC"}))
+	require.NoError(t, err)
+	assert.Equal(t, time.UTC.String(), c.Location.String())
+
+	_, err = config.Load(env(map[string]string{"TIMEZONE": "Mars/Olympus"}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "TIMEZONE")
+}

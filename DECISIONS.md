@@ -567,3 +567,21 @@ mock-provider (healthz) → worker
   koyuyordu. `GET /sent` (tüm liste; filtreyi test yapar) olarak değiştirildi.
 - **Kontrol:** `make smoke` benzersiz bir değeri sorgu dizesine koyup başarılı, nginx 404 ve api
   kapalı yollarını dener; değer herhangi bir loga düşerse test başarısız olur.
+
+## D48. Okunabilir açıklama kanal izni filtresini gösterir
+- **Kural:** Segmentin okunabilir açıklaması, sistemin her zaman eklediği kanal izni filtresini
+  de yazar: yalnızca SMS seçiliyse "… VE SMS izni olan", yalnızca e-posta seçiliyse "… VE e-posta
+  izni olan", ikisi seçiliyse "… VE ilgili kanalda (SMS / e-posta) izni olan".
+- **Neden:** İzin filtresi LLM'in ürettiği segmentte yoktur; sistem onu her sorguya ekler (D32,
+  D37). Approver kitleyi açıklamadan okur; filtre açıklamada görünmezse sayıların neden segmentin
+  ima ettiğinden küçük olduğu anlaşılmaz.
+- **Sonuç:** Açıklama kanal seçimine bağlıdır. Kanal seçimi değişince açıklama, kitle sayılarıyla
+  birlikte yeniden üretilir (plan 05). Şablonlar `internal/segment/data/describe_tr.json`'dadır.
+
+## D49. `min_count` üst sınırı 1000
+- **Kural:** Olay koşulundaki `min_count` `null` ya da 1–1000 arasıdır; dışı `out_of_range`.
+- **Neden:** Spec yalnızca alt sınırı ("≥ 1") veriyordu. 99999999999999 gibi bir değer
+  doğrulamadan geçiyor, derleniyor ve açıklamada "en az 99999999999999 kez" olarak approver'a
+  gösteriliyordu. Seed'de bir müşterinin bir yıldaki olay sayısı bunun çok altında; 1000
+  gerçekçi her brief'i kapsar ve LLM'in uydurduğu büyük sayıyı onarım adımına düşürür.
+- **Tetikleyen:** Plan 03 son incelemesi (Minor 4). Kullanıcı onayladı.

@@ -1,0 +1,43 @@
+{
+  "attribute": {
+    "city": {
+      "eq": "şehir {value}",
+      "neq": "şehir {value} dışında",
+      "in": "şehir {values} içinden",
+      "not_in": "şehir {values} dışında"
+    },
+    "language": {
+      "eq": "dil {value}"
+    },
+    "age": {
+      "gte": "yaş {value} ve üzeri",
+      "lte": "yaş {value} ve altı",
+      "between": "yaş {min}-{max} arası"
+    },
+    "membership_days": {
+      "gte": "en az {value} gündür üye",
+      "lte": "en fazla {value} gündür üye",
+      "between": "{min}-{max} gündür üye"
+    }
+  },
+  "values": {
+    "language": {"tr": "Türkçe", "en": "İngilizce"}
+  },
+  "events": {
+    "product_view": "ürün görüntüleme",
+    "cart_add": "sepete ekleme",
+    "purchase": "satın alma"
+  },
+  "modes": {
+    "did": "son {days} günde {event} yapmış",
+    "did_count": "son {days} günde en az {count} kez {event} yapmış",
+    "did_not": "son {days} günde hiç {event} yapmamış"
+  },
+  "and": " VE ",
+  "or": " VEYA ",
+  "consent": {
+    "sms": " VE SMS izni olan",
+    "email": " VE e-posta izni olan",
+    "both": " VE ilgili kanalda (SMS / e-posta) izni olan"
+  }
+}

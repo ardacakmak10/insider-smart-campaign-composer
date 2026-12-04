@@ -103,3 +103,11 @@ docker compose down -v && docker compose up -d --build
   bir temizlik işi gerekir.
 - Giriş denemesi sınırı api'nin belleğinde tutulur: api yeniden başlayınca sayaçlar sıfırlanır ve
   birden fazla api örneği arasında paylaşılmaz.
+- Segment DSL iki seviyeli; iç içe OR ve grup olumsuzlaması yok (D14).
+- "Sepete ekleyip almayan" brief'inde satın almanın sepete eklemeden önce mi sonra mı olduğuna
+  bakılmaz; olaylar arası sıra desteklenmiyor (D26).
+- Harcama tutarına, cinsiyete veya ürüne göre segment yok; bu ifadeler `unmapped`'a düşer (D41).
+- Demo DB'si günlerce açık kalırsa kitle sayıları kayar (olaylar seed anına göre dağıtıldı);
+  `make reseed` veriyi tazeler (D27).
+- LLM'in segment JSON'unda aynı anahtar iki kez yazılırsa sonuncusu geçerli olur. Doğrulanan ve
+  çalıştırılan değer aynıdır; yalnızca belirsiz çıktı hata olarak bildirilmez.
