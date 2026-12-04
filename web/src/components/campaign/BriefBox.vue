@@ -14,40 +14,44 @@ const count = computed(() => [...props.modelValue].length)
 </script>
 
 <template>
-  <section class="brief">
-    <h2>{{ t('composer.brief.title') }}</h2>
+  <section class="card flex flex-col gap-4 p-6">
+    <div class="flex items-baseline justify-between gap-4">
+      <h2 class="text-lg font-semibold">{{ t('composer.brief.title') }}</h2>
+      <small class="text-xs tabular-nums" :class="count > MAX ? 'text-rose-700' : 'text-slate-500'">{{ t('composer.brief.count', { n: count, max: MAX }) }}</small>
+    </div>
     <textarea
       :value="modelValue"
       data-test="brief"
       rows="5"
+      class="input resize-y text-base leading-relaxed"
       :readonly="readonly || busy"
       :maxlength="MAX"
       :aria-label="t('composer.brief.title')"
       @input="emit('update:modelValue', ($event.target as HTMLTextAreaElement).value)"
     />
-    <div v-if="!readonly && examples.length" class="examples">
-      <span>{{ t('composer.brief.examples') }}</span>
+    <div v-if="!readonly && examples.length" class="flex flex-wrap items-center gap-2 text-sm">
+      <span class="text-slate-500">{{ t('composer.brief.examples') }}</span>
       <button
         v-for="ex in examples"
         :key="ex.id"
         type="button"
-        class="link"
+        class="min-h-8 cursor-pointer rounded-full border border-slate-200 bg-white px-3 text-slate-700 transition-colors hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
         :data-test="`example-${ex.id}`"
         :disabled="busy"
         @click="emit('update:modelValue', ex.brief)"
       >
         {{ ex.title }}
       </button>
-      <small :class="{ over: count > MAX }">{{ t('composer.brief.count', { n: count, max: MAX }) }}</small>
     </div>
-    <div class="row">
+    <div class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
       <slot />
-      <span class="spacer" />
-      <span v-if="progress" class="info" data-test="compose-step" aria-live="polite">{{ progress }}</span>
+      <span class="flex-1" />
+      <span v-if="progress" class="inline-flex items-center gap-2 text-sm text-indigo-700" data-test="compose-step" aria-live="polite">
+        <span class="size-3.5 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-600" aria-hidden="true" />{{ progress }}</span>
       <button
         v-if="!readonly"
         type="button"
-        class="primary"
+        class="btn btn-primary"
         data-test="generate"
         :disabled="busy || modelValue.trim() === ''"
         @click="emit('generate')"
@@ -57,15 +61,3 @@ const count = computed(() => [...props.modelValue].length)
     </div>
   </section>
 </template>
-
-<style scoped>
-textarea { width: 100%; box-sizing: border-box; font: inherit; }
-.row { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.spacer { flex: 1; }
-.over { color: #b91c1c; }
-.info { color: #4f46e5; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 13px; }
-.link { background: none; border: 0; color: #4f46e5; cursor: pointer; padding: 0; text-decoration: underline; }
-.primary { background: #4f46e5; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; }
-.primary:disabled { opacity: 0.5; }
-</style>

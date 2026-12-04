@@ -91,6 +91,11 @@ it('blocks sending stale content and says to generate', async () => {
   expect(w.text()).toContain(tr.composer.content.stale)
 })
 
+it('names the unmapped phrase, not generate, when the flow stopped there', async () => {
+  const w = await setup(ayse, { sms_body: null, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] })
+  expect(w.get('[data-test="submit-reason"]').text()).toBe('1 anla\u015f\u0131lmayan kriter var')
+})
+
 it('blocks sending before anything is generated', async () => {
   const w = await setup(ayse, { segment: null, sms_body: null })
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
@@ -493,9 +498,10 @@ it('stops the flow when leaving while a save is pending', async () => {
 
 it('keeps the fields read-only while the flow runs', async () => {
   const seg = later()
-  const w = await setup(ayse, { segment: null, sms_body: null }, {
+  const w = await setup(ayse, { segment: null }, {
     'POST /api/campaigns/5/segment': (() => seg.promise) as unknown as () => Response,
   })
+  vi.stubGlobal('confirm', vi.fn(() => true))
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
   expect(w.get('[data-test="name"]').attributes('readonly')).toBeDefined()

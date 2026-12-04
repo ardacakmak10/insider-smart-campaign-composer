@@ -38,3 +38,23 @@ it('emits commit when a field changes', async () => {
   await w.get('[data-test="field-sms_body"]').trigger('change')
   expect(w.emitted('commit')).toHaveLength(1)
 })
+
+it('shows an SMS preview with sample values', () => {
+  const w = editor('Merhaba {{first_name}} {{foo}}')
+  expect(w.get('[data-test="preview-sms"]').text()).toBe(`Merhaba ${tr.composer.preview.firstName} {{foo}}`)
+})
+
+it('shows an email preview with the subject and the body', () => {
+  const w = mount(ContentEditor, {
+    props: {
+      channels: ['email'],
+      values: { sms_body: null, email_subject: 'Konu {{city}}', email_body: 'Govde' },
+      max: { first_name: 18, city: 10 },
+      readonly: false,
+      errors: null,
+    },
+  })
+  const p = w.get('[data-test="preview-email"]')
+  expect(p.text()).toContain(`Konu ${tr.composer.preview.city}`)
+  expect(p.text()).toContain('Govde')
+})
