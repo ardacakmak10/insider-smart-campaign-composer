@@ -112,7 +112,7 @@ altında tıklanabilir olarak listelenirler.
    olacak şekilde gönderir. Kampanya ekranının üstünde canlı panel açılır: durum kartları
    (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi), kanal başına son 60
    saniyenin saniye saniye grafiği ve limiti, son hatalar (alıcılar maskeli) ve bağlantı
-   göstergesi. Provider 429 döndüğünde kanalın kaç saniye durdurulduğu sarı bir bantla görünür;
+   göstergesi. Provider 429 döndüğünde kanalın kaç saniye sonra devam edeceği sarı bir bantla görünür;
    429'u sık görmek için `.env`'de `MOCK_RATE_LIMIT_RATE`'i artırın (ör. `0.05`). Kampanya
    listesinde "İlerleme" sütunu yüzdeyi gösterir ve gönderim sürerken liste 5 sn'de bir
    yenilenir. `zeynep@demo` kendi kampanyasını başlatamaz ("Kendi kampanyanızı
