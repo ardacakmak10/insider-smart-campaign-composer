@@ -99,13 +99,18 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -b "scc_session=$SESSION" "$BASE/a
 rm -f "$JAR"
 
 # Istemcinin gonderdigi X-Forwarded-For sinirlamayi asmaya yaramamali: nginx
-# basligi ezer, tum denemeler ayni IP'den sayilir (varsayilan 10/dk).
-last=""
+# basligi ezer, tum denemeler ayni IP'den sayilir (varsayilan 10/dk). Sinir
+# sabit 1 dakikalik penceredir; pencere dongunun ortasinda dolabilir, bu yuzden
+# "son cevap" degil "en az bir 429" aranir.
+codes=""
 for i in 1 2 3 4 5 6 7 8 9 10 11; do
-  last=$(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 198.51.100.$i" \
-    -H 'Content-Type: application/json' --data "$(login_body ayse@demo yanlis)" "$BASE/api/auth/login")
+  codes="$codes $(curl -s -o /dev/null -w '%{http_code}' -H "X-Forwarded-For: 198.51.100.$i" \
+    -H 'Content-Type: application/json' --data "$(login_body ayse@demo yanlis)" "$BASE/api/auth/login")"
 done
-[ "$last" = 429 ] && pass "sahte X-Forwarded-For ile sinirlama asilamaz (429)" || fail "sahte XFF ile son deneme: $last"
+case "$codes" in
+  *429*) pass "sahte X-Forwarded-For ile sinirlama asilamaz (429)" ;;
+  *) fail "sahte XFF ile hic 429 gelmedi:$codes" ;;
+esac
 
 # --- log gizliligi (D23, D47) ---
 # Hassas degeri sorgu dizesine koyup hem basarili hem hatali yollari dener:
