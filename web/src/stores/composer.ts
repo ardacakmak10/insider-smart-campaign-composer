@@ -8,6 +8,8 @@ import { errorText } from '../i18n'
 import type { CampaignEvent, CampaignView, Channel } from './campaigns'
 
 export type StreamState = 'idle' | 'streaming' | 'retrying' | 'done' | 'error'
+export type ComposeStep = 'idle' | 'saving' | 'segment' | 'content' | 'submitting'
+export type ComposeResult = 'submitted' | 'unmapped' | 'content_invalid' | 'stream_error' | 'aborted'
 
 export interface EditFields {
   name?: string
@@ -21,10 +23,18 @@ export interface EditFields {
 type ContentField = 'sms_body' | 'email_subject' | 'email_body'
 const contentFields: ContentField[] = ['sms_body', 'email_subject', 'email_body']
 
+// missingContent secili kanallarin zorunlu metinlerinden biri bossa true doner.
+export function missingContent(c: CampaignView): boolean {
+  const required: ContentField[] = c.channels.flatMap((ch) =>
+    ch === 'sms' ? ['sms_body' as const] : ['email_subject' as const, 'email_body' as const])
+  return required.some((f) => !c[f])
+}
+
 export const useComposerStore = defineStore('composer', () => {
   const campaign = ref<CampaignView | null>(null)
   const stream = ref<StreamState>('idle')
   const streamError = ref<string | null>(null)
+  const step = ref<ComposeStep>('idle')
   // live: ekranda gosterilen icerik; akis sirasinda field olaylariyla dolar.
   const live = reactive<Record<ContentField, string | null>>({ sms_body: null, email_subject: null, email_body: null })
 
@@ -120,6 +130,38 @@ export const useComposerStore = defineStore('composer', () => {
     }
   }
 
+  // compose brief'ten onaya kadar olan adimlari sirayla yapar; yapilmis adimi
+  // atlar, boylece yeniden cagrilinca kaldigi yerden devam eder. unmapped'da (D5)
+  // ve icerik hatasinda durur. API hatalari firlatilir.
+  async function compose(fields: EditFields, signal?: AbortSignal): Promise<ComposeResult> {
+    try {
+      const c = current()
+      const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) =>
+        v !== undefined && JSON.stringify(v) !== JSON.stringify(c[k as keyof CampaignView] ?? ''))) as EditFields
+      if (Object.keys(changed).length > 0) {
+        step.value = 'saving'
+        await patch(changed)
+      }
+      if (current().segment == null) {
+        step.value = 'segment'
+        await generateSegment()
+      }
+      if (current().unmapped?.length) return 'unmapped'
+      if (missingContent(current()) || current().content_stale) {
+        step.value = 'content'
+        await generateContent(signal)
+        if (signal?.aborted) return 'aborted'
+        if (stream.value === 'error') return 'stream_error'
+      }
+      if (current().content_errors?.length) return 'content_invalid'
+      step.value = 'submitting'
+      await submit()
+      return 'submitted'
+    } finally {
+      step.value = 'idle'
+    }
+  }
+
   function fail(e: unknown) {
     stream.value = 'error'
     streamError.value = errorText(e)
@@ -132,8 +174,8 @@ export const useComposerStore = defineStore('composer', () => {
   }
 
   return {
-    campaign, stream, streamError, live,
-    load, patch, generateSegment, acceptSuggestion, generateContent, confirmContent,
+    campaign, stream, streamError, live, step,
+    load, patch, compose, generateSegment, acceptSuggestion, generateContent, confirmContent,
     submit, approve, reject, start, stop, events,
   }
 })
