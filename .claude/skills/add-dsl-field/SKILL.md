@@ -23,6 +23,9 @@ her adımda önce testi yaz (TDD).
    bilinmeyen değer).
 5. **Derleyici.** `internal/segment/compile.go`: kolon adı yalnızca sabitten girer, değer yalnızca
    `b.arg(...)` ile `$n` olarak. `now()` yazma; zaman `$1` (`as_of`) ve `$2` (yerel tarih).
+   Gün içeren bir süre `make_interval(hours => $n::int * 24)` ile yazılır, `days =>` ile değil:
+   takvim günü oturumun saat dilimine göre çıkarılır ve yaz saati geçişinde 1 saat kayar
+   (`TestAudience_EventWindowIgnoresSessionDST`).
    Test: `compile_test.go`'daki `coverage` listesine alanı ekle (`TestCompile_ValuesNeverAppearInSQL`).
 6. **Açıklama.** `internal/segment/data/describe_tr.json`'a şablon, `testdata/describe_cases.json`'a
    vaka. Türkçe metin yalnızca bu veri dosyalarında durur; kod dosyaları ASCII.
