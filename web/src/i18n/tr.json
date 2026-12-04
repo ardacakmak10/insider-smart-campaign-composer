@@ -38,6 +38,8 @@
     "forbidden": "Bu işlem için yetkiniz yok.",
     "version_conflict": "Kampanya başka bir sekmede ya da başka biri tarafından değiştirildi. Sayfayı yenileyip tekrar deneyin.",
     "invalid_state": "Kampanyanın şu anki durumu bu işleme uygun değil.",
+    "render_too_long": "Kitledeki en uzun ad veya şehirle bir alıcının mesajı karakter sınırını aşıyor; içeriği kısaltıp yeniden onaya gönderin.",
+    "audience_empty": "Seçili bir kanalda izinli alıcı kalmadı; kampanya onaylanamaz.",
     "submit_blocked": "Kampanya onaya gönderilemiyor; eksikleri tamamlayın.",
     "segment_invalid": "Brief'ten geçerli bir segment çıkarılamadı. Brief'i daha açık yazıp tekrar deneyin.",
     "suggestion_invalid": "Bu öneri segmente eklenemiyor.",

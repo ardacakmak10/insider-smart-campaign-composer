@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -109,6 +110,8 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 	var blocked *service.SubmitBlockedError
 	var segInvalid *service.SegmentInvalidError
 	var sugInvalid *service.SuggestionInvalidError
+	var renderLimit *service.RenderLimitError
+	var audEmpty *service.AudienceEmptyError
 	switch {
 	case errors.Is(err, context.Canceled):
 		// Istemci gitti; yazilacak kimse yok.
@@ -127,6 +130,12 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 		WriteError(w, http.StatusUnprocessableEntity, "segment_invalid", "Brief'ten gecerli bir segment cikarilamadi", segmentFields(segInvalid.Errors))
 	case errors.As(err, &sugInvalid):
 		WriteError(w, http.StatusUnprocessableEntity, "suggestion_invalid", "Oneri segmente eklenemez", segmentFields(sugInvalid.Errors))
+	case errors.As(err, &renderLimit):
+		WriteError(w, http.StatusUnprocessableEntity, "render_too_long", "Bir alicinin mesaji karakter sinirini asiyor",
+			map[string]string{renderLimit.Field: fmt.Sprintf("%d/%d", renderLimit.Length, renderLimit.Limit)})
+	case errors.As(err, &audEmpty):
+		WriteError(w, http.StatusUnprocessableEntity, "audience_empty", "Secili bir kanalda izinli alici kalmadi",
+			map[string]string{"audience." + audEmpty.Channel: "empty"})
 	case errors.Is(err, service.ErrMockUnsupportedBrief):
 		WriteError(w, http.StatusUnprocessableEntity, "mock_unsupported_brief", "Mock modunda yalnizca ornek brief'ler desteklenir", nil)
 	case errors.Is(err, service.ErrLLMRefused):

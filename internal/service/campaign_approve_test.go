@@ -1,0 +1,143 @@
+package service_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
+)
+
+// submittedWith is a submitted campaign of ayse (segment ageAll) with the given content.
+func (e *env) submittedWith(t *testing.T, channels []string, mod func(*domain.Campaign)) domain.Campaign {
+	t.Helper()
+	c := e.create(t, "ayse", channels...)
+	aud := map[string]int{}
+	for _, ch := range channels {
+		aud[ch] = 10
+	}
+	c = e.setState(t, c, func(c *domain.Campaign) {
+		withSegment(ageAll, aud)(c)
+		mod(c)
+	})
+	c, err := e.svc.Submit(context.Background(), e.users["ayse"], c.ID, c.Version)
+	require.NoError(t, err)
+	return c
+}
+
+func (e *env) setFirstName(t *testing.T, customerID int64, name string) {
+	t.Helper()
+	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET first_name = $2 WHERE id = $1`, customerID, name)
+	require.NoError(t, err)
+}
+
+// Review Focus 1: approve-time render is content.Render, not a second copy of it.
+func TestApprove_RendersLikeContentRender(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	body := "Merhaba {{first_name}}, {{city}} icin"
+	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) { c.SMSBody = s(body) })
+
+	var ids []int64
+	rows, err := e.pool.Query(ctx, `SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 3`)
+	require.NoError(t, err)
+	for rows.Next() {
+		var id int64
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, ids, 3)
+	e.setFirstName(t, ids[0], "  ")
+	e.setFirstName(t, ids[1], "{{city}}")
+	e.setFirstName(t, ids[2], "\u015eule")
+
+	_, err = e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	require.NoError(t, err)
+
+	rs, err := e.pool.Query(ctx, `SELECT c.first_name, c.city, d.rendered_body, d.recipient, c.phone
+		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1`, c.ID)
+	require.NoError(t, err)
+	defer rs.Close()
+	n := 0
+	seen := map[string]string{}
+	for rs.Next() {
+		var first, city, rendered, to, phone string
+		require.NoError(t, rs.Scan(&first, &city, &rendered, &to, &phone))
+		assert.Equal(t, content.Render(body, content.Values{FirstName: first, City: city}), rendered)
+		assert.Equal(t, phone, to)
+		seen[first] = rendered
+		n++
+	}
+	require.NoError(t, rs.Err())
+	assert.Positive(t, n)
+	assert.Contains(t, seen["  "], content.Fallback(content.PlaceholderFirstName))
+	assert.True(t, strings.HasPrefix(seen["{{city}}"], "Merhaba {{city}},"), "a value is never substituted again: %q", seen["{{city}}"])
+	assert.True(t, strings.HasPrefix(seen["\u015eule"], "Merhaba \u015eule,"))
+}
+
+// Deferred minor 4 of plan 05: the real longest name is checked at approve time.
+func TestApprove_RenderedTooLongIsRejected(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) { c.SMSBody = s("Merhaba {{first_name}}") })
+	var id int64
+	require.NoError(t, e.pool.QueryRow(ctx, `SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 1`).Scan(&id))
+	e.setFirstName(t, id, strings.Repeat("\u00c7", 160))
+
+	_, err := e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	var le *service.RenderLimitError
+	require.ErrorAs(t, err, &le)
+	assert.Equal(t, content.FieldSMSBody, le.Field)
+	assert.Equal(t, content.MaxSMS, le.Limit)
+	assert.Equal(t, 168, le.Length, "counted in runes")
+
+	got, err := e.svc.Get(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusPendingApproval, got.Status)
+	var n int
+	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM deliveries`).Scan(&n))
+	assert.Zero(t, n)
+}
+
+func TestApprove_EmailSubjectAndBodyRendered(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := e.submittedWith(t, []string{"sms", "email"}, func(c *domain.Campaign) {
+		c.SMSBody = s("Merhaba {{first_name}}")
+		c.EmailSubject = s("{{first_name}} icin firsat")
+		c.EmailBody = s("Merhaba {{first_name}},\n{{city}} magazamizda")
+	})
+	_, err := e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	require.NoError(t, err)
+
+	var first, city, subject, body, to, email string
+	require.NoError(t, e.pool.QueryRow(ctx, `SELECT c.first_name, c.city, d.rendered_subject, d.rendered_body, d.recipient, c.email
+		FROM deliveries d JOIN customers c ON c.id = d.customer_id
+		WHERE d.campaign_id = $1 AND d.channel = 'email' ORDER BY d.customer_id LIMIT 1`, c.ID).
+		Scan(&first, &city, &subject, &body, &to, &email))
+	v := content.Values{FirstName: first, City: city}
+	assert.Equal(t, content.Render("{{first_name}} icin firsat", v), subject)
+	assert.Equal(t, content.Render("Merhaba {{first_name}},\n{{city}} magazamizda", v), body)
+	assert.Equal(t, email, to)
+}
+
+func TestApprove_EmptyChannelIsAudienceEmpty(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	c := e.submittedWith(t, []string{"sms", "email"}, func(c *domain.Campaign) {
+		c.SMSBody, c.EmailSubject, c.EmailBody = s("Merhaba"), s("Konu"), s("Govde")
+	})
+	_, err := e.pool.Exec(ctx, `UPDATE customers SET email_consent = false`)
+	require.NoError(t, err)
+
+	_, err = e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	var ae *service.AudienceEmptyError
+	require.ErrorAs(t, err, &ae)
+	assert.Equal(t, domain.ChannelEmail, ae.Channel)
+}

@@ -203,6 +203,8 @@ func TestErrorMapping(t *testing.T) {
 		{service.ErrLLMTruncated, 502, "llm_truncated"},
 		{fmt.Errorf("%w: x", service.ErrLLMUnavailable), 502, "llm_unavailable"},
 		{service.ErrLLMTimeout, 504, "llm_timeout"},
+		{&service.RenderLimitError{Field: "sms_body", Length: 168, Limit: 160}, 422, "render_too_long"},
+		{&service.AudienceEmptyError{Channel: "email"}, 422, "audience_empty"},
 	}
 	for _, tc := range cases {
 		rec := httptest.NewRecorder()
@@ -231,7 +233,7 @@ func TestTRJSONHasEveryErrorCode(t *testing.T) {
 	require.NoError(t, json.Unmarshal(b, &tr))
 	for _, code := range []string{"forbidden", "not_found", "version_conflict", "invalid_state", "submit_blocked",
 		"segment_invalid", "suggestion_invalid", "mock_unsupported_brief", "llm_refused", "llm_truncated",
-		"llm_unavailable", "llm_timeout", "internal", "validation_error"} {
+		"llm_unavailable", "llm_timeout", "internal", "validation_error", "render_too_long", "audience_empty"} {
 		assert.NotEmpty(t, tr.Errors[code], code)
 	}
 	for field, codes := range map[string][]string{
@@ -382,3 +384,20 @@ func TestContentSSE_ClientDisconnect(t *testing.T) {
 }
 
 var _ = errors.New
+
+func TestApproveHandler_RenderTooLong422(t *testing.T) {
+	rec := httptest.NewRecorder()
+	handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		fmt.Errorf("wrapped: %w", &service.RenderLimitError{Field: "sms_body", Length: 168, Limit: 160}))
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	assert.Equal(t, "render_too_long", errorCode(t, rec))
+	assert.Contains(t, rec.Body.String(), `"fields":{"sms_body":"168/160"}`)
+}
+
+func TestApproveHandler_AudienceEmpty422(t *testing.T) {
+	rec := httptest.NewRecorder()
+	handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.AudienceEmptyError{Channel: "email"})
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	assert.Equal(t, "audience_empty", errorCode(t, rec))
+	assert.Contains(t, rec.Body.String(), `"fields":{"audience.email":"empty"}`)
+}
