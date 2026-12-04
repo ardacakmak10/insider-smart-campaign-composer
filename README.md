@@ -98,3 +98,8 @@ docker compose down -v && docker compose up -d --build
 
 - Uygulama gerçek Claude API ile denenmedi; tüm geliştirme ve testler mock LLM ile yapıldı. Gerçek adapter, sahte bir HTTP sunucusuyla test edildi.
 - Tarayıcı tabanlı uçtan uca test yok.
+- Süresi dolmuş oturumlar yalnızca biri o cookie ile istek attığında silinir; hiç geri gelmeyen
+  oturumların satırları tabloda kalır. Demo ölçeğinde sorun değildir; gerçek kullanımda periyodik
+  bir temizlik işi gerekir.
+- Giriş denemesi sınırı api'nin belleğinde tutulur: api yeniden başlayınca sayaçlar sıfırlanır ve
+  birden fazla api örneği arasında paylaşılmaz.
