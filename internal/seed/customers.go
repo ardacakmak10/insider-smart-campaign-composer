@@ -61,7 +61,7 @@ const day = 24 * time.Hour
 // Musteri profilleri. Oranlar tasarim dokumani bolum 16.1 ve plan 02 Task 6'dan.
 const (
 	profileRegular = iota
-	profileVIP     // son 90 gunde 5-8 satin alma
+	profileVIP     // son 90 gunde 5-8 satin alma; yarisi son 30 gunde sepeti terk etmis
 	profileAbandon // son 30 gunde sepete ekleyip son 30 gunde satin almayan
 )
 
@@ -161,6 +161,17 @@ func Generate(n int, anchor time.Time) Dataset {
 		}
 		switch profile {
 		case profileVIP:
+			// Yarisi "uzaklasan VIP": satin almalari 31-89 gun once, son 30 gunde
+			// sepete ekleyip almamis. VIP ornek brief'i oneriyle bos kalmasin (bolum 16.1).
+			if rng.Float64() < 0.5 {
+				for range 5 + rng.IntN(4) {
+					add("purchase", before(31*day, 89*day))
+				}
+				for range 1 + rng.IntN(2) {
+					add("cart_add", before(time.Hour, 29*day))
+				}
+				break
+			}
 			for range 5 + rng.IntN(4) {
 				add("purchase", before(time.Hour, 89*day))
 			}
@@ -174,7 +185,7 @@ func Generate(n int, anchor time.Time) Dataset {
 			}
 		default:
 			// Son 30 gundeki sepete ekleme her zaman bir satin almayla biter;
-			// boylece "sepeti terk eden" kitlesi yalnizca profileAbandon'dur.
+			// boylece "sepeti terk eden" kitlesi profileAbandon ve uzaklasan VIP'lerdir.
 			for range rng.IntN(3) {
 				at := before(2*time.Hour, 180*day)
 				add("cart_add", at)

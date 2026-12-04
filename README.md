@@ -4,7 +4,7 @@ Pazarlamacının doğal dilde yazdığı bir kampanya brief'inden Claude ile hed
 SMS / e-posta içeriği üreten; dört göz onayından sonra kampanyayı kuyruk üzerinden bir mesaj
 sağlayıcısına gönderen ve gönderimi canlı bir dashboard'da izleten uygulama.
 
-> Bu README proje ilerledikçe doldurulur. Demo adımları sonraki planlarda eklenecek.
+> Bu README proje ilerledikçe doldurulur. Gönderim ve canlı dashboard sonraki planlarda eklenecek.
 
 ## Kurulum
 
@@ -40,7 +40,9 @@ değiştirilebilir). Giriş ekranında hesaba tıklamak e-posta alanını doldur
 | `mehmet@demo` | Onaylayıcı | Onaylar veya reddeder, gönderimi başlatır. |
 | `zeynep@demo` | Editör + Onaylayıcı (takım lideri) | Kendi kampanyasını onaylayamadığını (four-eyes) görmek için. |
 
-Seed her açılışta çalışır ama veri varsa dokunmaz. Müşteri olayları seed'in çalıştığı güne göre
+Seed ayrıca iki demo kampanyayı onay bekler durumda yazar: Ayşe'nin "Sepet hatırlatması" ve
+Zeynep'in "VIP sepet hatırlatması". Seed her açılışta çalışır ama veri varsa dokunmaz
+(kullanıcılar ve kampanyalar ayrı kontrol edilir). Müşteri olayları seed'in çalıştığı güne göre
 dağılır ("son 30 gün" gibi pencereler o güne göredir). Veriyi silip yeniden yazmak için (oturumlar
 da kapanır):
 
@@ -80,7 +82,30 @@ Servislerin `/healthz`, `/readyz` ve `/metrics` uçları yalnızca compose ağı
 
 ## Demo adımları
 
-_Sonraki planlarda eklenecek._
+Mock modunda (API key yok) yalnızca örnek brief'ler çözülür; kampanya ekranında brief kutusunun
+altında tıklanabilir olarak listelenirler.
+
+1. **Kampanya oluştur.** `ayse@demo` ile girin, **Yeni kampanya**'ya basın. İki kanal da seçili
+   gelir; en az biri seçili kalmak zorundadır.
+2. **Brief → kitle.** Örnek brief'lerden **VIP: anlaşılmayan kriter ve öneri**'yi seçip
+   **Kitleyi çıkar**'a basın. Kitle kuralı Türkçe açıklamasıyla, kanal başına kişi sayısı
+   (izinsizler hariç) ile görünür. "VIP müşterilere" ifadesi anlaşılmayan kriter olarak
+   işaretlenir ve alt çubuk "1 anlaşılmayan kriter var" der: kampanya bu haliyle onaya
+   gönderilemez.
+3. **Öneriyi kabul et.** Segmente "son 90 günde en az 5 satın alma" eklenir, kitle daralır.
+4. **İçerik.** **İçeriği üret**'e basın: SMS ve e-posta metni akarak yazılır. Sayaç her
+   placeholder'ı en kötü durum uzunluğuyla sayar (SMS sınırı 160).
+5. **Onaya gönder.** Durum "Onay bekliyor" olur.
+6. **Onay.** Çıkış yapıp `mehmet@demo` ile girin, kampanyayı açıp **Onayla**'ya basın (ya da
+   gerekçe yazıp **Reddet**). Onaydan sonra içerik kilitlenir.
+7. **Dört göz.** `zeynep@demo` ile girip kendi "VIP sepet hatırlatması" kampanyasını açın:
+   onay butonları pasiftir ve "Kendi kampanyanızı onaylayamazsınız" yazar. Aynı hesapla
+   Ayşe'nin "Sepet hatırlatması"nı onaylayabilir.
+
+Diğer örnekler: **Prompt injection denemesi** segment üretmez (hata gösterilir), **Karakter
+limiti aşımı** içerik üretir ama hatalı alanları işaretler ve gönderimi engeller, **Onarım
+(repair)** ilk denemede hatalı içeriği bir kez düzelttirir. Segmenti değiştirince var olan içerik
+"eski" işaretlenir: yeniden üretin ya da **İçerik hâlâ uygun** deyin.
 
 ## Sorun giderme
 
@@ -122,3 +147,9 @@ docker compose down -v && docker compose up -d --build
 - `max_tokens` limitleri (segment 4000/8000, içerik 8000/16000) gerçek modelin hızı ölçülmeden,
   tahminle seçildi. Model yavaşsa kesik cevaptan sonraki retry 120 sn'lik timeout'a takılabilir;
   kullanıcı o zaman `llm_timeout` görür (D50).
+- Demo kampanyalar yazılamazsa (örneğin eski bir seed'in verisiyle) uygulama yine açılır ama
+  kampanyalar eksik ya da yarım kalabilir; `make reseed` düzeltir (D52).
+- İçerik akarken sayfa yenilenir ya da bağlantı koparsa üretim sonucu kaydedilmez (denemeler
+  kaydedilir); kullanıcı içeriği yeniden üretmelidir.
+- Aynı kampanya iki sekmede açıksa geç kalan sekmenin değişikliği `version_conflict` ile
+  reddedilir; sekme kendini otomatik yenilemez, kullanıcı sayfayı yenilemelidir.

@@ -151,6 +151,36 @@ func TestSeeder_ExampleBriefAudienceIsHundredsPerChannel(t *testing.T) {
 	}
 }
 
+// The VIP example brief with its suggestion accepted (Istanbul, cart_add in
+// 30 days, no purchase in 30 days, 5+ purchases in 90 days) must not be empty
+// on any channel (bolum 16.1).
+func TestSeeder_VIPSuggestionAudienceIsNotEmpty(t *testing.T) {
+	s, pool, _ := newSeeder(t)
+	s.Customers = 5000
+	_, err := s.Run(context.Background(), false)
+	require.NoError(t, err)
+
+	anchor := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, consent := range []string{"sms_consent", "email_consent"} {
+		var n int
+		require.NoError(t, pool.QueryRow(context.Background(), `
+			SELECT count(*) FROM customers c
+			WHERE c.`+consent+`
+			  AND c.city = $1
+			  AND EXISTS (SELECT 1 FROM customer_events e
+			              WHERE e.customer_id = c.id AND e.type = 'cart_add'
+			                AND e.occurred_at >= $2::timestamptz - make_interval(days => 30))
+			  AND NOT EXISTS (SELECT 1 FROM customer_events e
+			              WHERE e.customer_id = c.id AND e.type = 'purchase'
+			                AND e.occurred_at >= $2::timestamptz - make_interval(days => 30))
+			  AND (SELECT count(*) FROM customer_events e
+			       WHERE e.customer_id = c.id AND e.type = 'purchase'
+			         AND e.occurred_at >= $2::timestamptz - make_interval(days => 90)) >= 5`,
+			"\u0130stanbul", anchor).Scan(&n))
+		assert.GreaterOrEqual(t, n, 10, consent)
+	}
+}
+
 // Musteri sayisi unutulursa seed sessizce bos veri yazmamali.
 func TestSeeder_RejectsNonPositiveCustomerCount(t *testing.T) {
 	s, pool, _ := newSeeder(t)

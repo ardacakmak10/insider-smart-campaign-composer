@@ -606,3 +606,51 @@ mock-provider (healthz) → worker
   `<`/`>` anlamına geldiğini ve çıktıya entity yazmamasını söyler; prompt sürümleri `-v2` oldu.
   Aksi halde model `&gt;`'yi mesaja kopyalayabilir ve müşteri onu olduğu gibi görürdü.
 - **Tetikleyen:** Plan 04 son incelemesi (Important 1, 2; Minor 1). Kullanıcı onayladı.
+
+## D51. İçerik akışı: POST ile SSE, `done` kayıttan sonra
+- **Kural:** İçerik üretimi `POST /api/campaigns/{id}/content` ile başlar; gövde `{version}`
+  taşır ve cevap `text/event-stream`'dir. Olaylar: `field` (alanın o ana kadarki metni),
+  `retrying` (doğrulama başarısız, alanlar boşalır), `done` (`valid`, yeni `version`) ve
+  `error` (`code`). Akış her zaman `done` ya da `error` ile biter.
+- **Neden POST:** Üretim bir değişikliktir ve kampanyanın hangi sürümüne yapıldığını taşımalıdır
+  (D6). `EventSource` yalnızca GET yapabildiği için frontend akışı `fetch` + `ReadableStream`
+  ile okur; cookie ve hata formatı diğer çağrılarla aynıdır (D4).
+- **`done` kayıttan sonra gelir:** Sonuç, çağrı başladığındaki sürüm koşuluyla yazılır. Arada
+  kampanya başka sekmede değiştiyse sonuç atılır ve akış `error: version_conflict` ile biter;
+  kaydedilmemiş içerik için `done` gönderilmez. Denemeler (`llm_generations`) her durumda,
+  kullanıcı bağlantıyı kapatsa bile yazılır (D19).
+- **Ön koşul hataları JSON'dur:** Akış başlamadan reddedilen istek (yetki, sürüm, geçerli segment
+  yok, `unmapped` dolu) normal hata gövdesiyle döner; frontend ikisini aynı mesaj tablosundan
+  (`errors.<code>`) gösterir.
+- **Proxy:** Cevap `X-Accel-Buffering: no` ve `Cache-Control: no-cache` taşır; 15 sn'de bir
+  `: ping` yorumu boşta kalan bağlantının proxy tarafından kapatılmasını önler. Sunucuda
+  `WriteTimeout` yoktur; süreyi LLM timeout'u sınırlar.
+- **Tetikleyen:** Plan 05.
+
+## D52. Seed bölüm bölüm; demo kampanyalar uygulamayı engellemez
+- **Kural:** Kullanıcı ve müşteri bölümü "kullanıcı yok" kontrolüyle, demo kampanya bölümü
+  ayrı bir "kampanya yok" kontrolüyle çalışır. Böylece eski bir veritabanına da kampanyalar
+  eklenir. İki demo kampanya (ayşe'nin "normal" ve zeynep'in "VIP" örneği) gerçek akışla kurulur:
+  segment, içerik, onaya gönderme. Seed her modda mock LLM kullanır; API'ye para harcamaz.
+- **Hata:** Demo kampanyalar yazılamazsa `scc seed` uyarı loglar ve başarıyla çıkar; api ve web
+  yine açılır. Yarım kalan demo (ilki yazıldı, ikincisi yazılmadı) bir sonraki açılışta
+  tamamlanmaz; `make reseed` gerekir.
+- **Seed verisi değişti:** VIP örneği öneri kabul edildiğinde (son 90 günde 5+ satın alma) seed
+  verisinde hiç kimseye denk gelmiyordu: VIP profilindekiler son 30 günde hep satın almıştı.
+  VIP profilinin yarısı artık "uzaklaşan VIP"tir: satın almaları 31–89 gün önce, son 30 günde
+  sepete ekleyip almamış. Bu, spec'in "VIP önerisinin boş kitle vermemesi" şartını sağlar.
+  Eski seed'li bir veritabanında VIP kitlesi boş kalır; `make reseed` veriyi tazeler.
+- **Tetikleyen:** Plan 05 (proje notu: plan 02 son incelemesi, Minor 2).
+
+## D53. Onay ve ret incelenen sürüme bağlıdır
+- **Kural:** `POST /api/campaigns/{id}/approve` gövdesi `{version}`, `/reject` gövdesi
+  `{version, reason}` taşır. Kampanya o sürümde değilse karar reddedilir: `409
+  version_conflict`. Koşul `Decide` UPDATE'inin içindedir (`AND version = $n`).
+- **Neden:** Onaylayıcı N sürümünü incelerken sahip kampanyayı düzenleyip (taslağa döner) farklı
+  içerikle yeniden gönderebilir. Sürüm olmadan onay, onaylayıcının hiç görmediği N+2'yi
+  onaylıyordu; bu, dört göz kuralının (D2) amacını boşa çıkarır. Spec'in API tablosu `/approve`'u
+  gövdesiz yazıyordu; bu karar onu değiştirir.
+- **Ek:** Hiçbir değeri değiştirmeyen düzenleme (`PATCH` aynı değerlerle) artık işlem yapmaz:
+  sürüm, durum ve geçmiş aynı kalır. Önceden boş bir kayıt onay bekleyen kampanyayı taslağa
+  çekiyordu.
+- **Tetikleyen:** Plan 05 son incelemesi (Important 2, Minor 6). Kullanıcı onayladı.

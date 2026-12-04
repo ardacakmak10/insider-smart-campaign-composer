@@ -1,0 +1,495 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
+)
+
+// MaxRejectionReasonRunes ret gerekcesinin en fazla karakter sayisidir.
+const MaxRejectionReasonRunes = 500
+
+// CampaignService kampanya akisinin is kurallaridir: yetki (D21), durum
+// makinesi ve degisiklik sonrasi gecerlilik (bolum 7, D36), onaya gonderme
+// kosullari ve four-eyes onayi (D2). Yazma yalnizca store.Save ve
+// store.Decide ile, surum ve durum kosuluyla yapilir.
+type CampaignService struct {
+	store repository.CampaignStore
+	aud   *AudienceService
+	seg   *SegmentGenerator
+	con   *ContentGenerator
+	clk   clock.Clock
+	log   *slog.Logger
+}
+
+func NewCampaignService(store repository.CampaignStore, aud *AudienceService, seg *SegmentGenerator,
+	con *ContentGenerator, clk clock.Clock, log *slog.Logger) *CampaignService {
+	return &CampaignService{store: store, aud: aud, seg: seg, con: con, clk: clk, log: log}
+}
+
+// CampaignView kampanya detayidir. PlaceholderMax arayuzdeki canli sayacin
+// her placeholder icin saydigi uzunluktur (D20).
+type CampaignView struct {
+	domain.Campaign
+	PlaceholderMax content.Lengths `json:"placeholder_max"`
+}
+
+type CreateInput struct {
+	Channels []string
+	Brief    string
+}
+
+// EditInput PATCH govdesidir; nil alan degismez. Channels nil ise degismez,
+// bos dizi ise "son kanal kaldirilamaz" hatasidir.
+type EditInput struct {
+	Version      int
+	Name         *string
+	Brief        *string
+	Channels     []string
+	SMSBody      *string
+	EmailSubject *string
+	EmailBody    *string
+}
+
+func (s *CampaignService) Create(ctx context.Context, u domain.User, in CreateInput) (domain.Campaign, error) {
+	if !canCreate(u) {
+		return domain.Campaign{}, ErrForbidden
+	}
+	chans, err := canonicalChannels(in.Channels)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if err := checkBriefLength(in.Brief); err != nil {
+		return domain.Campaign{}, err
+	}
+	return s.store.Create(ctx, domain.Campaign{CreatedBy: u.ID, Channels: chans, Brief: in.Brief},
+		repository.NewEvent{ActorID: u.ID, Type: domain.EventCreated}, s.clk.Now())
+}
+
+func (s *CampaignService) Get(ctx context.Context, id int64) (CampaignView, error) {
+	c, err := s.load(ctx, id)
+	if err != nil {
+		return CampaignView{}, err
+	}
+	var l content.Lengths
+	if v, ok := validSegment(c); ok {
+		if l, err = s.aud.PlaceholderLengths(ctx, v); err != nil {
+			return CampaignView{}, err
+		}
+	}
+	return CampaignView{Campaign: c, PlaceholderMax: content.EffectiveLengths(l)}, nil
+}
+
+func (s *CampaignService) List(ctx context.Context, status string) ([]domain.Campaign, error) {
+	if status != "" && !slices.Contains(domain.Statuses(), status) {
+		return nil, &ValidationError{Fields: map[string]string{"status": "gecersiz"}}
+	}
+	return s.store.List(ctx, status)
+}
+
+func (s *CampaignService) Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error) {
+	if _, err := s.load(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.store.Events(ctx, id)
+}
+
+// Edit bolum 7'deki gecerlilik tablosunu uygular.
+func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in EditInput) (domain.Campaign, error) {
+	orig, err := s.editable(ctx, u, id, in.Version)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	c := orig
+	var fields, cleared []string
+
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if utf8.RuneCountInString(name) > segment.MaxCampaignNameRunes {
+			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"name": fmt.Sprintf("en fazla %d karakter", segment.MaxCampaignNameRunes)}}
+		}
+		if name != c.Name {
+			c.Name = name
+			fields = append(fields, "name")
+		}
+	}
+
+	if in.Brief != nil {
+		if err := checkBriefLength(*in.Brief); err != nil {
+			return domain.Campaign{}, err
+		}
+		if *in.Brief != c.Brief {
+			fields = append(fields, "brief")
+			c.Brief = *in.Brief
+			if c.Segment != nil {
+				cleared = append(cleared, "segment")
+			}
+			if c.HasContent() {
+				cleared = append(cleared, "content")
+			}
+			clearSegment(&c)
+			clearContent(&c)
+		}
+	}
+
+	contentTouched := false
+	if in.Channels != nil {
+		chans, err := canonicalChannels(in.Channels)
+		if err != nil {
+			return domain.Campaign{}, err
+		}
+		if !slices.Equal(chans, c.Channels) {
+			fields = append(fields, "channels")
+			c.Channels = chans
+			dropUnselectedContent(&c)
+			contentTouched = true
+			if err := s.refreshAudience(ctx, &c); err != nil {
+				return domain.Campaign{}, err
+			}
+		}
+	}
+
+	for _, f := range []struct {
+		name string
+		val  *string
+		dst  **string
+	}{
+		{content.FieldSMSBody, in.SMSBody, &c.SMSBody},
+		{content.FieldEmailSubject, in.EmailSubject, &c.EmailSubject},
+		{content.FieldEmailBody, in.EmailBody, &c.EmailBody},
+	} {
+		if f.val == nil {
+			continue
+		}
+		if !slices.Contains(content.Fields(c.Channels), f.name) {
+			return domain.Campaign{}, &ValidationError{Fields: map[string]string{f.name: "bu kanal secili degil"}}
+		}
+		if *f.dst != nil && **f.dst == *f.val {
+			continue
+		}
+		v := *f.val
+		*f.dst = &v
+		fields = append(fields, f.name)
+		contentTouched = true
+	}
+	if contentTouched {
+		if err := s.revalidateContent(ctx, &c); err != nil {
+			return domain.Campaign{}, err
+		}
+	}
+
+	if len(fields) == 0 {
+		// Hicbir deger degismedi: surum, durum ve gecmis oldugu gibi kalir.
+		// Aksi halde onay bekleyen kampanya bos bir kayitla taslaga donerdi.
+		return orig, nil
+	}
+	payload := map[string]any{"fields": fields}
+	if len(cleared) > 0 {
+		payload["cleared"] = cleared
+	}
+	return s.save(ctx, c, orig, repository.NewEvent{ActorID: u.ID, Type: domain.EventEdited, Payload: payload})
+}
+
+// ConfirmContent segment degistikten sonra icerigi "hala uygun" sayar (D36).
+func (s *CampaignService) ConfirmContent(ctx context.Context, u domain.User, id int64, version int) (domain.Campaign, error) {
+	orig, err := s.editable(ctx, u, id, version)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if !orig.ContentStale {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	c := orig
+	c.ContentStale = false
+	return s.save(ctx, c, orig, repository.NewEvent{ActorID: u.ID, Type: domain.EventContentConfirmed})
+}
+
+// Submit kosullari kontrol eder ve kampanyayi onaya gonderir. Kitle once
+// yeniden hesaplanir (D37); engelleyen tum nedenler birlikte doner.
+func (s *CampaignService) Submit(ctx context.Context, u domain.User, id int64, version int) (domain.Campaign, error) {
+	orig, err := s.load(ctx, id)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if !canEdit(u, orig) {
+		return domain.Campaign{}, ErrForbidden
+	}
+	if orig.Status != domain.StatusDraft {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	if orig.Version != version {
+		return domain.Campaign{}, ErrVersionConflict
+	}
+	c := orig
+	if err := s.refreshAudience(ctx, &c); err != nil {
+		return domain.Campaign{}, err
+	}
+
+	reasons := map[string]string{}
+	if _, ok := validSegment(c); !ok {
+		reasons["segment"] = BlockMissing
+	}
+	if unmappedCount(c) > 0 {
+		reasons["unmapped"] = BlockNotEmpty
+	}
+	switch {
+	case !contentComplete(c):
+		reasons["content"] = BlockMissing
+	case len(c.ContentErrors) > 0:
+		reasons["content"] = BlockInvalid
+	case c.ContentStale:
+		reasons["content"] = BlockStale
+	}
+	if c.Audience != nil {
+		for _, ch := range c.Channels {
+			if c.Audience.Channels[ch].Eligible == 0 {
+				reasons["audience."+ch] = BlockEmpty
+			}
+		}
+	}
+	if len(reasons) > 0 {
+		return domain.Campaign{}, &SubmitBlockedError{Reasons: reasons}
+	}
+
+	now := s.clk.Now()
+	c.Status = domain.StatusPendingApproval
+	c.SubmittedAt = &now
+	return s.save(ctx, c, orig, repository.NewEvent{ActorID: u.ID, Type: domain.EventSubmitted,
+		Payload: map[string]any{"audience": c.Audience}})
+}
+
+// Approve ve Reject onaylayicinin inceledigi surumu alir: arada kampanya
+// duzenlenip yeniden gonderildiyse karar reddedilir (D53).
+func (s *CampaignService) Approve(ctx context.Context, u domain.User, id int64, version int) (domain.Campaign, error) {
+	return s.decide(ctx, u, id, version, true, "")
+}
+
+func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, version int, reason string) (domain.Campaign, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > MaxRejectionReasonRunes {
+		return domain.Campaign{}, &ValidationError{Fields: map[string]string{
+			"reason": fmt.Sprintf("bos olamaz, en fazla %d karakter", MaxRejectionReasonRunes)}}
+	}
+	return s.decide(ctx, u, id, version, false, reason)
+}
+
+// decide onay ve reddi yapar. Asil garanti store.Decide'in kosullu
+// UPDATE'idir; buradaki kontroller dogru hata kodunu vermek icindir.
+func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, version int, approve bool, reason string) (domain.Campaign, error) {
+	c, err := s.load(ctx, id)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if !canDecide(u, c) {
+		return domain.Campaign{}, ErrForbidden
+	}
+	if c.Status != domain.StatusPendingApproval {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	if c.Version != version {
+		return domain.Campaign{}, ErrVersionConflict
+	}
+	out, err := s.store.Decide(ctx, id, u.ID, version, approve, reason, s.clk.Now())
+	if errors.Is(err, repository.ErrConflict) {
+		// Arada baska biri karar verdi ya da kampanya duzenlendi.
+		if now, lerr := s.load(ctx, id); lerr == nil && now.Status == domain.StatusPendingApproval {
+			return domain.Campaign{}, ErrVersionConflict
+		}
+		return domain.Campaign{}, ErrInvalidState
+	}
+	return out, err
+}
+
+func (s *CampaignService) load(ctx context.Context, id int64) (domain.Campaign, error) {
+	c, err := s.store.Get(ctx, id)
+	if errors.Is(err, repository.ErrNotFound) {
+		return domain.Campaign{}, ErrNotFound
+	}
+	return c, err
+}
+
+// editable duzenleme turu islemlerin ortak kontroludur: yetki, durum, surum.
+func (s *CampaignService) editable(ctx context.Context, u domain.User, id int64, version int) (domain.Campaign, error) {
+	c, err := s.load(ctx, id)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if !canEdit(u, c) {
+		return domain.Campaign{}, ErrForbidden
+	}
+	switch c.Status {
+	case domain.StatusDraft, domain.StatusPendingApproval, domain.StatusRejected:
+	default:
+		return domain.Campaign{}, ErrInvalidState
+	}
+	if c.Version != version {
+		return domain.Campaign{}, ErrVersionConflict
+	}
+	return c, nil
+}
+
+// save degisikligi orig'in surum ve durum kosuluyla yazar. Onay bekleyen ya
+// da reddedilmis kampanya her degisiklikte taslaga doner ve onay/ret
+// alanlari temizlenir (D2).
+func (s *CampaignService) save(ctx context.Context, c, orig domain.Campaign, ev repository.NewEvent) (domain.Campaign, error) {
+	if c.Status == orig.Status && (orig.Status == domain.StatusPendingApproval || orig.Status == domain.StatusRejected) {
+		c.Status = domain.StatusDraft
+		c.SubmittedAt = nil
+	}
+	if c.Status == domain.StatusDraft {
+		c.ApprovedBy, c.ApprovedAt, c.RejectedBy, c.RejectionReason = nil, nil, nil, nil
+	}
+	out, err := s.store.Save(ctx, c, orig.Version, orig.Status, ev, s.clk.Now())
+	if errors.Is(err, repository.ErrConflict) {
+		return domain.Campaign{}, ErrVersionConflict
+	}
+	return out, err
+}
+
+// refreshAudience segment varsa aciklamayi secili kanallarla (D48) ve kitleyi
+// yeniden hesaplar; segment yoksa ikisini de bosaltir.
+func (s *CampaignService) refreshAudience(ctx context.Context, c *domain.Campaign) error {
+	v, ok := validSegment(*c)
+	if !ok {
+		c.SegmentDescription, c.Audience = "", nil
+		return nil
+	}
+	aud, err := s.aud.Count(ctx, v, c.Channels)
+	if err != nil {
+		return err
+	}
+	c.SegmentDescription = segment.Describe(v, c.Channels)
+	c.Audience = &aud
+	return nil
+}
+
+// revalidateContent icerigi backend'de yeniden dogrular; icerik yoksa hata
+// listesi bostur.
+func (s *CampaignService) revalidateContent(ctx context.Context, c *domain.Campaign) error {
+	if !c.HasContent() {
+		c.ContentErrors = nil
+		return nil
+	}
+	var l content.Lengths
+	if v, ok := validSegment(*c); ok {
+		var err error
+		if l, err = s.aud.PlaceholderLengths(ctx, v); err != nil {
+			return err
+		}
+	}
+	return setContentErrors(c, content.Validate(contentOf(*c), c.Channels, l))
+}
+
+func setContentErrors(c *domain.Campaign, errs []content.FieldError) error {
+	if len(errs) == 0 {
+		c.ContentErrors = nil
+		return nil
+	}
+	b, err := json.Marshal(errs)
+	c.ContentErrors = b
+	return err
+}
+
+// validSegment kayitli segmenti Valid'e cevirir. Kayitli segment yazilirken
+// dogrulandigi icin hata beklenmez; yine de dogrulanmadan derlenmez.
+func validSegment(c domain.Campaign) (segment.Valid, bool) {
+	if len(c.Segment) == 0 {
+		return segment.Valid{}, false
+	}
+	v, errs := segment.Parse(c.Segment)
+	return v, len(errs) == 0
+}
+
+func unmappedCount(c domain.Campaign) int {
+	var items []json.RawMessage
+	_ = json.Unmarshal(c.Unmapped, &items)
+	return len(items)
+}
+
+func contentOf(c domain.Campaign) content.Content {
+	deref := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	return content.Content{SMSBody: deref(c.SMSBody), EmailSubject: deref(c.EmailSubject), EmailBody: deref(c.EmailBody)}
+}
+
+// contentComplete secili kanallarin tum icerik alanlari dolu mu soyler.
+func contentComplete(c domain.Campaign) bool {
+	all := map[string]*string{
+		content.FieldSMSBody: c.SMSBody, content.FieldEmailSubject: c.EmailSubject, content.FieldEmailBody: c.EmailBody,
+	}
+	for _, f := range content.Fields(c.Channels) {
+		if p := all[f]; p == nil || *p == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func clearSegment(c *domain.Campaign) {
+	c.Segment, c.Unmapped, c.SegmentDescription, c.Audience = nil, nil, "", nil
+}
+
+func clearContent(c *domain.Campaign) {
+	c.SMSBody, c.EmailSubject, c.EmailBody, c.ContentErrors, c.ContentStale = nil, nil, nil, nil, false
+}
+
+// dropUnselectedContent secili olmayan kanalin icerik alanlarini siler (D36).
+func dropUnselectedContent(c *domain.Campaign) {
+	if !slices.Contains(c.Channels, domain.ChannelSMS) {
+		c.SMSBody = nil
+	}
+	if !slices.Contains(c.Channels, domain.ChannelEmail) {
+		c.EmailSubject, c.EmailBody = nil, nil
+	}
+}
+
+// canonicalChannels kanallari dogrular ve katalog sirasina koyar.
+func canonicalChannels(in []string) ([]string, error) {
+	if len(in) == 0 {
+		return nil, &ValidationError{Fields: map[string]string{"channels": "en az bir kanal secilmeli"}}
+	}
+	var out []string
+	for _, ch := range domain.Channels() {
+		if n := countOf(in, ch); n > 1 {
+			return nil, &ValidationError{Fields: map[string]string{"channels": "gecersiz"}}
+		} else if n == 1 {
+			out = append(out, ch)
+		}
+	}
+	if len(out) != len(in) {
+		return nil, &ValidationError{Fields: map[string]string{"channels": "gecersiz"}}
+	}
+	return out, nil
+}
+
+func countOf(xs []string, x string) int {
+	n := 0
+	for _, v := range xs {
+		if v == x {
+			n++
+		}
+	}
+	return n
+}
+
+func checkBriefLength(brief string) error {
+	if utf8.RuneCountInString(brief) > MaxBriefRunes {
+		return &ValidationError{Fields: map[string]string{"brief": fmt.Sprintf("en fazla %d karakter", MaxBriefRunes)}}
+	}
+	return nil
+}

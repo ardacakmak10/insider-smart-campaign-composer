@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
 )
 
@@ -105,7 +106,38 @@ func UserFrom(ctx context.Context) (domain.User, bool) {
 func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 	var verr *service.ValidationError
 	var tooMany *service.TooManyAttemptsError
+	var blocked *service.SubmitBlockedError
+	var segInvalid *service.SegmentInvalidError
+	var sugInvalid *service.SuggestionInvalidError
 	switch {
+	case errors.Is(err, context.Canceled):
+		// Istemci gitti; yazilacak kimse yok.
+		log.Info("istek istemci tarafindan iptal edildi")
+	case errors.Is(err, service.ErrForbidden):
+		WriteError(w, http.StatusForbidden, "forbidden", "Bu islem icin yetkiniz yok", nil)
+	case errors.Is(err, service.ErrNotFound):
+		WriteError(w, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
+	case errors.Is(err, service.ErrVersionConflict):
+		WriteError(w, http.StatusConflict, "version_conflict", "Kampanya baska bir yerde degisti; sayfayi yenileyin", nil)
+	case errors.Is(err, service.ErrInvalidState):
+		WriteError(w, http.StatusConflict, "invalid_state", "Kampanyanin durumu bu isleme uygun degil", nil)
+	case errors.As(err, &blocked):
+		WriteError(w, http.StatusUnprocessableEntity, "submit_blocked", "Kampanya onaya gonderilemez", blocked.Reasons)
+	case errors.As(err, &segInvalid):
+		WriteError(w, http.StatusUnprocessableEntity, "segment_invalid", "Brief'ten gecerli bir segment cikarilamadi", segmentFields(segInvalid.Errors))
+	case errors.As(err, &sugInvalid):
+		WriteError(w, http.StatusUnprocessableEntity, "suggestion_invalid", "Oneri segmente eklenemez", segmentFields(sugInvalid.Errors))
+	case errors.Is(err, service.ErrMockUnsupportedBrief):
+		WriteError(w, http.StatusUnprocessableEntity, "mock_unsupported_brief", "Mock modunda yalnizca ornek brief'ler desteklenir", nil)
+	case errors.Is(err, service.ErrLLMRefused):
+		WriteError(w, http.StatusUnprocessableEntity, "llm_refused", "Model bu istegi yanitlamadi", nil)
+	case errors.Is(err, service.ErrLLMTruncated):
+		WriteError(w, http.StatusBadGateway, "llm_truncated", "Model cevabi tamamlayamadi", nil)
+	case errors.Is(err, service.ErrLLMUnavailable):
+		log.Warn("llm ulasilamadi", "error", err)
+		WriteError(w, http.StatusBadGateway, "llm_unavailable", "Modele su an ulasilamiyor", nil)
+	case errors.Is(err, service.ErrLLMTimeout):
+		WriteError(w, http.StatusGatewayTimeout, "llm_timeout", "Model zamaninda cevap vermedi", nil)
 	case errors.As(err, &verr):
 		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", verr.Fields)
 	case errors.As(err, &tooMany):
@@ -120,4 +152,19 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 		log.Error("beklenmeyen service hatasi", "error", err)
 		WriteError(w, http.StatusInternalServerError, "internal", "Beklenmeyen bir hata olustu", nil)
 	}
+}
+
+// segmentFields segment hatalarini path -> mesaj olarak verir.
+func segmentFields(errs segment.Errors) map[string]string {
+	out := map[string]string{}
+	for _, e := range errs {
+		k := e.Path
+		if k == "" {
+			k = "segment"
+		}
+		if _, ok := out[k]; !ok {
+			out[k] = e.Message
+		}
+	}
+	return out
 }

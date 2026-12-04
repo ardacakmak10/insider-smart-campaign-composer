@@ -24,18 +24,20 @@ const (
 //   - field: Field alaninin o ana kadarki metni (Text).
 //   - retrying: ikinci deneme basliyor; Code "invalid" ya da "max_tokens".
 //     Istemci alanlari bosaltir, yeni field olaylari bastan gelir.
-//   - done: Valid ve gecersizse Errors.
+//   - done: Valid ve gecersizse Errors. Version, kampanya kaydedildikten
+//     sonra ContentJob'un yazdigi yeni surumdur.
 //   - error: Code (llm_refused, llm_truncated, llm_unavailable, llm_timeout,
 //     mock_unsupported_brief, canceled).
 //
 // JSON etiketi yok: SSE yukunu olay turune gore plan 05 kurar.
 type ContentEvent struct {
-	Type   string
-	Field  string
-	Text   string
-	Valid  bool
-	Errors []content.FieldError
-	Code   string
+	Type    string
+	Field   string
+	Text    string
+	Valid   bool
+	Errors  []content.FieldError
+	Code    string
+	Version int
 }
 
 // ContentInput icerik uretiminin girdisidir. Lengths limit kontrolu icindir (D20).
