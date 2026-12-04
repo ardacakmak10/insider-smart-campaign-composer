@@ -285,6 +285,39 @@ func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, v
 	return s.decide(ctx, u, id, version, false, reason)
 }
 
+// Start onaylanmis kampanyanin gonderimini baslatir. Surume bagli degildir:
+// onaydan sonra kampanyanin icerigi degisemez (D55).
+func (s *CampaignService) Start(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
+	return s.transition(ctx, u, id, canStart, domain.StatusApproved, s.store.Start)
+}
+
+// Stop gonderimi durdurur; durdurulan gonderim yeniden baslatilamaz (D22).
+func (s *CampaignService) Stop(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
+	return s.transition(ctx, u, id, canStop, domain.StatusSending, s.store.Stop)
+}
+
+// transition gonderim gecislerinin ortak kontroludur: yetki, durum, sonra
+// store'un kosullu UPDATE'i. Kosul tutmazsa arada durum degismistir.
+func (s *CampaignService) transition(ctx context.Context, u domain.User, id int64,
+	allowed func(domain.User, domain.Campaign) bool, from string,
+	apply func(context.Context, int64, int64, time.Time) (domain.Campaign, error)) (domain.Campaign, error) {
+	c, err := s.load(ctx, id)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	if !allowed(u, c) {
+		return domain.Campaign{}, ErrForbidden
+	}
+	if c.Status != from {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	out, err := apply(ctx, id, u.ID, s.clk.Now())
+	if errors.Is(err, repository.ErrConflict) {
+		return domain.Campaign{}, ErrInvalidState
+	}
+	return out, err
+}
+
 // decide onay ve reddi yapar. Asil garanti store'un kosullu
 // UPDATE'idir; buradaki kontroller dogru hata kodunu vermek icindir.
 func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, version int, approve bool, reason string) (domain.Campaign, error) {

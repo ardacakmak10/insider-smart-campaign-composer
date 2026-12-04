@@ -42,6 +42,12 @@ type CampaignStore interface {
 	// actor'un degil (D2); tutmazsa ErrConflict. Render hata donerse ya da secili
 	// bir kanalda izinli alici yoksa (EmptyAudienceError) her sey geri alinir.
 	Approve(ctx context.Context, in ApproveInput) (domain.Campaign, error)
+	// Start onaylanmis kampanyanin gonderimini baslatir: durum approved ve
+	// kampanya actor'un degil (D2). Tutmazsa ErrConflict.
+	Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
+	// Stop gonderimi durdurur: durum sending olmali. Ayni tx'te pending satirlar
+	// cancelled olur; in_flight satirlar normal tamamlanir (D22). Yetki service'te.
+	Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
 	// Reject reddeder; kosullar Approve ile ayni.
 	Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error)
 	// Events audit log'u eklenme sirasiyla doner.
@@ -242,6 +248,54 @@ func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Ca
 			return err
 		}
 		out, err = get(ctx, tx, in.ID)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'sending', started_at = $3,
+			version = version + 1, updated_at = $3
+			WHERE id = $1 AND status = 'approved' AND created_by <> $2`, id, actor, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		if err := insertEvent(ctx, tx, id, NewEvent{ActorID: actor, Type: domain.EventStarted}, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'stopped', stopped_by = $2, stopped_at = $3,
+			version = version + 1, updated_at = $3
+			WHERE id = $1 AND status = 'sending'`, id, actor, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		tag, err = tx.Exec(ctx, `UPDATE deliveries SET status = 'cancelled', updated_at = $2
+			WHERE campaign_id = $1 AND status = 'pending'`, id, at)
+		if err != nil {
+			return err
+		}
+		ev := NewEvent{ActorID: actor, Type: domain.EventStopped, Payload: map[string]int64{"cancelled": tag.RowsAffected()}}
+		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
 		return err
 	})
 	return out, err
