@@ -61,7 +61,7 @@ it('shows progress as a percentage and stops polling when leaving', async () => 
     const wrapper = mount(CampaignListView, { global: { plugins: [pinia, router] } })
     await flushPromises()
     expect(wrapper.get('[data-test="progress-4"]').text()).toBe('%66')
-    expect(wrapper.get('[data-test="progress-3"]').text()).toBe('—')
+    expect(wrapper.get('[data-test="progress-3"]').text()).toBe('\u2014')
 
     const lists = () => fn.mock.calls.filter(([url]) => url === '/api/campaigns').length
     await vi.advanceTimersByTimeAsync(5000)
