@@ -15,7 +15,7 @@ import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
-import { type EditFields, useComposerStore } from '../stores/composer'
+import { type EditFields, missingContent, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
 import { useDashboardStore } from '../stores/dashboard'
 
@@ -62,19 +62,26 @@ const brief = ref('')
 watch(() => c.value?.brief, (b) => (brief.value = b ?? ''), { immediate: true })
 const briefChanged = computed(() => !!c.value && brief.value !== (c.value.brief ?? ''))
 
-// composeBlock, tek butonun neden pasif oldugunu tek satirla soyler. Akisin
-// kendisinin cozecegi eksikler (segment, icerik) burada engel sayilmaz.
-const composeBlock = computed<string | null>(() => {
+// sendBlock, Onaya gonder butonunun neden pasif oldugunu tek satirla soyler.
+const sendBlock = computed<string | null>(() => {
   const cp = c.value
   if (!cp) return null
   const changed = dirty.value || briefChanged.value
   if (cp.status === 'pending_approval' && !changed) return t('composer.submit.notDraft')
   if (cp.status === 'rejected' && !changed) return t('composer.submit.rejected')
-  if (brief.value.trim() === '') return t('composer.brief.empty')
-  if (!briefChanged.value && unmapped.value.length > 0) return t('composer.submit.unmapped', { n: unmapped.value.length })
-  if (!changed && cp.content_errors?.length) return t('composer.submit.invalid')
+  // Brief yalnizca Generate'le kaydedilir; eski brief'in icerigi gonderilmez.
+  if (briefChanged.value) return t('composer.send.briefChanged')
+  if (busy.value || streaming.value) return composer.step === 'sending' ? t('composer.send.sending') : t('composer.send.busy')
+  if (!hasSegment.value || missingContent(cp)) return t('composer.send.notGenerated')
+  if (unmapped.value.length > 0) return t('composer.submit.unmapped', { n: unmapped.value.length })
+  if (!dirty.value && cp.content_errors?.length) return t('composer.submit.invalid')
+  if (cp.content_stale) return t('composer.send.stale')
   return null
 })
+
+// Generate'in adim yazisi; gonderim adimi alt cubukta yazar.
+const progress = computed(() =>
+  composer.step === 'idle' || composer.step === 'sending' ? null : t(`composer.generate.${composer.step}`))
 
 async function refreshEvents() {
   try {
@@ -137,15 +144,21 @@ const setChannels = (chs: Channel[]) => run(async () => {
 let streamCtrl: AbortController | null = null
 onBeforeUnmount(() => streamCtrl?.abort())
 
-// flow tek butonun akisidir: kaydet, kitle, icerik, onaya gonder (D62).
-async function flow() {
-  // Kontrolcu beklemeden once kurulur: bekleme sirasinda sayfadan cikilirsa akis baslamaz.
+// flow Generate'in akisidir: kaydet, kitle, icerik; onaya gondermez (D63).
+function flow() {
+  return guarded((sent, signal) => composer.generate({ ...sent, brief: brief.value } as EditFields, signal))
+}
+
+// guarded bekleyen kaydi bekler, kalan duzenlemeyle fn'i calistirir ve gonderilen
+// duzenlemeyi birakir. Kontrolcu beklemeden once kurulur: bekleme sirasinda sayfadan
+// cikilirsa istek gitmez.
+async function guarded(fn: (sent: EditFields, signal: AbortSignal) => Promise<unknown>) {
   const ctrl = (streamCtrl = new AbortController())
   await pendingSave
   if (ctrl.signal.aborted) return
   const sent = { ...edits }
   try {
-    await composer.compose({ ...sent, brief: brief.value } as EditFields, ctrl.signal)
+    await fn(sent as EditFields, ctrl.signal)
   } finally {
     // Gonderilen duzenleme kaydedildi ya da yerine yenisi uretildi; ekranda eskisi kalmasin.
     dropSent(sent)
@@ -157,13 +170,18 @@ function dropSent(sent: Record<string, unknown>) {
   for (const [k, v] of Object.entries(sent)) if (edits[k as keyof typeof edits] === v) delete edits[k as keyof typeof edits]
 }
 
-function compose() {
-  // Var olan kitle ve icerik yeni brief'le yeniden uretilir; once sorulur.
-  if (briefChanged.value && (hasSegment.value || hasContent.value) && !window.confirm(t('composer.brief.replaceConfirm'))) return
+function generate() {
+  // Var olan kitle ve icerik yeni brief'le yeniden uretilir; ayni brief'te yalnizca
+  // icerik yenilenir ve elle yapilan duzeltme kaybolur. Ikisinde de once sorulur.
+  if (briefChanged.value) {
+    if ((hasSegment.value || hasContent.value) && !window.confirm(t('composer.brief.replaceConfirm'))) return
+  } else if (hasContent.value && !window.confirm(t('composer.generate.regenerateConfirm'))) return
   void run(flow)
 }
 
-// Oneri kabul edilince anlasilmayan kalmadiysa akis kendiliginden devam eder.
+const send = () => run(() => guarded((sent) => composer.send(sent)))
+
+// Oneri kabul edilince anlasilmayan kalmadiysa icerik kendiliginden uretilir; onaya gitmez.
 const accept = (i: number) => run(async () => {
   await pendingSave
   await composer.acceptSuggestion(i)
@@ -276,7 +294,7 @@ onMounted(async () => {
       </template>
 
       <div class="stack">
-        <BriefBox v-model="brief" :readonly="!editable" :busy="busy || streaming" :examples="config.demoBriefs">
+        <BriefBox v-model="brief" :readonly="!editable" :busy="busy || streaming" :examples="config.demoBriefs" :progress="progress" @generate="generate">
           <ChannelPicker :model-value="c.channels" :readonly="!editable || busy || streaming" @update:model-value="setChannels" />
         </BriefBox>
         <SegmentPanel
@@ -328,11 +346,17 @@ onMounted(async () => {
 
       <footer v-if="editable" class="bar">
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <span v-else-if="composer.step !== 'idle'" class="info" data-test="compose-step">{{ t(`composer.compose.${composer.step}`) }}</span>
-        <span v-else-if="composeBlock" class="reason" data-test="compose-reason">{{ composeBlock }}</span>
+        <span v-else-if="sendBlock" id="send-reason" class="reason" data-test="submit-reason" aria-live="polite">{{ sendBlock }}</span>
         <span class="spacer" />
-        <button type="button" class="primary" data-test="compose" :disabled="composeBlock !== null || busy || streaming" @click="compose">
-          {{ c.status === 'rejected' ? t('composer.compose.resubmit') : t('composer.compose.button') }}
+        <button
+          type="button"
+          class="primary"
+          data-test="submit"
+          :disabled="sendBlock !== null"
+          :aria-describedby="sendBlock && !error ? 'send-reason' : undefined"
+          @click="send"
+        >
+          {{ t('composer.send.button') }}
         </button>
       </footer>
       <p v-else-if="error" role="alert" class="error">{{ error }}</p>
