@@ -794,3 +794,30 @@ mock-provider (healthz) → worker
   okunurdur.
 - **Kalanlar:** `/content/confirm` ucu sunucuda kalır ama ekranda kullanılmaz.
 - **Tetikleyen:** Plan 09; kullanıcı ürünü fazla tıklamalı buldu.
+
+## D63. Generate ve Onaya gönder ayrı; Tailwind ile sade arayüz
+- **İstek:** Kullanıcı üretmek ile göndermeyi ayırmak istedi: brief'in yanında **Generate** (ad,
+  kitle, içerik), sonuç beğenilirse alttaki **Onaya gönder**. Arayüz de "sade ve ferah" bir
+  görünüme geçti. D62'nin tek butonu bununla değişti.
+- **Store:** `compose`, `generate` (submit'siz) ve `send` (kaydet, sonra submit) olarak ikiye
+  ayrıldı. Generate segment varsa onu yeniden üretmez; içeriği her basışta yeniden üretir.
+  Durma noktaları D62'deki gibidir (`unmapped`, içerik hatası). Öneri kabulünden sonra içerik
+  kendiliğinden üretilir ama onaya gitmez.
+- **Aynı brief'le tekrar Generate:** Yeni bir metin varyantı içindir; kitle aynı brief'ten aynı
+  çıkacağı için yeniden üretilmez, ad değişmez. İçerik varsa önce sorulur: elle yapılan düzeltme
+  kaybolur.
+- **Brief kaydı:** Brief yalnızca Generate'le kaydedilir (otomatik kayıt ad ve içerik içindir).
+  Kutudaki brief kayıtlı olandan farklıysa Onaya gönder pasiftir ve "Brief değişti; Generate'e
+  basın." der; böylece brief'le uyuşmayan içerik gönderilemez. Pasiflik nedeni butona
+  `aria-describedby` ile bağlıdır.
+- **Tailwind:** Kullanıcı UI kütüphanesi seçeneklerinden (Tailwind, PrimeVue, Naive UI) Tailwind'i
+  seçti. Hazır bileşen değil stil sınıflarıdır: tarayıcıya ek JS göndermez, mevcut component
+  yapısı ve testler (`data-test`) korunur. Bağımlılıksız küçük bir tasarım sistemi (tokens.css) de
+  önerilmişti. Tekrar eden kalıplar `style.css`'te birkaç sınıftır (`.card`, `.btn`, `.input`).
+- **Görsel dil:** Sistem fontu (dışarıdan font indirilmez), açık gri zemin, beyaz kartlar, tek
+  vurgu rengi indigo. Durum rozetleri renkle birlikte durumu yazıyla da söyler.
+- **Erişilebilirlik:** Metin kontrastı WCAG AA, her etkileşimli öğede görünür odak halkası,
+  ilerleme ve neden satırlarında `aria-live="polite"`, ikon-only buton yok.
+- **Önizleme:** İçerik kartında yalnızca izinli iki placeholder örnek değerle gösterilir (D20);
+  bilinmeyen placeholder olduğu gibi görünür.
+- **Tetikleyen:** Plan 10; kullanıcı arayüzü beğenmedi ve gönderimin üretimden ayrılmasını istedi.
