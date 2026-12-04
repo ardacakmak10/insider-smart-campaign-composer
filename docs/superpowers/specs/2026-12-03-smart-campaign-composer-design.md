@@ -450,7 +450,7 @@ checklist'i izlenir (§17).
 - `conditions` boş olamaz (D14).
 - `field`, `event`, `op` whitelist'te olmalı; operatör alan tipine uymalı.
 - `city` değerleri bilinen şehir listesinde olmalı; `language` ∈ {`tr`, `en`}.
-- `age` 13–120 arası; `membership_days`, `within_days` 1–365 arası.
+- `age` 13–120 arası; `membership_days` 1–3650, `within_days` 1–365 arası.
 - `min_count` yalnızca `mode = did` ile ve ≥ 1.
 - `any_of` grubunda en az 2 koşul olmalı.
 - Toplam koşul sayısı sınırlı (ör. ≤ 10).

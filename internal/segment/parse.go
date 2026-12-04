@@ -9,10 +9,6 @@ import (
 	"sort"
 )
 
-// MaxConditions bir segmentteki en fazla yaprak kosul sayisidir (any_of
-// icindekiler dahil).
-const MaxConditions = 10
-
 const (
 	kindAttribute = "attribute"
 	kindEvent     = "event"
@@ -127,8 +123,8 @@ func parseItem(raw json.RawMessage, path string, errs *Errors) (Item, int) {
 	return Item{AnyOf: group}, len(members)
 }
 
-// parseCondition kosulun yapisini dogrular. Task 2'ye kadar alan, operator ve
-// deger icerigi kontrol edilmez; yalnizca varlik ve tip.
+// parseCondition kosulun yapisini, yapi gecerliyse katalog kurallarini
+// (rules.go) dogrular.
 func parseCondition(obj map[string]json.RawMessage, path string, errs *Errors) (Condition, bool) {
 	before := len(*errs)
 	var c Condition
@@ -188,6 +184,14 @@ func parseCondition(obj map[string]json.RawMessage, path string, errs *Errors) (
 				c.MinCount = &n
 			}
 		}
+	}
+	if len(*errs) != before {
+		return c, false
+	}
+	if c.Kind == kindAttribute {
+		checkAttribute(c, path, errs)
+	} else {
+		checkEvent(c, path, errs)
 	}
 	return c, len(*errs) == before
 }
