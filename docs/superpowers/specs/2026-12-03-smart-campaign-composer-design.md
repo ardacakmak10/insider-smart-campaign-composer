@@ -673,8 +673,45 @@ WHERE c.sms_consent
 kısımları `customer_events(customer_id, type, occurred_at)` index'i üzerinden semi-join ve
 anti-join olarak çalışmalı. `customer_events` tablosunda sequential scan olmamalı.
 
-**Gerçek `EXPLAIN ANALYZE`:** Uygulama planındaki bir görevle seed'e karşı alınacak ve buraya
-eklenecek (D31).
+**Derleyicinin ürettiği sorgu** (`segment.Compile` + `repository.AudienceStore`). Yukarıdaki elle
+yazılmış sorgudan farkları: tek geçişte iki kanal ve izinli/izinsiz sayılır (`count(*) FILTER`),
+`$1` her zaman `as_of`'tur, olay penceresinin üst sınırı da vardır (`occurred_at < as_of`). Sayılar
+elle yazılmış sorguyla aynıdır (`TestAudience_ExampleBriefMatchesSpecQuery`).
+
+**Gerçek `EXPLAIN ANALYZE`** (seed: 5.000 müşteri, 30.050 olay; `ANALYZE` sonrası; as_of
+2026-12-01T00:00Z; `TestAudienceQuery_LogsExplainAnalyze` çıktısı, `COSTS OFF`):
+```text
+Aggregate (actual time=3.864..3.866 rows=1 loops=1)
+  ->  Nested Loop Anti Join (actual time=2.677..3.837 rows=438 loops=1)
+        ->  Hash Semi Join (actual time=2.669..3.050 rows=704 loops=1)
+              Hash Cond: (c.id = e.customer_id)
+              ->  Bitmap Heap Scan on customers c (actual time=0.037..0.221 rows=2046 loops=1)
+                    Recheck Cond: (city = 'İstanbul'::text)
+                    ->  Bitmap Index Scan on customers_city_idx (rows=2046 loops=1)
+              ->  Hash (actual time=2.623..2.623 rows=2787 loops=1)
+                    ->  Seq Scan on customer_events e (actual time=0.005..2.374 rows=2787 loops=1)
+                          Filter: ((occurred_at < as_of) AND (type = 'cart_add') AND (occurred_at >= as_of - '30 days'))
+                          Rows Removed by Filter: 27263
+        ->  Index Only Scan using customer_events_customer_type_time_idx on customer_events e_1
+              (actual time=0.001..0.001 rows=0 loops=704)
+              Index Cond: ((customer_id = c.id) AND (type = 'purchase') AND (occurred_at >= as_of - '30 days') AND (occurred_at < as_of))
+Planning Time: 0.497 ms
+Execution Time: 3.914 ms
+```
+(Zaman damgaları okunabilirlik için `as_of` olarak kısaltıldı; buffer satırları çıkarıldı.)
+
+**Beklenen planla karşılaştırma:**
+- `customers` için `city` index'i kullanılıyor (bitmap scan): beklendiği gibi.
+- `NOT EXISTS` kısmı beklendiği gibi index üzerinden anti-join: İstanbul'daki 704 aday için
+  `customer_events_customer_type_time_idx` ile index-only scan.
+- `EXISTS` kısmı **beklendiği gibi değil**: planlayıcı 30.050 satırlık `customer_events`'i bir kez
+  sıralı tarayıp son 30 günün `cart_add` olaylarından (2.787 satır) hash tablosu kuruyor ve
+  semi-join yapıyor. Bu veri boyutunda (264 sayfa) tek bir sıralı tarama, 2.046 müşteri için
+  ayrı ayrı index araması yapmaktan ucuz; planlayıcının seçimi doğru ve sorgu 4 ms sürüyor.
+- Index sorgunun biçimine uyuyor: sıralı tarama kapatıldığında (`enable_seqscan = off`)
+  `customer_events`'e yalnızca bu index ile ulaşılıyor (`TestAudienceQuery_CanUseEventIndex`).
+  Olay tablosu büyüdükçe ya da segment daha seçici oldukça planlayıcı index'e geçer; bu ölçekte
+  "sequential scan olmamalı" beklentisi doğru değildi.
 
 ## 15. Test stratejisi
 

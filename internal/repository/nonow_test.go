@@ -31,11 +31,16 @@ func TestDBClockPattern_CatchesAllClockFunctions(t *testing.T) {
 	}
 }
 
-// D27: zaman her zaman parametre olarak gelir; ne repository SQL'i ne de
-// migration'lar (ornegin DEFAULT now()) veritabaninin saatini kullanir.
+// D27: zaman her zaman parametre olarak gelir; ne repository SQL'i, ne segment
+// derleyicisinin urettigi SQL, ne de migration'lar (ornegin DEFAULT now())
+// veritabaninin saatini kullanir.
 func TestSQL_DoesNotUseDatabaseClock(t *testing.T) {
 	goFiles, err := filepath.Glob("*.go")
 	require.NoError(t, err)
+	segmentFiles, err := filepath.Glob("../segment/*.go")
+	require.NoError(t, err)
+	require.NotEmpty(t, segmentFiles)
+	goFiles = append(goFiles, segmentFiles...)
 	sqlFiles, err := filepath.Glob("../../migrations/*.sql")
 	require.NoError(t, err)
 	require.NotEmpty(t, sqlFiles)
