@@ -16,8 +16,8 @@ import (
 // MaxBriefRunes brief'in en fazla karakter sayisidir (D17).
 const MaxBriefRunes = 2000
 
-// max_tokens: ilk deneme ve kesik cevaptan sonraki tek retry (D16). Retry
-// limiti LLM_TIMEOUT icinde bitebilecek kadar kucuk tutulur (D50).
+// max_tokens: ilk deneme ve kesik cevaptan sonraki tek retry (D16). Timeout
+// bunlardan once gelebilir; yavas modelde retry llm_timeout ile biter (D50).
 const (
 	segmentMaxTokens      = 4000
 	segmentRetryMaxTokens = 8000
