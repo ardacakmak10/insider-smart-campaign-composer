@@ -3,6 +3,7 @@ package handler_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -19,18 +20,25 @@ func (a *app) approvedVia(t *testing.T, owner, approver *http.Cookie) campaignJS
 	return decodeCampaign(t, rec)
 }
 
-func TestStartHandler_ScheduledAtRejected(t *testing.T) {
+func TestStartHandler_Schedule(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
 	cj := a.approvedVia(t, ayse, mehmet)
+	start := path(cj.ID, "/start")
 
-	rec := a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": "2026-12-10T10:00:00Z"})
+	assertError(t, a.call(t, mehmet, http.MethodPost, start, map[string]any{"scheduled_at": "dun"}),
+		http.StatusUnprocessableEntity, "validation_error")
+	rec := a.call(t, mehmet, http.MethodPost, start, map[string]any{"foo": 1})
+	assertError(t, rec, http.StatusUnprocessableEntity, "validation_error")
+	assert.Contains(t, rec.Body.String(), `"foo"`)
+	rec = a.call(t, mehmet, http.MethodPost, start, map[string]any{"scheduled_at": handlerT0.Add(-time.Hour).Format(time.RFC3339)})
 	assertError(t, rec, http.StatusUnprocessableEntity, "validation_error")
 	assert.Contains(t, rec.Body.String(), `"scheduled_at"`)
 
-	rec = a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), map[string]any{})
+	rec = a.call(t, mehmet, http.MethodPost, start, map[string]any{"scheduled_at": handlerT0.Add(time.Hour).Format(time.RFC3339)})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, "sending", decodeCampaign(t, rec).Status)
+	assert.Equal(t, "scheduled", decodeCampaign(t, rec).Status)
+	assert.Contains(t, rec.Body.String(), `"scheduled_at":"`)
 }
 
 func TestStartHandler_EmptyBodyOK(t *testing.T) {
