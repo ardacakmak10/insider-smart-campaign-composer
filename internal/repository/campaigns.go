@@ -157,7 +157,7 @@ func (s *campaignStore) addProgress(ctx context.Context, cs []domain.Campaign) e
 	var ids []int64
 	for i, c := range cs {
 		switch c.Status {
-		case domain.StatusSending, domain.StatusStopped, domain.StatusCompleted:
+		case domain.StatusSending, domain.StatusPaused, domain.StatusStopped, domain.StatusCompleted:
 			idx[c.ID] = i
 			ids = append(ids, c.ID)
 		}

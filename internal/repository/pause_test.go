@@ -116,3 +116,20 @@ func TestCompleteFinished_IgnoresPaused(t *testing.T) {
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusPaused, got.Status)
 }
+
+// Final review, Important 1: the list keeps showing progress while paused.
+func TestList_ProgressForPausedCampaigns(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c := sending(t, pool, 3)
+	_, err := pool.Exec(ctx, `UPDATE deliveries SET status = 'sent' WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID)
+	require.NoError(t, err)
+	_, err = store.Pause(ctx, c.ID, c.CreatedBy, t0)
+	require.NoError(t, err)
+
+	all, err := store.List(ctx, "")
+	require.NoError(t, err)
+	require.Len(t, all, 1)
+	assert.Equal(t, &domain.Progress{Total: 3, Done: 1}, all[0].Progress)
+}
