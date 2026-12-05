@@ -1,7 +1,7 @@
 # Smart Campaign Composer: Claude için çalışma notları
 
 Doğal dilde yazılan bir kampanya brief'inden Claude ile segment ve SMS/e-posta içeriği üreten,
-dört göz onayından sonra kuyruk üzerinden mock bir sağlayıcıya gönderen ve canlı dashboard'da
+kullanıcı onayından sonra (kampanyayı yazan onaylar ve başlatır, D64) kuyruk üzerinden mock bir sağlayıcıya gönderen ve canlı dashboard'da
 izleten uygulama. Tasarım: [docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md](docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md).
 Kararlar: [DECISIONS.md](DECISIONS.md).
 

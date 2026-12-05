@@ -158,6 +158,14 @@ docker compose down -v && docker compose up -d --build
 
 - [CLAUDE.md](CLAUDE.md): Claude'un bu repoda uyduğu kurallar.
 - `.claude/hooks/go-format.sh`: Go dosyası düzenlenince `gofmt` ve `go vet`.
+- `.claude/skills/add-dsl-field/`: Segment DSL'ine yeni alan, operatör ya da olay türü eklerken
+  dokunulacak yerlerin listesi (katalog, doğrulama, SQL derleyici, Türkçe açıklama, testler).
+- `docs/superpowers/`: Kod yazılmadan önce Claude ile birlikte yazılan tasarım (spec) ve uygulama
+  planları; her özellik bir plan olarak, test önce yazılarak uygulandı.
+- Kullanılan AI aracı yalnızca Claude Code (masaüstü uygulaması). İçinde iki Claude Code eklentisi
+  kullanıldı: [superpowers](https://github.com/obra/superpowers) (tasarım → plan → uygulama →
+  son inceleme akışı) ve ponytail (en küçük yeterli değişikliği yazma kuralları). İkisi de ayrı
+  bir AI aracı değil, Claude'a verilen talimat setleridir.
 - [ai-sessions/](ai-sessions/): geliştirme oturumlarının ham export'ları (kişisel bilgiler maskeli).
 
 ## Bilinen sınırlamalar
