@@ -52,10 +52,11 @@ it('sends the local time as UTC after confirming', async () => {
   expect(w.emitted('start')?.[0]).toEqual([new Date('2026-12-05T10:00').toISOString()])
 })
 
-it('shows the scheduled time and lets the owner stop it', () => {
+it('shows the scheduled time and lets the owner cancel it', () => {
   const w = panel(ayse, { status: 'scheduled', scheduled_at: '2026-12-05T07:00:00Z' })
   expect(w.get('[data-test="send-state"]').text()).toContain(tr.send.scheduled.split('{')[0]!.trim())
-  expect(w.find('[data-test="stop"]').exists()).toBe(true)
+  expect(w.get('[data-test="stop"]').text()).toBe(tr.send.cancelSchedule)
+  expect(w.find('[data-test="pause"]').exists()).toBe(false)
   expect(w.find('[data-test="start"]').exists()).toBe(false)
 })
 
@@ -66,6 +67,54 @@ it('asks to cancel the schedule without warning about sent messages', async () =
   await w.get('[data-test="stop"]').trigger('click')
   expect(confirm).toHaveBeenCalledWith(tr.send.cancelScheduleConfirm)
   expect(w.emitted('stop')).toHaveLength(1)
+})
+
+// D65
+it('offers only pause while sending', () => {
+  const w = panel(ayse, { status: 'sending' })
+  expect(w.get('[data-test="pause"]').text()).toBe(tr.send.pause)
+  expect(w.find('[data-test="stop"]').exists()).toBe(false)
+  expect(w.find('[data-test="resume"]').exists()).toBe(false)
+  expect(w.find('[data-test="cancel"]').exists()).toBe(false)
+})
+
+it('asks before pausing', async () => {
+  const confirm = vi.fn((_m?: string) => true)
+  vi.stubGlobal('confirm', confirm)
+  const w = panel(ayse, { status: 'sending' })
+  await w.get('[data-test="pause"]').trigger('click')
+  expect(confirm).toHaveBeenCalledWith(tr.send.pauseConfirm)
+  expect(w.emitted('pause')).toHaveLength(1)
+})
+
+it('offers resume and cancel when paused', async () => {
+  const w = panel(ayse, { status: 'paused' })
+  expect(w.get('[data-test="send-state"]').text()).toBe(tr.send.paused)
+  expect(w.get('[data-test="resume"]').text()).toBe(tr.send.resume)
+  expect(w.get('[data-test="cancel"]').text()).toBe(tr.send.cancel)
+  expect(w.find('[data-test="pause"]').exists()).toBe(false)
+  await w.get('[data-test="resume"]').trigger('click')
+  expect(w.emitted('resume')).toHaveLength(1)
+})
+
+it('asks before cancelling and emits stop', async () => {
+  const confirm = vi.fn((_m?: string) => false)
+  vi.stubGlobal('confirm', confirm)
+  const w = panel(ayse, { status: 'paused' })
+  await w.get('[data-test="cancel"]').trigger('click')
+  expect(confirm).toHaveBeenCalledWith(tr.send.cancelConfirm)
+  expect(w.emitted('stop')).toBeUndefined()
+  confirm.mockReturnValue(true)
+  await w.get('[data-test="cancel"]').trigger('click')
+  expect(w.emitted('stop')).toHaveLength(1)
+})
+
+it('shows no pause, resume or cancel to an editor who is not the owner', () => {
+  const editor: User = { ...ayse, id: 9 }
+  expect(panel(editor, { status: 'sending' }).find('[data-test="pause"]').exists()).toBe(false)
+  const p = panel(editor, { status: 'paused' })
+  expect(p.find('[data-test="resume"]').exists()).toBe(false)
+  expect(p.find('[data-test="cancel"]').exists()).toBe(false)
 })
 
 it('blocks a chosen time once it passes while the panel stays open', async () => {

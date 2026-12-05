@@ -81,6 +81,9 @@ export const useComposerStore = defineStore('composer', () => {
   const start = (scheduledAt?: string) =>
     call('/start', scheduledAt ? { method: 'POST', body: JSON.stringify({ scheduled_at: scheduledAt }) } : { method: 'POST' })
   const stop = () => call('/stop', { method: 'POST' })
+  // Duraklat ve devam et satirlara dokunmaz; ayni mesajlar kaldigi yerden gider (D65).
+  const pause = () => call('/pause', { method: 'POST' })
+  const resume = () => call('/resume', { method: 'POST' })
 
   async function events(): Promise<CampaignEvent[]> {
     const res = await apiFetch<{ events: CampaignEvent[] }>(`/campaigns/${current().id}/events`)
@@ -205,6 +208,6 @@ export const useComposerStore = defineStore('composer', () => {
   return {
     campaign, stream, streamError, live, step,
     load, patch, generate, send, generateSegment, acceptSuggestion, generateContent, confirmContent,
-    submit, approve, reject, start, stop, events,
+    submit, approve, reject, start, stop, pause, resume, events,
   }
 })

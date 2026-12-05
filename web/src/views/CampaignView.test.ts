@@ -327,28 +327,37 @@ it('asks before starting and sends nothing when cancelled', async () => {
   expect(w.text()).toContain(tr.send.sending)
 })
 
-it('lets the owner stop a sending campaign after warning it cannot be restarted', async () => {
-  const confirm = vi.fn((_message?: string) => false)
-  vi.stubGlobal('confirm', confirm)
+// D65
+it('pauses and resumes from the send panel and keeps the live panel open', async () => {
+  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
   const w = await setup(ayse, { status: 'sending' }, {
-    'POST /api/campaigns/5/stop': () => json(200, { campaign: { ...base, status: 'stopped' } }),
+    'POST /api/campaigns/5/pause': () => json(200, { campaign: { ...base, version: 4, status: 'paused' } }),
+    'POST /api/campaigns/5/resume': () => json(200, { campaign: { ...base, version: 5, status: 'sending' } }),
   })
-  expect(w.text()).toContain(tr.send.sending)
-  await w.get('[data-test="stop"]').trigger('click')
+  await w.get('[data-test="pause"]').trigger('click')
   await flushPromises()
-  expect(confirm.mock.calls[0]?.[0]).toContain('Durdurulan g\u00f6nderim yeniden ba\u015flat\u0131lamaz; birka\u00e7 mesaj yine de gidebilir')
-  expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/stop')).toBe(false)
-
-  confirm.mockReturnValue(true)
-  await w.get('[data-test="stop"]').trigger('click')
+  expect(w.get('[data-test="status-badge"]').text()).toBe(tr.status.paused)
+  expect(FakeEventSource.all.at(-1)?.closed).toBe(false)
+  await w.get('[data-test="resume"]').trigger('click')
   await flushPromises()
-  expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/stop')).toBe(true)
-  expect(w.find('[data-test="stop"]').exists()).toBe(false)
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/pause', 'POST /api/campaigns/5/resume'])
+  expect(w.get('[data-test="status-badge"]').text()).toBe(tr.status.sending)
 })
 
-it('does not offer stop to an editor who is not the owner', async () => {
+it('cancels a paused campaign after confirming', async () => {
+  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  const w = await setup(ayse, { status: 'paused' }, {
+    'POST /api/campaigns/5/stop': () => json(200, { campaign: { ...base, version: 4, status: 'stopped' } }),
+  })
+  await w.get('[data-test="cancel"]').trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/stop'])
+  expect(w.find('[data-test="cancel"]').exists()).toBe(false)
+})
+
+it('does not offer pause to an editor who is not the owner', async () => {
   const w = await setup({ ...can, id: 9 }, { status: 'sending' })
-  expect(w.find('[data-test="stop"]').exists()).toBe(false)
+  expect(w.find('[data-test="pause"]').exists()).toBe(false)
 })
 
 it('shows when a campaign completed', async () => {

@@ -34,11 +34,29 @@ func checkList(t *testing.T, sql, column string) []string {
 	return out
 }
 
-func TestStatusesAndEvents_MatchMigrationCheck(t *testing.T) {
-	b, err := os.ReadFile("../../migrations/0003_campaigns.up.sql")
+// addedCheckList returns the IN (...) list of an ADD CONSTRAINT ... CHECK on column.
+func addedCheckList(t *testing.T, sql, column string) []string {
+	t.Helper()
+	m := regexp.MustCompile(`ADD CONSTRAINT \S+ CHECK \(` + column + ` IN \(([^)]*)\)\)`).FindStringSubmatch(sql)
+	require.NotNil(t, m, column)
+	var out []string
+	for _, v := range strings.Split(m[1], ",") {
+		out = append(out, strings.Trim(strings.TrimSpace(v), "'"))
+	}
+	return out
+}
+
+func readMigration(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../migrations/" + name)
 	require.NoError(t, err)
 	sql := strings.Join(strings.Fields(string(b)), " ")
-	sql = strings.ReplaceAll(sql, "( ", "(")
-	assert.Equal(t, domain.Statuses(), checkList(t, sql, "status"))
-	assert.Equal(t, domain.EventTypes(), checkList(t, sql, "type"))
+	return strings.ReplaceAll(sql, "( ", "(")
+}
+
+// The latest CHECK lists (0005 adds paused, D65) match the domain lists.
+func TestStatusesAndEvents_MatchMigrationCheck(t *testing.T) {
+	sql := readMigration(t, "0005_pause.up.sql")
+	assert.Equal(t, domain.Statuses(), addedCheckList(t, sql, "status"))
+	assert.Equal(t, domain.EventTypes(), addedCheckList(t, sql, "type"))
 }

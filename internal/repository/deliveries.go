@@ -83,7 +83,7 @@ func NewDeliveryStore(pool *pgxpool.Pool) DeliveryStore { return &deliveryStore{
 // consent ifadesi musterinin o kanaldaki iznidir; cagiran onu ya da tersini ister.
 const claimableSQL = `SELECT d.id FROM deliveries d
 	JOIN campaigns k ON k.id = d.campaign_id
-	 AND (k.status = 'sending' OR (k.status = 'stopped' AND d.status = 'in_flight'))
+	 AND (k.status = 'sending' OR (k.status IN ('stopped', 'paused') AND d.status = 'in_flight'))
 	JOIN customers c ON c.id = d.customer_id
 	WHERE d.channel = $1
 	  AND ((d.status = 'pending' AND d.next_attempt_at <= $2)

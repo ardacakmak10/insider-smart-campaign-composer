@@ -310,9 +310,21 @@ func (s *CampaignService) Schedule(ctx context.Context, u domain.User, id int64,
 		})
 }
 
-// Stop gonderimi ya da zamanlanmis gonderimi durdurur; yeniden baslatilamaz (D22).
+// Stop gonderimi, zamanlamayi ya da duraklatilmis gonderimi iptal eder; yeniden
+// baslatilamaz (D22, D65).
 func (s *CampaignService) Stop(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStop, []string{domain.StatusSending, domain.StatusScheduled}, s.store.Stop)
+	return s.transition(ctx, u, id, canStop,
+		[]string{domain.StatusSending, domain.StatusScheduled, domain.StatusPaused}, s.store.Stop)
+}
+
+// Pause gonderimi duraklatir; bekleyen mesajlar kalir (D65). Yetki durdurmayla ayni.
+func (s *CampaignService) Pause(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
+	return s.transition(ctx, u, id, canStop, []string{domain.StatusSending}, s.store.Pause)
+}
+
+// Resume duraklatilmis gonderimi ayni satirlarla surdurur (D65).
+func (s *CampaignService) Resume(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
+	return s.transition(ctx, u, id, canStop, []string{domain.StatusPaused}, s.store.Resume)
 }
 
 // transition gonderim gecislerinin ortak kontroludur: yetki, durum, sonra

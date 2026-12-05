@@ -42,7 +42,7 @@ const unmapped = computed(() => c.value?.unmapped ?? [])
 const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
 const hasContent = computed(() => !!c.value && (c.value.sms_body !== null || c.value.email_subject !== null || c.value.email_body !== null))
-const sendStates = ['approved', 'scheduled', 'sending', 'stopped', 'completed']
+const sendStates = ['approved', 'scheduled', 'sending', 'paused', 'stopped', 'completed']
 // Durdurma ya da tamamlanma zamani son ilgili olaydan okunur.
 const endedAt = computed(() => {
   const st = c.value?.status
@@ -228,10 +228,12 @@ function edit(field: ContentField | 'name', value: string) {
 
 const start = (scheduledAt?: string) => run(() => composer.start(scheduledAt))
 const stop = () => run(() => composer.stop())
+const pause = () => run(() => composer.pause())
+const resume = () => run(() => composer.resume())
 
 // Gonderim baslayinca canli ozet acilir; sayfadan cikinca kapanir.
 // scheduled da izlenir: saat gelince ozetin durumu degisir ve kampanya yeniden yuklenir.
-const liveStates = ['scheduled', 'sending', 'stopped', 'completed']
+const liveStates = ['scheduled', 'sending', 'paused', 'stopped', 'completed']
 let liveFor: number | null = null
 // Kaynak yalnizca bu sayfanin kampanyasidir: store'da onceki ziyaretten kalan kampanya
 // ayniysa immediate ile hemen baglanilir, baskasiysa yuklenmesi beklenir.
@@ -359,6 +361,8 @@ onMounted(async () => {
           :ended-at="endedAt"
           @start="start"
           @stop="stop"
+          @pause="pause"
+          @resume="resume"
         />
         <EventLog :events="events" />
       </div>
