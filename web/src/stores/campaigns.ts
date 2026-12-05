@@ -75,6 +75,7 @@ export interface CampaignEvent {
 
 // POLL_MS gonderimdeki kampanya varken listenin yenilenme araligidir (D40).
 export const POLL_MS = 5000
+const LIVE: string[] = ['sending', 'paused', 'scheduled']
 
 export const useCampaignsStore = defineStore('campaigns', () => {
   const items = ref<Campaign[]>([])
@@ -90,11 +91,12 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     schedule()
   }
 
-  // schedule her listeden sonra bir sonraki yenilemeyi yalnizca gonderimdeki ya da zamanlanmis kampanya varken kurar.
+  // schedule her listeden sonra bir sonraki yenilemeyi yalnizca gonderimdeki, duraklatilmis
+  // (yoldaki mesajlar sonuclanir) ya da zamanlanmis kampanya varken kurar.
   function schedule() {
     clearTimeout(timer)
     timer = undefined
-    if (!polling || !items.value.some((c) => c.status === 'sending' || c.status === 'scheduled')) return
+    if (!polling || !items.value.some((c) => LIVE.includes(c.status))) return
     timer = setTimeout(() => {
       // Hata olursa liste eski haliyle kalir; bir sonraki yenileme denenir.
       list(lastStatus).catch(schedule)

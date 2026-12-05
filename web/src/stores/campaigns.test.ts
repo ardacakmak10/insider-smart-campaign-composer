@@ -50,6 +50,17 @@ describe('polling while sending (D40)', () => {
     s.stopPolling()
   })
 
+  it('keeps polling while a campaign is paused', async () => {
+    const fn = listing(['paused', 'draft'])
+    vi.stubGlobal('fetch', fn)
+    const s = useCampaignsStore()
+    s.startPolling()
+    await s.list()
+    await vi.advanceTimersByTimeAsync(POLL_MS)
+    expect(fn).toHaveBeenCalledTimes(2)
+    s.stopPolling()
+  })
+
   it('does not poll when nothing is sending', async () => {
     const fn = listing(['draft', 'completed'])
     vi.stubGlobal('fetch', fn)
