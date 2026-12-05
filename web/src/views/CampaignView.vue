@@ -67,6 +67,8 @@ const sendBlock = computed<string | null>(() => {
   const cp = c.value
   if (!cp) return null
   const changed = dirty.value || briefChanged.value
+  // Sunucu onayi approver rolu olmadan reddeder; buton yarim onayda takilmasin.
+  if (!user.value?.roles.includes('approver')) return t('composer.send.notApprover')
   if (cp.status === 'rejected' && !changed) return t('composer.submit.rejected')
   // Brief yalnizca Generate'le kaydedilir; eski brief'in icerigi gonderilmez.
   if (briefChanged.value) return t('composer.send.briefChanged')

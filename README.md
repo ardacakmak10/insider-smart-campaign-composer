@@ -32,6 +32,8 @@ yalnızca örnek brief'ler çözülür; liste `GET /api/config` yanıtındaki `d
 İlk açılışta `seed` servisi tek bir demo hesabı ve yaklaşık 5.000 müşteri (davranış olaylarıyla)
 yazar. Şifresi `demo1234`'tür (`.env`'de `SEED_DEMO_PASSWORD` ile değiştirilebilir). Giriş
 ekranında hesaba tıklamak e-posta alanını doldurur. Tüm akış bu hesapla yapılır (D64).
+Daha önce kurulmuş bir veritabanında Ayşe yalnızca editördür ve seed var olan kullanıcılara
+dokunmaz; bu sürüme geçince bir kez `make reseed` çalıştırın.
 
 | Hesap | Rol | Ne için |
 |---|---|---|

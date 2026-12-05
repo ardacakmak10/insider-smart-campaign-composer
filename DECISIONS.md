@@ -842,6 +842,9 @@ mock-provider (healthz) → worker
   submit ve approve gider.
 - **Ret:** Tek kişide ret anlamsız olduğu için onay paneli (Onayla/Reddet) ekrandan kalktı.
   Sunucudaki `/reject` ucu ve reddedilmiş kampanya kuralı (düzenlemeden onaylanamaz) kaldı.
+- **Rol kontrolü ekranda da:** Onaylayıcı rolü olmayan kullanıcıda **Onayla** pasiftir ve
+  nedenini yazar; yoksa submit geçip approve 403 alır ve kampanya onay beklemede takılır. Eski
+  veritabanında Ayşe yalnızca editör olduğu için bu sürüme geçince `make reseed` gerekir.
 - **Bedel:** Dört göz güvencesi yok; gerçek bir ekipte rol ayrımı yeniden açılabilir (kural tek
   fonksiyon: `canDecide`).
 - **Tetikleyen:** Plan 11.

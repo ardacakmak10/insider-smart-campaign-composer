@@ -54,6 +54,13 @@ function later() {
 const methodCalls = (w: { fn: { mock: { calls: unknown[][] } } }) =>
   w.fn.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method).map(([u, i]) => `${(i as RequestInit).method} ${u}`)
 
+// Final review, Important 1: the server refuses approve without the approver role.
+it('blocks Onayla for an owner without the approver role and says why', async () => {
+  const w = await setup({ ...can, id: 1 }, {})
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notApprover)
+})
+
 it('has no approval panel', async () => {
   const w = await setup(ayse, { status: 'pending_approval' })
   expect(w.find('[data-test="approve"]').exists()).toBe(false)
