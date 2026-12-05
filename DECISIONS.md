@@ -863,7 +863,8 @@ mock-provider (healthz) → worker
   key'lerle gider. İptal edilmiş satır geri açılmaz.
 - **Kenar durumlar:** Duraklamada yolda kaybolan (`in_flight`, kilidi dolmuş) satır yeniden
   alınır ve biter; 429 ya da retry dönen satır `pending`'e döner (yalnızca `stopped`'da
-  `cancelled` olur). Duraklatılmış kampanya "tamamlandı" sayılmaz; canlı panel açık kalır.
+  `cancelled` olur). Bekleyen ya da yolda mesajı olan duraklatılmış kampanya "tamamlandı" sayılmaz;
+  canlı panel açık kalır (kalanı olmayan tamamlanır, aşağıdaki Plan 13 notu).
   İzin kuyruktan alırken kontrol edildiği için duraklamada izni kalkan kişiye devamda mesaj
   gitmez.
 - **İptal:** Bugünkü `/stop`, `paused`'dan da çalışır. Arayüz gönderim sürerken yalnızca
