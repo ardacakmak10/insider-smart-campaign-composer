@@ -6,7 +6,7 @@ import type { PlaceholderMax } from '../content/length'
 export type Channel = 'sms' | 'email'
 export type Status =
   | 'draft' | 'pending_approval' | 'approved' | 'rejected'
-  | 'scheduled' | 'sending' | 'stopped' | 'completed'
+  | 'scheduled' | 'sending' | 'stopped' | 'completed' | 'paused'
 
 export interface Unmapped {
   phrase: string

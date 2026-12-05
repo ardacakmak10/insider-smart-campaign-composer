@@ -172,6 +172,21 @@ it('starts and stops with a bodyless POST and takes the returned campaign', asyn
   expect(s.campaign?.status).toBe('stopped')
 })
 
+it('pauses and resumes with a bodyless POST', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'paused', version: 4 } }))
+  await s.pause()
+  expect(fn.mock.calls[1]?.[0]).toBe('/api/campaigns/5/pause')
+  expect(fn.mock.calls[1]?.[1]?.method).toBe('POST')
+  expect(fn.mock.calls[1]?.[1]?.body).toBeUndefined()
+  expect(s.campaign?.status).toBe('paused')
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, status: 'sending', version: 5 } }))
+  await s.resume()
+  expect(fn.mock.calls[2]?.[0]).toBe('/api/campaigns/5/resume')
+  expect(s.campaign?.status).toBe('sending')
+})
+
 it('sends scheduled_at when scheduling', async () => {
   const fn = vi.fn()
   const s = await loaded(fn)

@@ -6,15 +6,14 @@ import type { User } from '../../stores/auth'
 import type { Campaign } from '../../stores/campaigns'
 
 // SendPanel onaylanmis kampanyanin gonderim kontrolleridir: hemen baslat,
-// zamanla (D44) ve durdur. Ilerleme dashboard'dadir.
+// zamanla (D44), duraklat, devam et ve iptal et (D65). Ilerleme dashboard'dadir.
 const props = defineProps<{ user: User; campaign: Campaign; busy: boolean; endedAt: string | null }>()
-const emit = defineEmits<{ start: [scheduledAt?: string]; stop: [] }>()
+const emit = defineEmits<{ start: [scheduledAt?: string]; stop: []; pause: []; resume: [] }>()
 
 const isApprover = computed(() => props.user.roles.includes('approver'))
 const startBlock = computed(() => startBlockReason(props.user, props.campaign))
-const stoppable = computed(
-  () => ['sending', 'scheduled'].includes(props.campaign.status) && canStop(props.user, props.campaign),
-)
+// Duraklat, devam et ve iptal durdurma yetkisiyle ayni kisilere gorunur (D65).
+const controls = computed(() => canStop(props.user, props.campaign))
 // Tarayicinin yerel saati (datetime-local); gonderirken UTC'ye cevrilir.
 const scheduleAt = ref('')
 // now 30 sn'de bir ilerler: secilen saat panel acikken gecerse buton pasiflesir.
@@ -35,10 +34,16 @@ function schedule() {
   if (window.confirm(t('send.scheduleConfirm'))) emit('start', new Date(scheduleAt.value).toISOString())
 }
 
-function stop() {
-  // Zamanlanmis kampanyada henuz mesaj gitmedi; uyari ona gore.
-  const key = props.campaign.status === 'scheduled' ? 'send.cancelScheduleConfirm' : 'send.stopConfirm'
-  if (window.confirm(t(key))) emit('stop')
+function cancelSchedule() {
+  if (window.confirm(t('send.cancelScheduleConfirm'))) emit('stop')
+}
+
+function pause() {
+  if (window.confirm(t('send.pauseConfirm'))) emit('pause')
+}
+
+function cancel() {
+  if (window.confirm(t('send.cancelConfirm'))) emit('stop')
 }
 </script>
 
@@ -70,7 +75,19 @@ function stop() {
       <p class="text-sm text-indigo-700" data-test="send-state">
         {{ campaign.status === 'scheduled' && campaign.scheduled_at ? t('send.scheduled', { at: fmt(campaign.scheduled_at) }) : t('send.sending') }}
       </p>
-      <button v-if="stoppable" type="button" class="btn btn-danger" data-test="stop" :disabled="busy" @click="stop">{{ t('send.stop') }}</button>
+      <button v-if="controls && campaign.status === 'scheduled'" type="button" class="btn btn-danger" data-test="stop" :disabled="busy" @click="cancelSchedule">
+        {{ t('send.cancelSchedule') }}
+      </button>
+      <button v-if="controls && campaign.status === 'sending'" type="button" class="btn btn-secondary" data-test="pause" :disabled="busy" @click="pause">
+        {{ t('send.pause') }}
+      </button>
+    </div>
+    <div v-else-if="campaign.status === 'paused'" class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-orange-800" data-test="send-state">{{ t('send.paused') }}</p>
+      <div v-if="controls" class="flex gap-2">
+        <button type="button" class="btn btn-danger" data-test="cancel" :disabled="busy" @click="cancel">{{ t('send.cancel') }}</button>
+        <button type="button" class="btn btn-primary" data-test="resume" :disabled="busy" @click="emit('resume')">{{ t('send.resume') }}</button>
+      </div>
     </div>
     <p v-else class="text-sm text-slate-600" data-test="send-state">
       {{ endedAt ? t('send.at', { status: t(`status.${campaign.status}`), at: fmt(endedAt) }) : t(`status.${campaign.status}`) }}

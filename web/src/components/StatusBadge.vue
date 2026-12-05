@@ -14,6 +14,7 @@ const tones: Record<string, string> = {
   rejected: 'bg-rose-50 text-rose-700 ring-rose-200',
   scheduled: 'bg-sky-50 text-sky-700 ring-sky-200',
   sending: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
+  paused: 'bg-orange-50 text-orange-800 ring-orange-200',
 }
 const tone = computed(() => tones[props.status] ?? tones.draft)
 </script>

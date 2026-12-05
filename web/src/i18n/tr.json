@@ -80,8 +80,13 @@
     "start": "Gönderimi başlat",
     "startConfirm": "Gönderim başlasın mı? Mesajlar izinli alıcılara hemen gitmeye başlar.",
     "sending": "Gönderim sürüyor",
-    "stop": "Gönderimi durdur",
-    "stopConfirm": "Durdurulan gönderim yeniden başlatılamaz; birkaç mesaj yine de gidebilir. Durdurulsun mu?",
+    "pause": "Duraklat",
+    "pauseConfirm": "Gönderim duraklatılsın mı? Yoldaki birkaç mesaj yine de gidebilir.",
+    "paused": "Gönderim duraklatıldı; kalan mesajlar bekliyor.",
+    "resume": "Devam et",
+    "cancel": "İptal et",
+    "cancelConfirm": "Kalan mesajlar iptal edilsin mi? İptal geri alınamaz.",
+    "cancelSchedule": "Zamanlamayı iptal et",
     "at": "{status}: {at}",
     "startNow": "Şimdi başlat",
     "schedule": "Zamanla",
@@ -139,7 +144,8 @@
     "scheduled": "Zamanlandı",
     "sending": "Gönderiliyor",
     "stopped": "Durduruldu",
-    "completed": "Tamamlandı"
+    "completed": "Tamamlandı",
+    "paused": "Duraklatıldı"
   },
   "channels": {
     "sms": "SMS",
@@ -244,7 +250,9 @@
       "scheduled": "zamanladı",
       "started": "gönderimi başlattı",
       "stopped": "gönderimi durdurdu",
-      "completed": "gönderim tamamlandı"
+      "completed": "gönderim tamamlandı",
+      "paused": "gönderimi duraklattı",
+      "resumed": "gönderime devam etti"
     }
   }
 }
