@@ -875,3 +875,7 @@ mock-provider (healthz) → worker
   edilmiş), kampanyada ayrı bir `paused_at` alanı (durum makinesinin dışında gizli durum),
   durdurulan kampanyayı kopyalamak (alıcılara ikinci kez gider).
 - **Tetikleyen:** Plan 12.
+
+> Plan 13: kalanı olmayan duraklatılmış kampanya da tamamlanır. Son satır sonuçlandıktan hemen
+> sonra basılan Duraklat kampanyayı "0 kaldı" hâliyle bekletmesin diye; bekleyen ya da yolda
+> mesajı olan duraklatılmış kampanya duraklatılmış kalır.

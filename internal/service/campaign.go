@@ -23,8 +23,8 @@ const MaxRejectionReasonRunes = 500
 
 // CampaignService kampanya akisinin is kurallaridir: yetki (D21), durum
 // makinesi ve degisiklik sonrasi gecerlilik (bolum 7, D36), onaya gonderme
-// kosullari ve four-eyes onayi (D2). Yazma yalnizca store.Save ve
-// store.Decide ile, surum ve durum kosuluyla yapilir.
+// kosullari ve onay (D2, D64). Yazma repository'de, surum ve durum
+// kosuluyla yapilir.
 type CampaignService struct {
 	store repository.CampaignStore
 	aud   *AudienceService
