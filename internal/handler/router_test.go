@@ -87,7 +87,7 @@ func TestConfigEndpoint_ListsDemoAccountsWithoutPasswords(t *testing.T) {
 		} `json:"demo_accounts"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
-	require.Len(t, body.DemoAccounts, 4)
+	require.Len(t, body.DemoAccounts, 1)
 	for _, a := range body.DemoAccounts {
 		assert.NotEmpty(t, a.Purpose, a.Email)
 	}

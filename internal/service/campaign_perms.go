@@ -12,10 +12,10 @@ func canEdit(u domain.User, c domain.Campaign) bool {
 	return u.HasRole(domain.RoleEditor) && c.CreatedBy == u.ID
 }
 
-// canDecide: onay, ret ve gonderimi baslatma; kimse kendi kampanyasina
-// karar veremez (four-eyes, D2).
-func canDecide(u domain.User, c domain.Campaign) bool {
-	return u.HasRole(domain.RoleApprover) && c.CreatedBy != u.ID
+// canDecide: onay, ret ve gonderimi baslatma approver rolunundur. Sahibi de
+// karar verebilir: dort goz kurali D64 ile kalkti.
+func canDecide(u domain.User, _ domain.Campaign) bool {
+	return u.HasRole(domain.RoleApprover)
 }
 
 // canStart: gonderimi baslatma onay ile ayni hucrelerdir (D21).

@@ -36,21 +36,14 @@ func count(t *testing.T, pool *pgxpool.Pool, table string) int {
 	return n
 }
 
-func TestDemoAccounts_AreFourWithPurposes(t *testing.T) {
+// One account writes, approves and sends (D64).
+func TestDemoAccounts_IsOneAccountThatDoesEverything(t *testing.T) {
 	accs := seed.DemoAccounts()
-	require.Len(t, accs, 4)
-	roles := map[string][]string{}
-	for _, a := range accs {
-		assert.NotEmpty(t, a.Name)
-		assert.NotEmpty(t, a.Purpose)
-		roles[a.Email] = a.Roles
-	}
-	assert.Equal(t, map[string][]string{
-		"ayse@demo":   {"editor"},
-		"can@demo":    {"editor"},
-		"mehmet@demo": {"approver"},
-		"zeynep@demo": {"editor", "approver"},
-	}, roles)
+	require.Len(t, accs, 1)
+	assert.Equal(t, "ayse@demo", accs[0].Email)
+	assert.Equal(t, []string{"editor", "approver"}, accs[0].Roles)
+	assert.NotEmpty(t, accs[0].Name)
+	assert.NotEmpty(t, accs[0].Purpose)
 }
 
 func TestSeeder_CreatesDemoAccountsThatCanLogIn(t *testing.T) {
@@ -58,7 +51,7 @@ func TestSeeder_CreatesDemoAccountsThatCanLogIn(t *testing.T) {
 	sum, err := s.Run(context.Background(), false)
 	require.NoError(t, err)
 	assert.False(t, sum.Skipped)
-	assert.Equal(t, 4, sum.Users)
+	assert.Equal(t, 1, sum.Users)
 	assert.Equal(t, 50, sum.Customers)
 	assert.Equal(t, 50, count(t, pool, "customers"))
 	assert.Equal(t, sum.Events, count(t, pool, "customer_events"))
@@ -81,7 +74,7 @@ func TestSeeder_IsIdempotent(t *testing.T) {
 	sum, err := s.Run(context.Background(), false)
 	require.NoError(t, err)
 	assert.True(t, sum.Skipped)
-	assert.Equal(t, 4, count(t, pool, "users"))
+	assert.Equal(t, 1, count(t, pool, "users"))
 	assert.Equal(t, 50, count(t, pool, "customers"))
 }
 
@@ -99,7 +92,7 @@ func TestSeeder_ResetReseeds(t *testing.T) {
 	sum, err := s.Run(context.Background(), true)
 	require.NoError(t, err)
 	assert.False(t, sum.Skipped)
-	assert.Equal(t, 4, count(t, pool, "users"))
+	assert.Equal(t, 1, count(t, pool, "users"))
 	assert.Equal(t, 0, count(t, pool, "sessions"))
 	assert.Equal(t, 50, count(t, pool, "customers"))
 }

@@ -59,6 +59,7 @@ func newAppWith(t *testing.T, client llm.Client, mod func(*handler.Deps)) *app {
 	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234", Customers: 300}.
 		Run(context.Background(), false)
 	require.NoError(t, err)
+	dbtest.AddUsers(t, pool, "demo1234")
 	cfg, err := config.Load(func(string) string { return "" })
 	require.NoError(t, err)
 	logs := &bytes.Buffer{}

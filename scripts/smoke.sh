@@ -46,8 +46,8 @@ case "$body" in *demo1234*) fail "/api/config demo sifresini iceriyor" ;; *) pas
 # --- seed ---
 users() { compose exec -T db psql -U scc -d scc -tAc 'SELECT count(*) FROM users' 2>/dev/null | tr -d '[:space:]'; }
 seed_exit=$(docker inspect -f '{{.State.ExitCode}}' "$(compose ps -aq seed)" 2>/dev/null)
-[ "$seed_exit" = 0 ] && [ "$(users)" = 4 ] && pass "seed 0 ile cikti, 4 demo kullanici" || fail "seed: exit=$seed_exit users=$(users)"
-compose run --rm seed >/dev/null 2>&1 && [ "$(users)" = 4 ] \
+[ "$seed_exit" = 0 ] && [ "$(users)" = 1 ] && pass "seed 0 ile cikti, 1 demo kullanici" || fail "seed: exit=$seed_exit users=$(users)"
+compose run --rm seed >/dev/null 2>&1 && [ "$(users)" = 1 ] \
   && pass "seed tekrar calisinca veri degismez" || fail "seed tekrar: users=$(users)"
 
 got=$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$BASE/campaigns/5")
@@ -112,9 +112,8 @@ status_of() { printf '%s' "$1" | tail -n 1; }
 pending=$(sql "SELECT count(*) FROM campaigns WHERE status = 'pending_approval'")
 [ "$pending" = 2 ] && pass "seed iki demo kampanyayi onay bekler yazdi" || fail "seed kampanyalari: pending=$pending"
 
-AYSE=$(mktemp); MEHMET=$(mktemp)
-[ "$(login_as ayse@demo "$AYSE")" = 200 ] && [ "$(login_as mehmet@demo "$MEHMET")" = 200 ] \
-  && pass "ayse ve mehmet giris yapti" || fail "kampanya akisi icin giris"
+AYSE=$(mktemp)
+[ "$(login_as ayse@demo "$AYSE")" = 200 ] && pass "ayse giris yapti" || fail "kampanya akisi icin giris"
 
 list=$(api "$AYSE" GET /campaigns)
 n=$(printf '%s' "$list" | grep -o '"status":"pending_approval"' | wc -l | tr -d ' ')
@@ -144,13 +143,12 @@ rm -f "$SSE"
 r=$(api "$AYSE" POST "/campaigns/$CID/submit" "{\"version\":$V}")
 V=$(field "$r" version)
 [ "$(status_of "$r")" = 200 ] && pass "onaya gonderildi" || fail "submit: $(printf '%s' "$r" | head -c 200)"
-r=$(api "$MEHMET" POST "/campaigns/$CID/approve" "{\"version\":$V}")
-case "$r" in *'"status":"approved"'*200) pass "mehmet onayladi (200)" ;; *) fail "onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
+# Tek hesap: yazan kisi kendi kampanyasini onaylar (D64).
 r=$(api "$AYSE" POST "/campaigns/$CID/approve" "{\"version\":$V}")
-[ "$(status_of "$r")" = 403 ] && pass "editor onaylayamaz (403)" || fail "editor onay: $(status_of "$r")"
+case "$r" in *'"status":"approved"'*200) pass "ayse kendi kampanyasini onayladi (200)" ;; *) fail "onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
 # --- gonderim (plan 06) ---
-# Seed'in onay bekleyen kampanyalari: ayse'ninki gonderilip biter, zeynep'inki
-# baslatilip hemen durdurulur.
+# Seed'in onay bekleyen iki kampanyasi da ayse'nin: ilki gonderilip biter,
+# ikincisi zamanlanip hemen durdurulur.
 seeded() {
   sql "SELECT c.id || ' ' || c.version FROM campaigns c JOIN users u ON u.id = c.created_by
        WHERE u.email = '$1' AND c.status = 'pending_approval' ORDER BY c.id LIMIT 1"
@@ -159,10 +157,10 @@ campaign_status() { sql "SELECT status FROM campaigns WHERE id = $1"; }
 
 set -- $(seeded ayse@demo)
 SA=${1:-0}; SAV=${2:-0}
-r=$(api "$MEHMET" POST "/campaigns/$SA/approve" "{\"version\":$SAV}")
-[ "$(status_of "$r")" = 200 ] && pass "mehmet ayse'nin seed kampanyasini onayladi" || fail "seed onay: $(printf '%s' "$r" | tail -c 200)"
-r=$(api "$MEHMET" POST "/campaigns/$SA/start")
-case "$r" in *'"status":"sending"'*200) pass "mehmet gonderimi baslatti (200)" ;; *) fail "baslat: $(printf '%s' "$r" | tail -c 200)" ;; esac
+r=$(api "$AYSE" POST "/campaigns/$SA/approve" "{\"version\":$SAV}")
+[ "$(status_of "$r")" = 200 ] && pass "ayse seed kampanyasini onayladi" || fail "seed onay: $(printf '%s' "$r" | tail -c 200)"
+r=$(api "$AYSE" POST "/campaigns/$SA/start")
+case "$r" in *'"status":"sending"'*200) pass "ayse gonderimi baslatti (200)" ;; *) fail "baslat: $(printf '%s' "$r" | tail -c 200)" ;; esac
 i=0; st=""
 while [ $i -lt 60 ]; do
   st=$(campaign_status "$SA")
@@ -184,25 +182,25 @@ curl -s -N -b "$AYSE" -m 3 -o "$SSE" "$BASE/api/campaigns/$SA/stats/stream" || t
 grep -q '^event: stats' "$SSE" && pass "nginx uzerinden canli ozetin ilk olayi geldi" || fail "canli ozet: $(head -c 200 "$SSE")"
 rm -f "$SSE"
 
-set -- $(seeded zeynep@demo)
+set -- $(seeded ayse@demo)
 SZ=${1:-0}; SZV=${2:-0}
-r=$(api "$MEHMET" POST "/campaigns/$SZ/approve" "{\"version\":$SZV}")
-[ "$(status_of "$r")" = 200 ] || fail "zeynep kampanyasi onay: $(status_of "$r")"
+r=$(api "$AYSE" POST "/campaigns/$SZ/approve" "{\"version\":$SZV}")
+[ "$(status_of "$r")" = 200 ] || fail "ikinci seed kampanyasi onay: $(status_of "$r")"
 # Saatin gelip worker'in baslatmasini smoke beklemez; o gecis Go testindedir (D60).
-r=$(api "$MEHMET" POST "/campaigns/$SZ/start" '{"scheduled_at":"2020-01-01T00:00:00Z"}')
+r=$(api "$AYSE" POST "/campaigns/$SZ/start" '{"scheduled_at":"2020-01-01T00:00:00Z"}')
 [ "$(status_of "$r")" = 422 ] && pass "gecmis saate zamanlama reddedildi (422)" || fail "gecmis zamanlama: $(status_of "$r")"
 at=$(date -u -v+1H +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)
-r=$(api "$MEHMET" POST "/campaigns/$SZ/start" "{\"scheduled_at\":\"$at\"}")
+r=$(api "$AYSE" POST "/campaigns/$SZ/start" "{\"scheduled_at\":\"$at\"}")
 case "$r" in *'"status":"scheduled"'*200) pass "kampanya 1 saat sonraya zamanlandi (200)" ;; *) fail "zamanla: $(printf '%s' "$r" | tail -c 200)" ;; esac
-r=$(api "$MEHMET" POST "/campaigns/$SZ/stop")
+r=$(api "$AYSE" POST "/campaigns/$SZ/stop")
 case "$r" in *'"status":"stopped"'*200) pass "zamanlanmis kampanya durduruldu (200)" ;; *) fail "durdur: $(printf '%s' "$r" | tail -c 200)" ;; esac
 pend=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SZ AND status = 'pending'")
 [ "$pend" = 0 ] && pass "durdurulunca bekleyen satir kalmadi (cancelled)" || fail "durdurulunca pending: $pend"
 
 # Gonderimi suren kampanya da durdurulur: API'den olusturulan onayli kampanya.
-r=$(api "$MEHMET" POST "/campaigns/$CID/start")
+r=$(api "$AYSE" POST "/campaigns/$CID/start")
 case "$r" in *'"status":"sending"'*200) ;; *) fail "kampanya baslat: $(printf '%s' "$r" | tail -c 200)" ;; esac
-r=$(api "$MEHMET" POST "/campaigns/$CID/stop")
+r=$(api "$AYSE" POST "/campaigns/$CID/stop")
 case "$r" in *'"status":"stopped"'*200) pass "gonderim hemen durduruldu (200)" ;; *) fail "durdur: $(printf '%s' "$r" | tail -c 200)" ;; esac
 sleep 5
 [ "$(campaign_status "$CID")" = stopped ] && pass "durdurulan kampanya 5 sn sonra hala stopped" \
@@ -216,8 +214,8 @@ for svc in worker mock-provider; do
     && pass "$svc healthy" || fail "$svc healthy degil"
 done
 
-CAMPAIGN_COOKIES="$(awk '$6 == "scc_session" { print $7 }' "$AYSE" "$MEHMET")"
-rm -f "$AYSE" "$MEHMET"
+CAMPAIGN_COOKIES="$(awk '$6 == "scc_session" { print $7 }' "$AYSE")"
+rm -f "$AYSE"
 
 # Istemcinin gonderdigi X-Forwarded-For sinirlamayi asmaya yaramamali: nginx
 # basligi ezer, tum denemeler ayni IP'den sayilir (varsayilan 10/dk). Sinir

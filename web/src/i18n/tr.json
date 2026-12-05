@@ -17,9 +17,9 @@
     "password": "Şifre",
     "submit": "Giriş yap",
     "submitting": "Giriş yapılıyor…",
-    "demoTitle": "Demo hesapları",
-    "demoHint": "Bir hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar.",
-    "demoHintPassword": "Bir hesaba tıklayın, e-posta alanı dolar. Tüm hesapların şifresi: {password}"
+    "demoTitle": "Demo hesabı",
+    "demoHint": "Hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar.",
+    "demoHintPassword": "Hesaba tıklayın, e-posta alanı dolar. Şifre: {password}"
   },
   "errors": {
     "unknown": "Beklenmeyen bir hata oluştu.",
@@ -65,14 +65,8 @@
       "empty": "{channel} kanalında izinli kimse yok."
     }
   },
-  "decide": {
-    "notApprover": "Onay ya da ret için onaylayıcı rolü gerekir.",
-    "ownCampaign": "Kendi kampanyanızı onaylayamazsınız (dört göz kuralı).",
-    "notPending": "Kampanya onay beklemiyor."
-  },
   "start": {
     "notApprover": "Gönderimi başlatmak için onaylayıcı rolü gerekir.",
-    "ownCampaign": "Kendi kampanyanızı başlatamazsınız",
     "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir."
   },
   "schedule": {
@@ -180,8 +174,9 @@
       "city": "İstanbul"
     },
     "send": {
-      "button": "Onaya gönder",
-      "sending": "Onaya gönderiliyor…",
+      "button": "Onayla",
+      "sending": "Onaylanıyor…",
+      "notApprover": "Onaylamak için onaylayıcı rolü gerekir.",
       "briefChanged": "Brief değişti; Generate'e basın.",
       "busy": "Üretim sürüyor…",
       "notGenerated": "Önce Generate'e basın.",
@@ -226,17 +221,10 @@
     "submit": {
       "unmapped": "{n} anlaşılmayan kriter var",
       "invalid": "İçerikte hatalı alanlar var.",
-      "notDraft": "Kampanya onaya gönderilmiş durumda.",
       "rejected": "Kampanya reddedildi; yeniden göndermeden önce gerekçeye göre düzenleyin."
     }
   },
   "approval": {
-    "title": "Onay",
-    "approve": "Onayla",
-    "reject": "Reddet",
-    "reason": "Ret gerekçesi",
-    "reasonRequired": "Ret için gerekçe yazın.",
-    "note": "Onayladığında içerik kilitlenir.",
     "rejected": "Reddedildi: {reason}"
   },
   "events": {

@@ -205,14 +205,13 @@ func TestSendingFlow_StopMidway(t *testing.T) {
 	assert.Equal(t, "stopped", a.statusOf(t, ayse, cj.ID), "a stopped campaign never completes")
 }
 
-func TestSendingFlow_TeamLeadCannotStartOwn(t *testing.T) {
+// The owner with the approver role approves and starts their own campaign (D64).
+func TestSendingFlow_OwnerApproverStartsOwn(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	zeynep, mehmet := login(t, a.h, "zeynep@demo"), login(t, a.h, "mehmet@demo")
-	cj := a.approvedVia(t, zeynep, mehmet)
-	w := a.startWorker(t, 4)
+	zeynep := login(t, a.h, "zeynep@demo")
+	cj := a.approvedVia(t, zeynep, zeynep)
 
-	assertError(t, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
-	time.Sleep(300 * time.Millisecond)
-	assert.Equal(t, "approved", a.statusOf(t, zeynep, cj.ID))
-	assert.Empty(t, w.sent(t), "an approved campaign that was not started sends nothing")
+	rec := a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "sending", decodeCampaign(t, rec).Status)
 }

@@ -15,28 +15,15 @@ export function canEdit(u: User, c: Owned): boolean {
   return has(u, 'editor') && c.created_by === u.id
 }
 
-export function canDecide(u: User, c: Owned): boolean {
-  return decideBlockReason(u, c) === null
-}
-
 export function canStop(u: User, c: Owned): boolean {
   return c.created_by === u.id || has(u, 'approver')
 }
 
-// decideBlockReason, kullanicinin neden onay/ret veremeyecegini tr.json
-// anahtari olarak doner; verebiliyorsa null.
-export function decideBlockReason(u: User, c: Owned): string | null {
-  if (!has(u, 'approver')) return 'decide.notApprover'
-  if (c.created_by === u.id) return 'decide.ownCampaign'
-  if (c.status !== 'pending_approval') return 'decide.notPending'
-  return null
-}
-
 // startBlockReason, kullanicinin neden gonderimi baslatamayacagini tr.json
-// anahtari olarak doner; baslatabiliyorsa null. Kural onayla aynidir (D21).
+// anahtari olarak doner; baslatabiliyorsa null. Kural onayla aynidir (D21);
+// sahibi de baslatabilir (D64).
 export function startBlockReason(u: User, c: Owned): string | null {
   if (!has(u, 'approver')) return 'start.notApprover'
-  if (c.created_by === u.id) return 'start.ownCampaign'
   if (c.status !== 'approved') return 'start.notApproved'
   return null
 }

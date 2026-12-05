@@ -268,18 +268,42 @@ it('generate reports a stream error', async () => {
   expect(calls(fn)).toEqual(['POST /api/campaigns/5/content'])
 })
 
-it('send saves edits then submits', async () => {
+it('send saves, submits and approves with the returned versions', async () => {
   const fn = vi.fn()
   const s = await loadedWith(fn, withContent)
   const steps: string[] = []
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 7, sms_body: 'Yeni' } }) })
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 8, status: 'pending_approval' } }) })
+  fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 9, status: 'approved' } }) })
   await s.send({ sms_body: 'Yeni' })
-  expect(calls(fn)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+  expect(calls(fn)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
   expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6, sms_body: 'Yeni' })
   expect(JSON.parse(fn.mock.calls[2]?.[1]?.body)).toEqual({ version: 7 })
-  expect(steps).toEqual(['saving', 'sending'])
+  expect(JSON.parse(fn.mock.calls[3]?.[1]?.body)).toEqual({ version: 8 })
+  expect(steps).toEqual(['saving', 'sending', 'sending'])
+  expect(s.campaign?.status).toBe('approved')
   expect(s.step).toBe('idle')
+})
+
+it('send only approves a campaign that is already pending', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, { ...withContent, status: 'pending_approval' })
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, version: 7, status: 'approved' } }))
+  await s.send({ sms_body: 'Merhaba' })
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/approve'])
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6 })
+})
+
+it('send stops before approve when the page is left after submit', async () => {
+  const fn = vi.fn()
+  const s = await loadedWith(fn, withContent)
+  const ctrl = new AbortController()
+  fn.mockImplementationOnce(async () => {
+    ctrl.abort()
+    return json(200, { campaign: { ...withContent, version: 7, status: 'pending_approval' } })
+  })
+  await s.send({ sms_body: 'Merhaba' }, ctrl.signal)
+  expect(calls(fn)).toEqual(['POST /api/campaigns/5/submit'])
 })
 
 it('send rethrows api errors and goes back to idle', async () => {

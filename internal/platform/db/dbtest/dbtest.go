@@ -9,6 +9,9 @@ import (
 	"net/url"
 	"os"
 	"testing"
+	"time"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/auth"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -76,4 +79,31 @@ func randomHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// AddUsers, seed'deki tek demo hesabina ek olarak rol testleri icin can@demo
+// (editor), mehmet@demo (approver) ve zeynep@demo (editor+approver) hesaplarini
+// verilen sifreyle ekler (D64).
+func AddUsers(t *testing.T, pool *pgxpool.Pool, password string) {
+	t.Helper()
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		t.Fatalf("dbtest: sifre hash'lenemedi: %v", err)
+	}
+	users := []struct {
+		email string
+		roles []string
+	}{
+		{"can@demo", []string{"editor"}},
+		{"mehmet@demo", []string{"approver"}},
+		{"zeynep@demo", []string{"editor", "approver"}},
+	}
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, u := range users {
+		if _, err := pool.Exec(context.Background(),
+			`INSERT INTO users (email, name, password_hash, roles, created_at) VALUES ($1, $2, $3, $4, $5)`,
+			u.email, u.email, hash, u.roles, at); err != nil {
+			t.Fatalf("dbtest: kullanici eklenemedi: %v", err)
+		}
+	}
 }

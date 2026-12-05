@@ -17,6 +17,8 @@
   - Factory/Seeder → deterministik factory fonksiyonları + ayrı `seed` komutu
 
 ## D2. Four-eyes onay (editor / approver)
+> D64 ile değişti: kampanyanın sahibi onaylayabilir; demo tek hesapla yürür.
+
 - **Case'in tarif ettiği akış:** Kampanyayı yazan kişi onaylıyor.
 - **Bizim kararımız:** Onay ikinci bir kişi tarafından verilir. Bu, case'e bilinçli bir ektir.
 - **Neden:** Milyonlarca kişiye gidebilecek bir gönderimi tek kişinin başlatması risklidir.
@@ -821,3 +823,28 @@ mock-provider (healthz) → worker
 - **Önizleme:** İçerik kartında yalnızca izinli iki placeholder örnek değerle gösterilir (D20);
   bilinmeyen placeholder olduğu gibi görünür.
 - **Tetikleyen:** Plan 10; kullanıcı arayüzü beğenmedi ve gönderimin üretimden ayrılmasını istedi.
+
+## D64. Tek hesap: kampanyayı yazan onaylar ve başlatır
+- **İstek:** Kullanıcı tüm işlemlerin tek hesaptan yapılmasını istedi. Case'in akışı da böyle:
+  pazarlamacı önizler, düzenler, onaylar. Demo sırasında hesap değiştirmek zahmetliydi.
+- **Kaldırılan kural:** D2'deki "kimse kendi kampanyasını onaylayamaz". Onay, ret ve gönderimi
+  başlatma için yalnızca `approver` rolü gerekir; sahiplik kontrolü hem service'ten hem SQL'den
+  kalktı. Yetki artık yalnızca service katmanında denetlenir.
+- **Tek hesap:** Seed'de yalnızca Ayşe kalır (editor + approver); iki demo kampanya da onundur.
+  Rol altyapısı (`roles`, D21 matrisi) silinmedi: en küçük değişiklik bu ve testler yalnızca
+  editor ya da yalnızca approver kullanıcıları kendileri ekler (`dbtest.AddUsers`).
+- **Yaklaşım A (seçilen):** Alttaki **Onayla**, mevcut `/submit`'i ve ardından `/approve`'u
+  çağırır; approve, submit'in döndürdüğü sürümle gider. Geçmişte iki satır görünür. Sunucuya
+  yeni durum geçişi eklenmedi (B: tek atomik geçiş, reddedildi; görünen sonuç aynı, iş fazla).
+- **Yarım kalma:** submit geçip approve düşerse kampanya "Onay bekliyor"da kalır. Buton yine
+  **Onayla** der ve yalnızca approve'u çağırır; bu yüzden "onay bekliyor" artık bir engel
+  nedeni değildir. Onay bekleyen kampanya düzenlenirse önce kaydedilir (taslağa döner), sonra
+  submit ve approve gider.
+- **Ret:** Tek kişide ret anlamsız olduğu için onay paneli (Onayla/Reddet) ekrandan kalktı.
+  Sunucudaki `/reject` ucu ve reddedilmiş kampanya kuralı (düzenlemeden onaylanamaz) kaldı.
+- **Rol kontrolü ekranda da:** Onaylayıcı rolü olmayan kullanıcıda **Onayla** pasiftir ve
+  nedenini yazar; yoksa submit geçip approve 403 alır ve kampanya onay beklemede takılır. Eski
+  veritabanında Ayşe yalnızca editör olduğu için bu sürüme geçince `make reseed` gerekir.
+- **Bedel:** Dört göz güvencesi yok; gerçek bir ekipte rol ayrımı yeniden açılabilir (kural tek
+  fonksiyon: `canDecide`).
+- **Tetikleyen:** Plan 11.

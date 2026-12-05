@@ -239,8 +239,9 @@ func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersi
 	return out, err
 }
 
-// decideWhere onay ve retin ortak kosuludur: $1 id, $2 actor, $4 version.
-const decideWhere = `WHERE id = $1 AND version = $4 AND status = 'pending_approval' AND created_by <> $2`
+// decideWhere onay ve retin ortak kosuludur: $1 id, $4 version. Sahibi de karar
+// verebilir (D64); yetki service'te kontrol edilir.
+const decideWhere = `WHERE id = $1 AND version = $4 AND status = 'pending_approval'`
 
 func (s *campaignStore) Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
@@ -297,9 +298,9 @@ func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Ca
 func (s *campaignStore) Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'sending', started_at = $3,
-			version = version + 1, updated_at = $3
-			WHERE id = $1 AND status = 'approved' AND created_by <> $2`, id, actor, at)
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'sending', started_at = $2,
+			version = version + 1, updated_at = $2
+			WHERE id = $1 AND status = 'approved'`, id, at)
 		if err != nil {
 			return err
 		}
@@ -318,9 +319,9 @@ func (s *campaignStore) Start(ctx context.Context, id, actor int64, at time.Time
 func (s *campaignStore) Schedule(ctx context.Context, id, actor int64, scheduledAt, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'scheduled', scheduled_at = $3,
-			version = version + 1, updated_at = $4
-			WHERE id = $1 AND status = 'approved' AND created_by <> $2`, id, actor, scheduledAt, at)
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'scheduled', scheduled_at = $2,
+			version = version + 1, updated_at = $3
+			WHERE id = $1 AND status = 'approved'`, id, scheduledAt, at)
 		if err != nil {
 			return err
 		}
