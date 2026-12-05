@@ -172,6 +172,7 @@ docker compose down -v && docker compose up -d --build
 
 <!-- Bu bölüm silinmez. Yeni sınırlamalar ilgili özellik yazıldıkça eklenir. -->
 
+- Bonuslardan CI ve zamanlanmış gönderim yapıldı; dile göre içerik ve A/B varyantları yapılmadı (D44).
 - Uygulama gerçek Claude API ile denenmedi; tüm geliştirme ve testler mock LLM ile yapıldı. Gerçek adapter, sahte bir HTTP sunucusuyla test edildi.
 - Tarayıcı tabanlı uçtan uca test yok.
 - Süresi dolmuş oturumlar yalnızca biri o cookie ile istek attığında silinir; hiç geri gelmeyen
