@@ -1,7 +1,7 @@
 # Smart Campaign Composer
 
 Pazarlamacının doğal dilde yazdığı bir kampanya brief'inden Claude ile hedef kitle (segment) ve
-SMS / e-posta içeriği üreten; dört göz onayından sonra kampanyayı kuyruk üzerinden bir mesaj
+SMS / e-posta içeriği üreten; pazarlamacının onayından sonra kampanyayı kuyruk üzerinden bir mesaj
 sağlayıcısına gönderen ve gönderimi canlı bir dashboard'da izleten uygulama.
 
 > Bu README proje ilerledikçe doldurulur. Gönderim ve canlı dashboard sonraki planlarda eklenecek.
@@ -29,19 +29,16 @@ yalnızca örnek brief'ler çözülür; liste `GET /api/config` yanıtındaki `d
 
 ### Demo hesapları
 
-İlk açılışta `seed` servisi dört demo hesabı ve yaklaşık 5.000 müşteri (davranış olaylarıyla)
-yazar. Tüm hesapların şifresi `demo1234`'tür (`.env`'de `SEED_DEMO_PASSWORD` ile
-değiştirilebilir). Giriş ekranında hesaba tıklamak e-posta alanını doldurur.
+İlk açılışta `seed` servisi tek bir demo hesabı ve yaklaşık 5.000 müşteri (davranış olaylarıyla)
+yazar. Şifresi `demo1234`'tür (`.env`'de `SEED_DEMO_PASSWORD` ile değiştirilebilir). Giriş
+ekranında hesaba tıklamak e-posta alanını doldurur. Tüm akış bu hesapla yapılır (D64).
 
 | Hesap | Rol | Ne için |
 |---|---|---|
-| `ayse@demo` | Editör | Kampanya oluşturur ve onaya gönderir. |
-| `can@demo` | Editör | Başkasının kampanyasını düzenleyemediğini görmek için. |
-| `mehmet@demo` | Onaylayıcı | Onaylar veya reddeder, gönderimi başlatır. |
-| `zeynep@demo` | Editör + Onaylayıcı (takım lideri) | Kendi kampanyasını onaylayamadığını (four-eyes) görmek için. |
+| `ayse@demo` | Editör + Onaylayıcı | Kampanyayı oluşturur, onaylar ve gönderimi başlatır. |
 
-Seed ayrıca iki demo kampanyayı onay bekler durumda yazar: Ayşe'nin "Sepet hatırlatması" ve
-Zeynep'in "VIP sepet hatırlatması". Seed her açılışta çalışır ama veri varsa dokunmaz
+Seed ayrıca Ayşe'nin iki demo kampanyasını onay bekler durumda yazar: "Sepet hatırlatması" ve
+"VIP sepet hatırlatması". Seed her açılışta çalışır ama veri varsa dokunmaz
 (kullanıcılar ve kampanyalar ayrı kontrol edilir). Müşteri olayları seed'in çalıştığı güne göre
 dağılır ("son 30 gün" gibi pencereler o güne göredir). Veriyi silip yeniden yazmak için (oturumlar
 da kapanır):
@@ -105,16 +102,12 @@ altında tıklanabilir olarak listelenirler.
    Sayaç her placeholder'ı en kötü durum uzunluğuyla sayar (SMS sınırı 160). Beğenmezseniz metni
    düzeltin (alandan çıkınca kendiliğinden kaydedilir) ya da tekrar **Generate**'e basın: aynı
    brief'le yalnızca içerik yeniden yazılır, elle düzeltme kaybolacağı için önce sorulur.
-5. **Onaya gönder.** Alttaki **Onaya gönder**'e basın; durum "Onay bekliyor" olur. Buton
-   gönderilemeyen durumda pasiftir ve nedenini yanında yazar (ör. "Brief değişti; Generate'e
-   basın.": kutudaki brief kaydedilenden farklıysa eski içerik gönderilemez).
-6. **Onay.** Çıkış yapıp `mehmet@demo` ile girin, kampanyayı açıp **Onayla**'ya basın (ya da
-   gerekçe yazıp **Reddet**). Onaydan sonra içerik kilitlenir.
-7. **Dört göz.** `zeynep@demo` ile girip kendi "VIP sepet hatırlatması" kampanyasını açın:
-   onay butonları pasiftir ve "Kendi kampanyanızı onaylayamazsınız" yazar. Aynı hesapla
-   Ayşe'nin "Sepet hatırlatması"nı onaylayabilir.
-
-8. **Gönderimi başlat.** `mehmet@demo` ile onaylanan kampanyada **Şimdi başlat**'a basın ve
+5. **Onayla.** Alttaki **Onayla**'ya basın; kampanya onaylanır, içerik kilitlenir ve aynı
+   ekranda gönderim paneli açılır. Geçmişte "onaya gönderdi" ve "onayladı" satırları görünür.
+   Buton onaylanamayan durumda pasiftir ve nedenini yanında yazar (ör. "Brief değişti;
+   Generate'e basın.": kutudaki brief kaydedilenden farklıysa eski içerik onaylanamaz). Onay
+   yarıda kalırsa (kampanya "Onay bekliyor"da) **Onayla** yeniden basılabilir.
+6. **Gönderimi başlat.** Onaylanan kampanyada **Şimdi başlat**'a basın ve
    onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
    olacak şekilde gönderir. Kampanya ekranının üstünde canlı panel açılır: durum kartları
    (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi), kanal başına son 60
@@ -122,9 +115,8 @@ altında tıklanabilir olarak listelenirler.
    göstergesi. Provider 429 döndüğünde kanalın kaç saniye sonra devam edeceği sarı bir bantla görünür;
    429'u sık görmek için `.env`'de `MOCK_RATE_LIMIT_RATE`'i artırın (ör. `0.05`). Kampanya
    listesinde "İlerleme" sütunu yüzdeyi gösterir ve gönderim sürerken liste 5 sn'de bir
-   yenilenir. `zeynep@demo` kendi kampanyasını başlatamaz ("Kendi kampanyanızı
-   başlatamazsınız"); `ayse@demo` (editor) başlat butonunu görmez.
-9. **Gönderim sürerken izin geri çekme.** Kampanyanın id'si adres çubuğundadır
+   yenilenir.
+7. **Gönderim sürerken izin geri çekme.** Kampanyanın id'si adres çubuğundadır
    (`/campaigns/<id>`). Gönderim sürerken:
 
    ```bash
@@ -133,13 +125,13 @@ altında tıklanabilir olarak listelenirler.
 
    Hâlâ sırada olan 6 alıcının izni kaldırılır; worker bu satırları göndermeden
    `skipped_no_consent` yapar.
-10. **Bitiş.** Bekleyen mesaj kalmayınca kampanya kendiliğinden "Tamamlandı" olur; ekran kendini
+8. **Bitiş.** Bekleyen mesaj kalmayınca kampanya kendiliğinden "Tamamlandı" olur; ekran kendini
     yeniler, canlı panelde gönderim özeti (gönderildi, başarısız, izin yok, iptal, toplam süre)
     ve geçmişte "Sistem · gönderim tamamlandı" görünür.
-11. **Durdurma.** Başka bir kampanyayı başlatıp **Gönderimi durdur**'a basın (sahip ya da
-    approver). Sıradaki mesajlar iptal edilir; o anda yolda olan birkaç mesaj yine de gidebilir.
+9. **Durdurma.** Başka bir kampanyayı başlatıp **Gönderimi durdur**'a basın. Sıradaki mesajlar
+    iptal edilir; o anda yolda olan birkaç mesaj yine de gidebilir.
     Durdurulan gönderim yeniden başlatılamaz.
-12. **Zamanlama.** Onaylanan bir kampanyada **Gönderim saati**'ni seçip **Zamanla**'ya basın
+10. **Zamanlama.** Onaylanan bir kampanyada **Gönderim saati**'ni seçip **Zamanla**'ya basın
     (en fazla 30 gün sonrası). Durum "Zamanlandı" olur; saat gelince worker gönderimi başlatır,
     açık ekran kendiliğinden "Gönderiliyor"a geçer ve canlı panel açılır. Saat gelmeden
     **Gönderimi durdur** zamanlamayı iptal eder.

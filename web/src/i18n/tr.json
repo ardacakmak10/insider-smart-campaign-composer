@@ -17,9 +17,9 @@
     "password": "Şifre",
     "submit": "Giriş yap",
     "submitting": "Giriş yapılıyor…",
-    "demoTitle": "Demo hesapları",
-    "demoHint": "Bir hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar.",
-    "demoHintPassword": "Bir hesaba tıklayın, e-posta alanı dolar. Tüm hesapların şifresi: {password}"
+    "demoTitle": "Demo hesabı",
+    "demoHint": "Hesaba tıklayın, e-posta alanı dolar. Şifre README'de yazar.",
+    "demoHintPassword": "Hesaba tıklayın, e-posta alanı dolar. Şifre: {password}"
   },
   "errors": {
     "unknown": "Beklenmeyen bir hata oluştu.",
