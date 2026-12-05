@@ -401,13 +401,16 @@ func TestSubmit_OKRecountsAudience(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrForbidden)
 }
 
-func TestApprove_OwnerTeamLeadForbidden(t *testing.T) {
+// The owner with the approver role decides on their own campaign (D64).
+func TestApprove_OwnerApproverOK(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "zeynep")
-	_, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID, c.Version)
-	assert.ErrorIs(t, err, service.ErrForbidden)
-	_, err = e.svc.Reject(context.Background(), e.users["zeynep"], c.ID, c.Version, "x")
-	assert.ErrorIs(t, err, service.ErrForbidden)
+	got, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID, c.Version)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusApproved, got.Status)
+	r := e.submitted(t, "zeynep")
+	_, err = e.svc.Reject(context.Background(), e.users["zeynep"], r.ID, r.Version, "x")
+	require.NoError(t, err)
 }
 
 func TestApprove_EditorForbidden(t *testing.T) {

@@ -148,19 +148,19 @@ func pending(t *testing.T, store repository.CampaignStore, c domain.Campaign) do
 	return out
 }
 
-func TestCampaigns_DecideOwnerNeverMatches(t *testing.T) {
+// The owner may decide on their own campaign (D64); the role is checked in the service.
+func TestCampaigns_DecideOwnerMatches(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
 	owner := insertUser(t, pool, "zeynep@demo", "editor", "approver")
+	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
-	_, err := store.Approve(ctx, approveInput(t, c, owner, t0))
-	assert.ErrorIs(t, err, repository.ErrConflict)
-	_, err = store.Reject(ctx, c.ID, owner, c.Version, "r", t0)
-	assert.ErrorIs(t, err, repository.ErrConflict)
-	got, _ := store.Get(ctx, c.ID)
-	assert.Equal(t, domain.StatusPendingApproval, got.Status)
+	got, err := store.Approve(ctx, approveInput(t, c, owner, t0))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusApproved, got.Status)
+	assert.Equal(t, &owner, got.ApprovedBy)
 }
 
 func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {

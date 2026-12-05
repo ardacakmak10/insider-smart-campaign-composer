@@ -202,9 +202,6 @@ func TestApprove_ConflictWritesNoDeliveries(t *testing.T) {
 	in.Version--
 	_, err := store.Approve(ctx, in)
 	assert.ErrorIs(t, err, repository.ErrConflict)
-	in = approveInput(t, c, owner, t0) // owner never matches (D2)
-	_, err = store.Approve(ctx, in)
-	assert.ErrorIs(t, err, repository.ErrConflict)
 	assert.Empty(t, deliveries(t, pool, c.ID))
 }
 

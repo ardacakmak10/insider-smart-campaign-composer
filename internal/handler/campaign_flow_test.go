@@ -89,12 +89,14 @@ func TestFlow_D21Matrix(t *testing.T) {
 	mehmet, zeynep := login(t, a.h, "mehmet@demo"), login(t, a.h, "zeynep@demo")
 
 	ayses := a.submitted(t, ayse)
+	// Approver rolu olmayan (yalnizca editor) onaylayamaz.
 	assertError(t, a.call(t, can, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)), 403, "forbidden")
-	assertError(t, a.call(t, ayse, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)), 403, "forbidden")
 
+	// Sahibi approver ise kendi kampanyasini onaylar ve reddeder (D64).
 	zeyneps := a.submitted(t, zeynep)
-	assertError(t, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/approve"), ver(zeyneps)), 403, "forbidden")
-	assertError(t, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/reject"), map[string]any{"version": zeyneps.Version, "reason": "r"}), 403, "forbidden")
+	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/approve"), ver(zeyneps)).Code)
+	rejected := a.submitted(t, zeynep)
+	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(rejected.ID, "/reject"), map[string]any{"version": rejected.Version, "reason": "r"}).Code)
 	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)).Code)
 
 	assertError(t, a.call(t, mehmet, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms"}}), 403, "forbidden")

@@ -33,11 +33,8 @@ func TestStart_ApprovedBecomesSending(t *testing.T) {
 	pool := migratedDB(t)
 	store, c, owner, approver := approvedCampaign(t, pool, 2)
 
-	_, err := store.Start(ctx, c.ID, owner, t0)
-	assert.ErrorIs(t, err, repository.ErrConflict, "the owner never starts (D2)")
-
 	at := t0.Add(time.Hour)
-	got, err := store.Start(ctx, c.ID, approver, at)
+	got, err := store.Start(ctx, c.ID, owner, at)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusSending, got.Status)
 	assert.Equal(t, c.Version+1, got.Version)
@@ -134,10 +131,7 @@ func TestSchedule_ApprovedBecomesScheduled(t *testing.T) {
 	store, c, owner, approver := approvedCampaign(t, pool, 2)
 	when := t0.Add(time.Hour)
 
-	_, err := store.Schedule(ctx, c.ID, owner, when, t0)
-	assert.ErrorIs(t, err, repository.ErrConflict, "the owner never schedules (D2)")
-
-	got, err := store.Schedule(ctx, c.ID, approver, when, t0)
+	got, err := store.Schedule(ctx, c.ID, owner, when, t0)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusScheduled, got.Status)
 	require.NotNil(t, got.ScheduledAt)

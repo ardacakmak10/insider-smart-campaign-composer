@@ -24,7 +24,7 @@ func TestPermissions_MatrixD21(t *testing.T) {
 		"editor, owner":        {domain.User{ID: owner, Roles: editor}, row{true, true, false, false, true}},
 		"editor, not owner":    {domain.User{ID: other, Roles: editor}, row{true, false, false, false, false}},
 		"approver only":        {domain.User{ID: other, Roles: approver}, row{false, false, true, true, true}},
-		"team lead, owner":     {domain.User{ID: owner, Roles: lead}, row{true, true, false, false, true}},
+		"team lead, owner":     {domain.User{ID: owner, Roles: lead}, row{true, true, true, true, true}},
 		"team lead, not owner": {domain.User{ID: other, Roles: lead}, row{true, false, true, true, true}},
 	}
 	for name, tc := range cases {

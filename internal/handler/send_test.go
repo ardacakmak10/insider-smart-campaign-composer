@@ -81,12 +81,11 @@ func TestStopHandler_OwnerEditorAllowed(t *testing.T) {
 	assert.Equal(t, []string{"approved", "started", "stopped"}, types[len(types)-3:])
 }
 
-func TestStartHandler_TeamLeadCannotStartOwn(t *testing.T) {
+func TestStartHandler_OwnerApproverStartsAndStopsOwn(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	zeynep, mehmet := login(t, a.h, "zeynep@demo"), login(t, a.h, "mehmet@demo")
-	cj := a.approvedVia(t, zeynep, mehmet)
-	assertError(t, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
-	require.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), nil).Code)
-	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/stop"), nil).Code,
-		"the team lead may stop their own campaign")
+	zeynep, can := login(t, a.h, "zeynep@demo"), login(t, a.h, "can@demo")
+	cj := a.approvedVia(t, zeynep, zeynep)
+	assertError(t, a.call(t, can, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
+	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/stop"), nil).Code)
 }
