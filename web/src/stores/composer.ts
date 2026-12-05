@@ -170,15 +170,22 @@ export const useComposerStore = defineStore('composer', () => {
     }
   }
 
-  // send kaydedilmemis duzenlemeyi kaydedip kampanyayi onaya gonderir. Kayit
-  // sirasinda sayfadan cikildiysa ya da baska kampanya yuklendiyse gondermez.
+  // send kaydedilmemis duzenlemeyi kaydeder, kampanyayi onaya gonderir ve onaylar
+  // (tek hesap, D64). Onay bekleyen kampanyada yalnizca onaylar: submit gecip
+  // approve dustuyse tekrar basmak kaldigi yerden surer. Sayfadan cikildiysa ya da
+  // baska kampanya yuklendiyse sonraki adima gecmez.
   async function send(fields: EditFields, signal?: AbortSignal): Promise<void> {
     try {
       const id = current().id
+      const gone = () => !!signal?.aborted || campaign.value?.id !== id
       await saveChanged(fields)
-      if (signal?.aborted || campaign.value?.id !== id) return
+      if (gone()) return
       step.value = 'sending'
-      await submit()
+      if (current().status !== 'pending_approval') {
+        await submit()
+        if (gone()) return
+      }
+      await approve()
     } finally {
       step.value = 'idle'
     }

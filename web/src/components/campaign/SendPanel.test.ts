@@ -27,6 +27,12 @@ it('offers start now and schedule to an approver', () => {
   expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.empty)
 })
 
+it('offers start to the owner who is also an approver', () => {
+  const w = panel({ ...ayse, roles: ['editor', 'approver'] })
+  expect(w.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
+  expect(w.find('[data-test="start-reason"]').exists()).toBe(false)
+})
+
 it('says why a past time cannot be scheduled', async () => {
   const w = panel()
   await w.get('[data-test="schedule-at"]').setValue('2026-12-04T11:00')

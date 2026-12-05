@@ -15,7 +15,8 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
+const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor', 'approver'] }
+const can = { id: 3, email: 'can@demo', name: 'Can', roles: ['editor'] }
 const zeynep = { id: 4, email: 'zeynep@demo', name: 'Zeynep', roles: ['editor', 'approver'] }
 const mehmet = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
 
@@ -53,17 +54,38 @@ function later() {
 const methodCalls = (w: { fn: { mock: { calls: unknown[][] } } }) =>
   w.fn.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method).map(([u, i]) => `${(i as RequestInit).method} ${u}`)
 
-it('disables approval on your own campaign and says why', async () => {
-  const w = await setup(zeynep, { created_by: 4, status: 'pending_approval' })
-  const approve = w.get('[data-test="approve"]')
-  expect(approve.attributes('disabled')).toBeDefined()
-  expect(w.get('[data-test="decide-reason"]').text()).toBe(tr.decide.ownCampaign)
+it('has no approval panel', async () => {
+  const w = await setup(ayse, { status: 'pending_approval' })
+  expect(w.find('[data-test="approve"]').exists()).toBe(false)
+  expect(w.find('[data-test="reject"]').exists()).toBe(false)
 })
 
-it('lets another approver approve', async () => {
-  const w = await setup(zeynep, { status: 'pending_approval' })
-  expect(w.get('[data-test="approve"]').attributes('disabled')).toBeUndefined()
-  expect(w.find('textarea[data-test="field-sms_body"]').attributes('readonly')).toBeDefined()
+// Review Focus 1: a submit that went through but an approve that did not.
+it('shows Onayla and lets a pending campaign be approved', async () => {
+  const w = await setup(ayse, { status: 'pending_approval' }, {
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 4, status: 'approved' } }),
+  })
+  const btn = w.get('[data-test="submit"]')
+  expect(btn.attributes('disabled')).toBeUndefined()
+  expect(btn.text()).toBe(tr.composer.send.button)
+  await btn.trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/approve'])
+})
+
+// Review Focus 3
+it('saves edits on a pending campaign before submitting and approving', async () => {
+  const w = await setup(ayse, { status: 'pending_approval' }, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 6, status: 'approved' } }),
+  })
+  const el = w.get('textarea[data-test="field-sms_body"]')
+  ;(el.element as HTMLTextAreaElement).value = 'Yeni'
+  await el.trigger('input')
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
 })
 
 it('blocks sending while a phrase is unmapped', async () => {
@@ -130,14 +152,16 @@ it('generates from the brief without sending', async () => {
   expect(w.text()).not.toContain(tr.status.pending_approval)
 })
 
-it('sends after generating', async () => {
+it('approves with one click', async () => {
   const w = await setup(ayse, {}, {
     'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 4, status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 5, status: 'approved' } }),
   })
   await w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
-  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/submit'])
-  expect(w.text()).toContain(tr.status.pending_approval)
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
+  expect(w.text()).toContain(tr.status.approved)
+  expect(w.find('[data-test="send-panel"]').exists()).toBe(true)
 })
 
 // Review Focus 1
@@ -236,6 +260,7 @@ it('offers resend on a rejected campaign only after an edit', async () => {
   const w = await setup(ayse, rejected, {
     'PATCH /api/campaigns/5': () => json(200, { campaign: { ...rejected, version: 4, sms_body: 'Daha kisa' } }),
     'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...rejected, version: 5, sms_body: 'Daha kisa', status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...rejected, version: 6, sms_body: 'Daha kisa', status: 'approved' } }),
   })
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
   expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.submit.rejected)
@@ -248,7 +273,7 @@ it('offers resend on a rejected campaign only after an edit', async () => {
   await w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
   const posts = w.fn.mock.calls.filter(([, i]) => i?.method).map(([u, i]) => `${i?.method} ${u}`)
-  expect(posts).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+  expect(posts).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
 })
 
 it('aborts the content stream when leaving the page', async () => {
@@ -265,16 +290,16 @@ it('aborts the content stream when leaving the page', async () => {
   expect(signal.aborted).toBe(true)
 })
 
-it('shows start to an approver, disabled with a reason to the team lead on their own, and not to an editor', async () => {
+it('shows start to an approver and the owner, and not to an editor', async () => {
   const m = await setup(mehmet, { status: 'approved' })
   expect(m.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
 
   const z = await setup(zeynep, { created_by: 4, status: 'approved' })
-  expect(z.get('[data-test="start"]').attributes('disabled')).toBeDefined()
-  expect(z.get('[data-test="start-reason"]').text()).toBe(tr.start.ownCampaign)
+  expect(z.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
+  expect(z.find('[data-test="start-reason"]').exists()).toBe(false)
 
-  const a = await setup(ayse, { status: 'approved' })
-  expect(a.find('[data-test="start"]').exists()).toBe(false)
+  const c = await setup({ ...can, id: 1 }, { status: 'approved' })
+  expect(c.find('[data-test="start"]').exists()).toBe(false)
 })
 
 it('asks before starting and sends nothing when cancelled', async () => {
@@ -315,7 +340,7 @@ it('lets the owner stop a sending campaign after warning it cannot be restarted'
 })
 
 it('does not offer stop to an editor who is not the owner', async () => {
-  const w = await setup({ ...ayse, id: 9 }, { status: 'sending' })
+  const w = await setup({ ...can, id: 9 }, { status: 'sending' })
   expect(w.find('[data-test="stop"]').exists()).toBe(false)
 })
 
@@ -325,10 +350,10 @@ it('shows when a campaign completed', async () => {
 })
 
 it('shows render_too_long with the field and its length', async () => {
-  const w = await setup(mehmet, { status: 'pending_approval' }, {
+  const w = await setup(ayse, { status: 'pending_approval' }, {
     'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { sms_body: '168/160' } } }),
   })
-  await w.get('[data-test="approve"]').trigger('click')
+  await w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
   const alert = w.get('[role="alert"]').text()
   expect(alert).toContain(tr.errors.render_too_long)
@@ -336,10 +361,10 @@ it('shows render_too_long with the field and its length', async () => {
 })
 
 it('shows audience_empty with the channel', async () => {
-  const w = await setup(mehmet, { status: 'pending_approval', channels: ['sms', 'email'] }, {
+  const w = await setup(ayse, { status: 'pending_approval', channels: ['sms', 'email'], email_subject: 'Konu', email_body: 'Metin' }, {
     'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'audience_empty', message: 'x', fields: { 'audience.email': 'empty' } } }),
   })
-  await w.get('[data-test="approve"]').trigger('click')
+  await w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
   const alert = w.get('[role="alert"]').text()
   expect(alert).toContain(tr.errors.audience_empty)
@@ -467,6 +492,7 @@ it('waits for the pending save before sending', async () => {
   const w = await setup(ayse, {}, {
     'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
     'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, sms_body: 'Yeni', status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 6, sms_body: 'Yeni', status: 'approved' } }),
   })
   const field = w.get('textarea[data-test="field-sms_body"]')
   await field.setValue('Yeni')
@@ -474,7 +500,7 @@ it('waits for the pending save before sending', async () => {
   void w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
   const calls = w.fn.mock.calls.filter(([, i]) => i?.method).map(([u, i]) => `${i?.method} ${u}`)
-  expect(calls).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit'])
+  expect(calls).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
   const submit = w.fn.mock.calls.find(([u]) => u === '/api/campaigns/5/submit')
   expect(JSON.parse(submit?.[1]?.body as string)).toEqual({ version: 4 })
 })

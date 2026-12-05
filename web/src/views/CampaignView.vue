@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiError } from '../api/client'
-import ApprovalPanel from '../components/campaign/ApprovalPanel.vue'
 import AudienceBox from '../components/campaign/AudienceBox.vue'
 import BriefBox from '../components/campaign/BriefBox.vue'
 import ChannelPicker from '../components/campaign/ChannelPicker.vue'
@@ -39,7 +38,6 @@ const streaming = computed(() => composer.stream === 'streaming' || composer.str
 const editable = computed(
   () => !!c.value && !!user.value && canEdit(user.value, c.value) && ['draft', 'pending_approval', 'rejected'].includes(c.value.status),
 )
-const isApprover = computed(() => !!user.value?.roles.includes('approver'))
 const unmapped = computed(() => c.value?.unmapped ?? [])
 const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
@@ -63,12 +61,12 @@ const brief = ref('')
 watch(() => c.value?.brief, (b) => (brief.value = b ?? ''), { immediate: true })
 const briefChanged = computed(() => !!c.value && brief.value !== (c.value.brief ?? ''))
 
-// sendBlock, Onaya gonder butonunun neden pasif oldugunu tek satirla soyler.
+// sendBlock, Onayla butonunun neden pasif oldugunu tek satirla soyler. Onay
+// bekleyen kampanya engel degildir: yarim kalan onay buradan tamamlanir (D64).
 const sendBlock = computed<string | null>(() => {
   const cp = c.value
   if (!cp) return null
   const changed = dirty.value || briefChanged.value
-  if (cp.status === 'pending_approval' && !changed) return t('composer.submit.notDraft')
   if (cp.status === 'rejected' && !changed) return t('composer.submit.rejected')
   // Brief yalnizca Generate'le kaydedilir; eski brief'in icerigi gonderilmez.
   if (briefChanged.value) return t('composer.send.briefChanged')
@@ -226,8 +224,6 @@ function edit(field: ContentField | 'name', value: string) {
   else edits[field] = value
 }
 
-const approve = () => run(() => composer.approve())
-const reject = (reason: string) => run(() => composer.reject(reason))
 const start = (scheduledAt?: string) => run(() => composer.start(scheduledAt))
 const stop = () => run(() => composer.stop())
 
@@ -353,14 +349,6 @@ onMounted(async () => {
           />
         </section>
 
-        <ApprovalPanel
-          v-if="isApprover && c.status === 'pending_approval'"
-          :user="user"
-          :campaign="c"
-          :busy="busy"
-          @approve="approve"
-          @reject="reject"
-        />
         <SendPanel
           v-if="sendStates.includes(c.status)"
           :user="user"
