@@ -41,7 +41,7 @@ type env struct {
 	logs  *bytes.Buffer
 }
 
-// newEnv seeds 300 customers and the four demo accounts and wires the service
+// newEnv seeds 300 customers and the demo account, adds the role test users and wires the service
 // with client (nil: no LLM calls expected).
 func newEnv(t *testing.T, client llm.Client) *env {
 	t.Helper()
@@ -51,13 +51,14 @@ func newEnv(t *testing.T, client llm.Client) *env {
 	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "test-pass", Customers: 300}.
 		Run(context.Background(), false)
 	require.NoError(t, err)
+	dbtest.AddUsers(t, pool, "test-pass")
 
 	users := map[string]domain.User{}
 	us := repository.NewUserStore(pool)
-	for _, a := range seed.DemoAccounts() {
-		u, _, err := us.ByEmail(context.Background(), a.Email)
+	for _, name := range []string{"ayse", "can", "mehmet", "zeynep"} {
+		u, _, err := us.ByEmail(context.Background(), name+"@demo")
 		require.NoError(t, err)
-		users[strings.TrimSuffix(a.Email, "@demo")] = u
+		users[name] = u
 	}
 	loc, err := time.LoadLocation("Europe/Istanbul")
 	require.NoError(t, err)

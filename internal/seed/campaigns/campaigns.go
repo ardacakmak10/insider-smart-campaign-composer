@@ -23,7 +23,7 @@ type demo struct {
 
 var demos = []demo{
 	{owner: "ayse@demo", brief: "normal", channels: []string{"sms", "email"}},
-	{owner: "zeynep@demo", brief: "vip", channels: []string{"sms"}, accept: true},
+	{owner: "ayse@demo", brief: "vip", channels: []string{"sms"}, accept: true},
 }
 
 // Seed kampanya tablosu bossa iki demo kampanyayi kurar: segment ve icerik

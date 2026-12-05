@@ -91,12 +91,12 @@ func TestSeed_TwoPendingWithAttempts(t *testing.T) {
 		assert.False(t, c.ContentStale)
 		u, _, err := e.users.ByEmail(e.context, "ayse@demo")
 		require.NoError(t, err)
-		owners[map[bool]string{true: "ayse", false: "zeynep"}[c.CreatedBy == u.ID]] = true
+		owners[map[bool]string{true: "ayse", false: "other"}[c.CreatedBy == u.ID]] = true
 		n, err := e.store.CountGenerations(e.context, c.ID)
 		require.NoError(t, err)
 		assert.Positive(t, n)
 	}
-	assert.Equal(t, map[string]bool{"ayse": true, "zeynep": true}, owners)
+	assert.Equal(t, map[string]bool{"ayse": true}, owners, "both demo campaigns belong to the one account")
 }
 
 func TestSeed_SkipsWhenAnyCampaignExists(t *testing.T) {

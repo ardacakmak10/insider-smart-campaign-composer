@@ -64,7 +64,6 @@ func TestStartHandler_EditorForbidden(t *testing.T) {
 	ayse, mehmet, can := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo"), login(t, a.h, "can@demo")
 	cj := a.approvedVia(t, ayse, mehmet)
 	assertError(t, a.call(t, can, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
-	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
 }
 
 func TestStopHandler_OwnerEditorAllowed(t *testing.T) {

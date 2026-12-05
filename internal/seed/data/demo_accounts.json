@@ -2,25 +2,7 @@
   {
     "email": "ayse@demo",
     "name": "Ayşe Yılmaz",
-    "roles": ["editor"],
-    "purpose": "Editor: kampanya oluşturur ve onaya gönderir."
-  },
-  {
-    "email": "can@demo",
-    "name": "Can Demir",
-    "roles": ["editor"],
-    "purpose": "İkinci editor: başkasının kampanyasını düzenleyemediğini görmek için."
-  },
-  {
-    "email": "mehmet@demo",
-    "name": "Mehmet Kaya",
-    "roles": ["approver"],
-    "purpose": "Approver: onaylar veya reddeder, gönderimi başlatır."
-  },
-  {
-    "email": "zeynep@demo",
-    "name": "Zeynep Arslan",
     "roles": ["editor", "approver"],
-    "purpose": "Takım lideri (editor + approver): kendi kampanyasını onaylayamadığını (four-eyes) görmek için."
+    "purpose": "Kampanyayı oluşturur, onaylar ve gönderimi başlatır."
   }
 ]
