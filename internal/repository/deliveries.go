@@ -64,8 +64,8 @@ type DeliveryStore interface {
 	// PausedUntil kanalin yazili 429 duraklamasinin bitisidir; hic yoksa sifir zaman.
 	// Lock'u devralan dispatcher onceki sahibin duraklamasina uyar.
 	PausedUntil(ctx context.Context, channel string) (time.Time, error)
-	// CompleteFinished pending ya da in_flight satiri kalmayan sending
-	// kampanyalari completed yapar ve her biri icin actor'suz completed olayi
+	// CompleteFinished pending ya da in_flight satiri kalmayan sending ya da
+	// paused kampanyalari completed yapar (D65) ve her biri icin actor'suz completed olayi
 	// yazar. Tamamlanan kampanya id'lerini doner.
 	CompleteFinished(ctx context.Context, now time.Time) ([]int64, error)
 	// StartDue scheduled_at'i gelmis scheduled kampanyalari sending yapar ve her biri
@@ -219,7 +219,7 @@ func (s *deliveryStore) PausedUntil(ctx context.Context, channel string) (time.T
 func (s *deliveryStore) CompleteFinished(ctx context.Context, now time.Time) ([]int64, error) {
 	rows, err := s.pool.Query(ctx, `WITH done AS (
 			UPDATE campaigns k SET status = 'completed', completed_at = $1, version = version + 1, updated_at = $1
-			WHERE k.status = 'sending' AND NOT EXISTS (
+			WHERE k.status IN ('sending', 'paused') AND NOT EXISTS (
 				SELECT 1 FROM deliveries d WHERE d.campaign_id = k.id AND d.status IN ('pending', 'in_flight'))
 			RETURNING k.id
 		), ev AS (

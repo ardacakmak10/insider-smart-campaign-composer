@@ -99,7 +99,7 @@ async function run(fn: () => Promise<unknown>) {
     await fn()
   } catch (e) {
     error.value = describe(e)
-    // Durum baska biri tarafindan degistiyse (or. diger approver once basladi)
+    // Durum baska bir sekmede ya da istekte degistiyse (or. kampanya zaten baslatildi)
     // ekran eski durumu ve eski butonlari gostermesin.
     if (e instanceof ApiError && e.code === 'invalid_state' && c.value) {
       await composer.load(c.value.id).catch(() => undefined)
@@ -372,6 +372,7 @@ onMounted(async () => {
           <p v-if="error" role="alert" class="text-sm text-rose-700">{{ error }}</p>
           <div v-else data-test="submit-live" aria-live="polite">
             <span v-if="sendBlock" id="send-reason" class="text-sm text-slate-600" data-test="submit-reason">{{ sendBlock }}</span>
+            <span v-else class="text-sm text-slate-500" data-test="submit-hint">{{ t('composer.send.locks') }}</span>
           </div>
           <span class="flex-1" />
           <button

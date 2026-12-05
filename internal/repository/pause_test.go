@@ -102,7 +102,7 @@ func TestSettle_RetryWhilePausedStaysPending(t *testing.T) {
 }
 
 // Review Focus 3: a paused campaign never completes, even with nothing left to send.
-func TestCompleteFinished_IgnoresPaused(t *testing.T) {
+func TestCompleteFinished_PausedWithNothingLeftCompletes(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
 	store, c := sending(t, pool, 2)
@@ -112,9 +112,51 @@ func TestCompleteFinished_IgnoresPaused(t *testing.T) {
 	require.NoError(t, err)
 	done, err := repository.NewDeliveryStore(pool).CompleteFinished(ctx, t0.Add(time.Hour))
 	require.NoError(t, err)
-	assert.Empty(t, done)
+	assert.Equal(t, []int64{c.ID}, done)
+	got, _ := store.Get(ctx, c.ID)
+	assert.Equal(t, domain.StatusCompleted, got.Status)
+}
+
+func TestCompleteFinished_PausedWithRowsLeftStaysPaused(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	store, c := sending(t, pool, 3)
+	ds := repository.NewDeliveryStore(pool)
+	var ids []string
+	rows, err := pool.Query(ctx, `SELECT id::text FROM deliveries WHERE campaign_id = $1 ORDER BY id`, c.ID)
+	require.NoError(t, err)
+	for rows.Next() {
+		var id string
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	require.Len(t, ids, 3)
+	set := func(id, status string) {
+		_, err := pool.Exec(ctx, `UPDATE deliveries SET status = $2, locked_until = CASE WHEN $2 = 'in_flight' THEN $3::timestamptz END WHERE id = $1::uuid`,
+			id, status, t0.Add(time.Hour))
+		require.NoError(t, err)
+	}
+	set(ids[0], "sent")
+	set(ids[1], "in_flight")
+	_, err = store.Pause(ctx, c.ID, c.CreatedBy, t0)
+	require.NoError(t, err)
+
+	done, err := ds.CompleteFinished(ctx, t0.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, done, "pending and in_flight left")
+
+	set(ids[2], "sent")
+	done, err = ds.CompleteFinished(ctx, t0.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Empty(t, done, "in_flight left")
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusPaused, got.Status)
+
+	set(ids[1], "sent")
+	done, err = ds.CompleteFinished(ctx, t0.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, []int64{c.ID}, done)
 }
 
 // Final review, Important 1: the list keeps showing progress while paused.

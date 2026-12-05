@@ -61,6 +61,37 @@ it('blocks Onayla for an owner without the approver role and says why', async ()
   expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notApprover)
 })
 
+it('tells that approving locks the content', async () => {
+  const w = await setup(ayse, { status: 'pending_approval' })
+  expect(w.get('[data-test="submit-hint"]').text()).toBe(tr.composer.send.locks)
+  expect(w.find('[data-test="submit-reason"]').exists()).toBe(false)
+})
+
+it('hides the hint while Onayla is blocked', async () => {
+  const w = await setup({ ...can, id: 1 }, {})
+  expect(w.find('[data-test="submit-hint"]').exists()).toBe(false)
+  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notApprover)
+})
+
+// Plan 11 minor: submit went through, approve failed; the retry sends only approve.
+it('retries only approve after approve fails', async () => {
+  let approves = 0
+  const w = await setup(ayse, {}, {
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 4, status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => approves++ === 0
+      ? json(500, { error: { code: 'internal', message: 'x' } })
+      : json(200, { campaign: { ...base, version: 5, status: 'approved' } }),
+  })
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(w.find('[role="alert"]').exists()).toBe(true)
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toEqual(['POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve', 'POST /api/campaigns/5/approve'])
+})
+
 it('has no approval panel', async () => {
   const w = await setup(ayse, { status: 'pending_approval' })
   expect(w.find('[data-test="approve"]').exists()).toBe(false)
