@@ -181,6 +181,7 @@
     },
     "send": {
       "button": "Onayla",
+      "locks": "Onayladıktan sonra içerik değiştirilemez.",
       "sending": "Onaylanıyor…",
       "notApprover": "Onaylamak için onaylayıcı rolü gerekir.",
       "briefChanged": "Brief değişti; Generate'e basın.",
