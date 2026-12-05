@@ -152,3 +152,34 @@ func TestStop_Scheduled(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusStopped, got.Status)
 }
+
+// D65: pause and resume follow the stop rule (owner or approver).
+func TestPauseResume_Permissions(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	draft := e.approved(t, "ayse")
+	_, err := e.svc.Pause(ctx, e.users["ayse"], draft.ID)
+	assert.ErrorIs(t, err, service.ErrInvalidState, "approved is not sending")
+
+	c, err := e.svc.Start(ctx, e.users["mehmet"], draft.ID)
+	require.NoError(t, err)
+	_, err = e.svc.Resume(ctx, e.users["ayse"], c.ID)
+	assert.ErrorIs(t, err, service.ErrInvalidState, "sending is not paused")
+	_, err = e.svc.Pause(ctx, e.users["can"], c.ID)
+	assert.ErrorIs(t, err, service.ErrForbidden, "editor, not owner")
+
+	got, err := e.svc.Pause(ctx, e.users["ayse"], c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusPaused, got.Status)
+	_, err = e.svc.Resume(ctx, e.users["can"], c.ID)
+	assert.ErrorIs(t, err, service.ErrForbidden)
+	got, err = e.svc.Resume(ctx, e.users["mehmet"], c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSending, got.Status)
+
+	_, err = e.svc.Pause(ctx, e.users["mehmet"], c.ID)
+	require.NoError(t, err)
+	got, err = e.svc.Stop(ctx, e.users["ayse"], c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusStopped, got.Status, "cancel from paused")
+}

@@ -77,8 +77,8 @@ func (a campaignAPI) statsStream(w http.ResponseWriter, r *http.Request) {
 // kampanyada da yolda mesaj kalmadi (D22).
 func settled(st domain.CampaignStats) bool {
 	switch st.Status {
-	case domain.StatusSending, domain.StatusScheduled:
-		// Zamanlanmis kampanya da izlenir: saat gelince sayfa gecisi gorur.
+	case domain.StatusSending, domain.StatusScheduled, domain.StatusPaused:
+		// Zamanlanmis ve duraklatilmis kampanya da izlenir: durum degisince sayfa gorur.
 		return false
 	case domain.StatusStopped:
 		return st.InFlight == 0

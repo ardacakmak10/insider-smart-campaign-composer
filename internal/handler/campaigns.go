@@ -45,6 +45,8 @@ func (a campaignAPI) routes(r chi.Router) {
 		r.Post("/reject", a.reject)
 		r.Post("/start", a.start)
 		r.Post("/stop", a.stop)
+		r.Post("/pause", a.pause)
+		r.Post("/resume", a.resume)
 		r.Get("/stats", a.stats)
 		r.Get("/stats/stream", a.statsStream)
 	})
@@ -376,6 +378,14 @@ func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
 
 func (a campaignAPI) stop(w http.ResponseWriter, r *http.Request) {
 	a.sendTransition(w, r, a.svc.Stop)
+}
+
+func (a campaignAPI) pause(w http.ResponseWriter, r *http.Request) {
+	a.sendTransition(w, r, a.svc.Pause)
+}
+
+func (a campaignAPI) resume(w http.ResponseWriter, r *http.Request) {
+	a.sendTransition(w, r, a.svc.Resume)
 }
 
 func (a campaignAPI) sendTransition(w http.ResponseWriter, r *http.Request,

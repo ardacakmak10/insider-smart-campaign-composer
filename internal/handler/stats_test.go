@@ -205,6 +205,23 @@ func TestStatsStream_ScheduledKeepsPolling(t *testing.T) {
 	assert.Equal(t, "scheduled", evs[0].Data["status"])
 }
 
+// Review Focus 4: a paused campaign is not settled; the live panel keeps polling.
+func TestStatsStream_PausedKeepsPolling(t *testing.T) {
+	a := streamApp(t, 20*time.Millisecond, time.Hour)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse, ayse)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil).Code)
+	srv := httptest.NewServer(a.h)
+	t.Cleanup(srv.Close)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	evs, _ := parseSSE(t, openStream(t, ctx, srv, ayse, cj.ID).Body)
+	require.GreaterOrEqual(t, len(evs), 2)
+	assert.Equal(t, "paused", evs[0].Data["status"])
+}
+
 // Kapanista acik akislar beklenmez: Shutdown kapandiginda akis hemen biter.
 func TestStatsStream_EndsOnShutdown(t *testing.T) {
 	done := make(chan struct{})

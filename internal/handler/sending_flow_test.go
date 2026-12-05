@@ -215,3 +215,60 @@ func TestSendingFlow_OwnerApproverStartsOwn(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "sending", decodeCampaign(t, rec).Status)
 }
+
+// D65: pause holds the queue; resume sends the rest once, with the same rows.
+func TestSendingFlow_PauseThenResume(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse, ayse)
+
+	w := a.startWorker(t, 4)
+	w.provider.SetOverride(func(_, _, _ string) (mockprovider.Action, bool) {
+		time.Sleep(20 * time.Millisecond)
+		return mockprovider.Action{}, false
+	})
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	require.Eventually(t, func() bool { return len(w.sent(t)) >= 5 }, 10*time.Second, 10*time.Millisecond)
+
+	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	atPause := a.deliveryCounts(t, cj.ID)
+	assert.Positive(t, atPause[domain.DeliveryPending], "pause keeps the queue")
+	assert.Zero(t, atPause[domain.DeliveryCancelled])
+	limit := atPause[domain.DeliverySent] + atPause[domain.DeliveryInFlight]
+	time.Sleep(time.Second)
+	n := len(w.sent(t))
+	assert.LessOrEqual(t, n, limit, "only the rows in flight at pause may still arrive")
+	time.Sleep(500 * time.Millisecond)
+	assert.Equal(t, n, len(w.sent(t)), "nothing new is sent while paused")
+	assert.Equal(t, "paused", a.statusOf(t, ayse, cj.ID), "a paused campaign never completes")
+
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/resume"), nil).Code)
+	require.Eventually(t, func() bool { return a.statusOf(t, ayse, cj.ID) == "completed" }, 20*time.Second, 50*time.Millisecond)
+
+	counts := a.deliveryCounts(t, cj.ID)
+	assert.Zero(t, counts[domain.DeliveryCancelled])
+	keys := map[string]bool{}
+	for _, m := range w.sent(t) {
+		assert.False(t, keys[m.IdempotencyKey], "each row reaches the provider once")
+		keys[m.IdempotencyKey] = true
+	}
+	assert.Equal(t, counts[domain.DeliverySent], len(keys))
+	types := map[string]bool{}
+	for _, e := range a.eventList(t, ayse, cj.ID) {
+		types[e.Type] = true
+	}
+	assert.True(t, types["paused"] && types["resumed"] && types["completed"], types)
+}
+
+func TestSendingFlow_PauseThenCancel(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse, ayse)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil).Code)
+	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/stop"), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "stopped", decodeCampaign(t, rec).Status)
+	assert.Zero(t, a.deliveryCounts(t, cj.ID)[domain.DeliveryPending])
+}

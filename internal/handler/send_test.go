@@ -88,3 +88,23 @@ func TestStartHandler_OwnerApproverStartsAndStopsOwn(t *testing.T) {
 	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/stop"), nil).Code)
 }
+
+// Review Focus 5: a second pause is a 409, a body is refused like start and stop.
+func TestPauseResumeHandler(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse, ayse)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+
+	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "paused", decodeCampaign(t, rec).Status)
+	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil), http.StatusConflict, "invalid_state")
+	assert.Equal(t, http.StatusUnprocessableEntity, a.call(t, ayse, http.MethodPost, path(cj.ID, "/resume"), map[string]any{"x": 1}).Code)
+
+	rec = a.call(t, ayse, http.MethodPost, path(cj.ID, "/resume"), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "sending", decodeCampaign(t, rec).Status)
+	types := eventsOf(t, a, ayse, cj.ID)
+	assert.Equal(t, []string{"started", "paused", "resumed"}, types[len(types)-3:])
+}
