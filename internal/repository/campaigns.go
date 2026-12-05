@@ -48,9 +48,16 @@ type CampaignStore interface {
 	// Schedule onaylanmis kampanyayi scheduledAt'e zamanlar (D44). Kosullar Start
 	// ile ayni: durum approved ve kampanya actor'un degil; tutmazsa ErrConflict.
 	Schedule(ctx context.Context, id, actor int64, scheduledAt, at time.Time) (domain.Campaign, error)
-	// Stop gonderimi durdurur: durum sending ya da scheduled olmali. Ayni tx'te pending satirlar
-	// cancelled olur; in_flight satirlar normal tamamlanir (D22). Yetki service'te.
+	// Stop gonderimi iptal eder: durum sending, scheduled ya da paused olmali. Ayni tx'te
+	// pending satirlar cancelled olur; in_flight satirlar normal tamamlanir (D22, D65).
+	// Yetki service'te.
 	Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
+	// Pause gonderimi duraklatir: sending -> paused. Satirlara dokunulmaz; worker
+	// pending satirlari almaz (D65). Tutmazsa ErrConflict.
+	Pause(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
+	// Resume duraklatilmis gonderimi ayni satirlarla surdurur: paused -> sending.
+	// Tutmazsa ErrConflict.
+	Resume(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error)
 	// Reject reddeder; kosullar Approve ile ayni.
 	Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error)
 	// Events audit log'u eklenme sirasiyla doner.
@@ -344,7 +351,7 @@ func (s *campaignStore) Stop(ctx context.Context, id, actor int64, at time.Time)
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'stopped', stopped_by = $2, stopped_at = $3,
 			version = version + 1, updated_at = $3
-			WHERE id = $1 AND status IN ('sending', 'scheduled')`, id, actor, at)
+			WHERE id = $1 AND status IN ('sending', 'scheduled', 'paused')`, id, actor, at)
 		if err != nil {
 			return err
 		}
@@ -358,6 +365,36 @@ func (s *campaignStore) Stop(ctx context.Context, id, actor int64, at time.Time)
 		}
 		ev := NewEvent{ActorID: actor, Type: domain.EventStopped, Payload: map[string]int64{"cancelled": tag.RowsAffected()}}
 		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+			return err
+		}
+		out, err = get(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *campaignStore) Pause(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
+	return s.setSendStatus(ctx, id, actor, at, domain.StatusSending, domain.StatusPaused, domain.EventPaused)
+}
+
+func (s *campaignStore) Resume(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
+	return s.setSendStatus(ctx, id, actor, at, domain.StatusPaused, domain.StatusSending, domain.EventResumed)
+}
+
+// setSendStatus durumu from'dan to'ya kosullu gecirir ve olayi yazar; delivery
+// satirlarina dokunmaz.
+func (s *campaignStore) setSendStatus(ctx context.Context, id, actor int64, at time.Time, from, to, event string) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = $2, version = version + 1, updated_at = $4
+			WHERE id = $1 AND status = $3`, id, to, from, at)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrConflict
+		}
+		if err := insertEvent(ctx, tx, id, NewEvent{ActorID: actor, Type: event}, at); err != nil {
 			return err
 		}
 		out, err = get(ctx, tx, id)

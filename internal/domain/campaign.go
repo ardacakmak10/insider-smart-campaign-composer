@@ -16,12 +16,13 @@ const (
 	StatusSending         = "sending"
 	StatusStopped         = "stopped"
 	StatusCompleted       = "completed"
+	StatusPaused          = "paused"
 )
 
 // Statuses bilinen durumlardir; migration'daki CHECK listesiyle ayni sirada.
 func Statuses() []string {
 	return []string{StatusDraft, StatusPendingApproval, StatusApproved, StatusRejected,
-		StatusScheduled, StatusSending, StatusStopped, StatusCompleted}
+		StatusScheduled, StatusSending, StatusStopped, StatusCompleted, StatusPaused}
 }
 
 // Audit log olay turleri (D2, bolum 6.3).
@@ -39,13 +40,15 @@ const (
 	EventStarted            = "started"
 	EventStopped            = "stopped"
 	EventCompleted          = "completed"
+	EventPaused             = "paused"
+	EventResumed            = "resumed"
 )
 
 // EventTypes bilinen olay turleridir; migration'daki CHECK listesiyle ayni sirada.
 func EventTypes() []string {
 	return []string{EventCreated, EventSegmentGenerated, EventSuggestionAccepted, EventContentGenerated,
 		EventContentConfirmed, EventEdited, EventSubmitted, EventApproved, EventRejected,
-		EventScheduled, EventStarted, EventStopped, EventCompleted}
+		EventScheduled, EventStarted, EventStopped, EventCompleted, EventPaused, EventResumed}
 }
 
 // Campaign bir kampanyanin API'de gorunen halidir. Alici bilgisi icermez.
