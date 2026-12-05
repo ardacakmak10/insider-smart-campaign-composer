@@ -197,11 +197,18 @@ case "$r" in *'"status":"stopped"'*200) pass "zamanlanmis kampanya durduruldu (2
 pend=$(sql "SELECT count(*) FROM deliveries WHERE campaign_id = $SZ AND status = 'pending'")
 [ "$pend" = 0 ] && pass "durdurulunca bekleyen satir kalmadi (cancelled)" || fail "durdurulunca pending: $pend"
 
-# Gonderimi suren kampanya da durdurulur: API'den olusturulan onayli kampanya.
+# Gonderimi suren kampanya duraklatilir, devam ettirilir, yine duraklatilip iptal
+# edilir (D65): API'den olusturulan onayli kampanya.
 r=$(api "$AYSE" POST "/campaigns/$CID/start")
 case "$r" in *'"status":"sending"'*200) ;; *) fail "kampanya baslat: $(printf '%s' "$r" | tail -c 200)" ;; esac
+r=$(api "$AYSE" POST "/campaigns/$CID/pause")
+case "$r" in *'"status":"paused"'*200) pass "gonderim duraklatildi (200)" ;; *) fail "duraklat: $(printf '%s' "$r" | tail -c 200)" ;; esac
+r=$(api "$AYSE" POST "/campaigns/$CID/resume")
+case "$r" in *'"status":"sending"'*200|*'"status":"completed"'*200) pass "gonderime devam edildi (200)" ;; *) fail "devam: $(printf '%s' "$r" | tail -c 200)" ;; esac
+r=$(api "$AYSE" POST "/campaigns/$CID/pause")
+case "$r" in *'"status":"paused"'*200) ;; *) fail "ikinci duraklat: $(printf '%s' "$r" | tail -c 200)" ;; esac
 r=$(api "$AYSE" POST "/campaigns/$CID/stop")
-case "$r" in *'"status":"stopped"'*200) pass "gonderim hemen durduruldu (200)" ;; *) fail "durdur: $(printf '%s' "$r" | tail -c 200)" ;; esac
+case "$r" in *'"status":"stopped"'*200) pass "duraklatilan gonderim iptal edildi (200)" ;; *) fail "iptal: $(printf '%s' "$r" | tail -c 200)" ;; esac
 sleep 5
 [ "$(campaign_status "$CID")" = stopped ] && pass "durdurulan kampanya 5 sn sonra hala stopped" \
   || fail "durdurulan kampanya: $(campaign_status "$CID")"

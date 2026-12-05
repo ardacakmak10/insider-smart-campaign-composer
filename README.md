@@ -130,13 +130,14 @@ altında tıklanabilir olarak listelenirler.
 8. **Bitiş.** Bekleyen mesaj kalmayınca kampanya kendiliğinden "Tamamlandı" olur; ekran kendini
     yeniler, canlı panelde gönderim özeti (gönderildi, başarısız, izin yok, iptal, toplam süre)
     ve geçmişte "Sistem · gönderim tamamlandı" görünür.
-9. **Durdurma.** Başka bir kampanyayı başlatıp **Gönderimi durdur**'a basın. Sıradaki mesajlar
-    iptal edilir; o anda yolda olan birkaç mesaj yine de gidebilir.
-    Durdurulan gönderim yeniden başlatılamaz.
+9. **Duraklat, devam et, iptal et.** Başka bir kampanyayı başlatıp **Duraklat**'a basın. Durum
+    "Duraklatıldı" olur; sıradaki mesajlar bekler, o anda yolda olan birkaç mesaj yine de
+    gidebilir. **Devam et** aynı mesajlarla kaldığı yerden sürdürür; kimseye ikinci mesaj gitmez.
+    **İptal et** kalan mesajları iptal eder; iptal edilen gönderim yeniden başlatılamaz.
 10. **Zamanlama.** Onaylanan bir kampanyada **Gönderim saati**'ni seçip **Zamanla**'ya basın
     (en fazla 30 gün sonrası). Durum "Zamanlandı" olur; saat gelince worker gönderimi başlatır,
     açık ekran kendiliğinden "Gönderiliyor"a geçer ve canlı panel açılır. Saat gelmeden
-    **Gönderimi durdur** zamanlamayı iptal eder.
+    **Zamanlamayı iptal et** zamanlamayı iptal eder.
 
 Diğer örnekler: **Prompt injection denemesi** segment üretmez (hata gösterilir), **Karakter
 limiti aşımı** içerik üretir ama hatalı alanları işaretler ve gönderimi engeller, **Onarım
@@ -177,7 +178,8 @@ docker compose down -v && docker compose up -d --build
 - Idempotency key'i desteklemeyen provider'larda gönderim at-least-once kalır (D8).
 - Rate limit kanal başına tek dispatcher ile uygulanıyor. Birden fazla worker yedekleme sağlar,
   hız artışı sağlamaz (D9).
-- Durdurulan gönderim yeniden başlatılamaz; durdurma anında birkaç mesaj daha gidebilir (D22).
+- İptal edilen gönderim yeniden başlatılamaz; duraklatılan gönderim devam ettirilebilir (D65).
+  Duraklatma ve iptal anında yolda olan birkaç mesaj yine de gidebilir (D22).
 - Mock provider'ın idempotency kayıtları bellekte; yeniden başlatılırsa sıfırlanır (D30).
 - 429 bilgisi (`channel_status`) kanal düzeyindedir; aynı kanalda eşzamanlı gönderilen başka bir
   kampanyanın 429'u da görünür (D38).

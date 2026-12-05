@@ -289,6 +289,8 @@ Yetki iki ayrı sorudur: kullanıcının **rolü** var mı, kampanyanın **sahib
   onaylayamazsınız" yazar. Asıl kontrol backend'dedir.
 
 ## D22. Gönderimi durdurma
+> D65 ile değişti: gönderim önce duraklatılır; iptal duraklatılmış kampanyadan yapılır.
+
 - `sending → stopped` geçişi tek bir koşullu UPDATE ile yapılır. Yetki: kampanyanın sahibi
   veya herhangi bir approver.
 - Aynı transaction'da henüz claim edilmemiş satırlar (`pending` / retry bekleyen) `cancelled`
@@ -848,3 +850,28 @@ mock-provider (healthz) → worker
 - **Bedel:** Dört göz güvencesi yok; gerçek bir ekipte rol ayrımı yeniden açılabilir (kural tek
   fonksiyon: `canDecide`).
 - **Tetikleyen:** Plan 11.
+
+## D65. Duraklat, devam et, iptal et
+- **İstek:** Kullanıcı durdurmanın son karar olmamasını istedi: pazarlamacı gönderimi keser,
+  bakar, sonra kaldığı yerden devam eder ya da kesin olarak iptal eder. Case durdurmayı istemiyor
+  (bizim ekimiz); bağlayıcı kural "aynı kişiye aynı mesaj iki kez gitmez".
+- **Yeni durum `paused`:** Duraklat (`sending → paused`) ve devam et (`paused → sending`)
+  yalnızca kampanyanın durumunu koşullu UPDATE ile değiştirir; delivery satırlarına dokunmaz.
+  Worker yalnızca `sending` kampanyanın `pending` satırlarını alır, bu yüzden duraklamada yeni
+  mesaj çıkmaz. Yeni migration `0005_pause` CHECK listelerine `paused`, `resumed` ekler.
+- **Çift gönderim neden olmaz:** Devam yeni satır üretmez; aynı satırlar aynı idempotency
+  key'lerle gider. İptal edilmiş satır geri açılmaz.
+- **Kenar durumlar:** Duraklamada yolda kaybolan (`in_flight`, kilidi dolmuş) satır yeniden
+  alınır ve biter; 429 ya da retry dönen satır `pending`'e döner (yalnızca `stopped`'da
+  `cancelled` olur). Duraklatılmış kampanya "tamamlandı" sayılmaz; canlı panel açık kalır.
+  İzin kuyruktan alırken kontrol edildiği için duraklamada izni kalkan kişiye devamda mesaj
+  gitmez.
+- **İptal:** Bugünkü `/stop`, `paused`'dan da çalışır. Arayüz gönderim sürerken yalnızca
+  **Duraklat** gösterir; iptal duraklatılmış kampanyadan ve onayla yapılır. Zamanlanmış kampanyada
+  buton **Zamanlamayı iptal et**'tir; zamanlama duraklatılmaz.
+- **Yetki:** Duraklat, devam et ve iptal et durdurmayla aynıdır (`canStop`: sahibi ya da
+  approver).
+- **Reddedilenler:** `stopped`'ı geri döndürülebilir yapmak (eski kampanyaların satırları iptal
+  edilmiş), kampanyada ayrı bir `paused_at` alanı (durum makinesinin dışında gizli durum),
+  durdurulan kampanyayı kopyalamak (alıcılara ikinci kez gider).
+- **Tetikleyen:** Plan 12.
