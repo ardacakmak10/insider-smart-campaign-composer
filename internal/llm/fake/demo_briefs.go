@@ -80,7 +80,7 @@ func (d *DemoClient) StreamContent(ctx context.Context, r llm.ContentRequest, on
 	if !ok {
 		return llm.Response{}, llm.ErrMockUnsupportedBrief
 	}
-	return respond(ctx, pick(e.Content, attempt(r.Repair)), r.Channels, d.delay, onText)
+	return respond(ctx, pick(e.Content, attempt(r.Repair)), &r, d.delay, onText)
 }
 
 func attempt(r *llm.Repair) int {

@@ -38,6 +38,11 @@
           "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]
@@ -93,6 +98,11 @@
           "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]
@@ -122,6 +132,11 @@
           "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]
@@ -165,6 +180,11 @@
           "sms_body": "Merhaba {{first_name}}! Yeni sezon ürünlerimiz {{city}} mağazalarımızda ve sitemizde: montlar, botlar, kazaklar ve aksesuarlar. Hepsi ilk alışverişte ücretsiz kargo ve kolay iade ile seni bekliyor.",
           "email_subject": "Yeni sezon geldi, {{first_name}}",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}! Our new season collection is now in our {{city}} stores and online: coats, boots, sweaters and accessories. All with free shipping on your first order and easy returns.",
+          "email_subject": "The new season is here, {{first_name}}",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]
@@ -224,6 +244,11 @@
           "sms_body": "Merhaba {{first_name}}, {{vip_level}} üyemiz olarak puanların seni bekliyor!",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, your points are waiting for you as a {{vip_level}} member!",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       },
       {
@@ -231,6 +256,11 @@
           "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]
@@ -297,6 +327,11 @@
           "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]
@@ -319,6 +354,11 @@
           "sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugüne özel %30 indirimle tamamla.",
           "email_subject": "{{first_name}}, sepetin için %30 indirim",
           "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. {{city}} için bugüne özel %30 indirimle alışverişini tamamlayabilirsin.\n\nSevgiler"
+        },
+        "json_en": {
+          "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
+          "email_subject": "{{first_name}}, 30% off your cart",
+          "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
         }
       }
     ]

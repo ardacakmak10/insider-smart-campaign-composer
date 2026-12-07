@@ -10,6 +10,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,9 +40,10 @@ const model = "mock"
 // entry bir denemenin hazir cevabidir: ya gecerli bir JSON nesnesi ya da ham
 // (bozuk/yarim olabilen) metin.
 type entry struct {
-	JSON json.RawMessage `json:"json"`
-	Raw  *string         `json:"raw"`
-	Stop string          `json:"stop"`
+	JSON   json.RawMessage `json:"json"`
+	JSONEN json.RawMessage `json:"json_en"`
+	Raw    *string         `json:"raw"`
+	Stop   string          `json:"stop"`
 }
 
 type script struct {
@@ -112,7 +114,7 @@ func (c *Client) StreamContent(ctx context.Context, r llm.ContentRequest, onText
 	if c.scenario == Timeout {
 		return llm.Response{}, waitForTimeout(ctx)
 	}
-	return respond(ctx, pick(scenarios[c.scenario].Content, n), r.Channels, c.delay, onText)
+	return respond(ctx, pick(scenarios[c.scenario].Content, n), &r, c.delay, onText)
 }
 
 func waitForTimeout(ctx context.Context) error {
@@ -130,13 +132,13 @@ func pick(entries []entry, n int) entry {
 	return entries[min(n, len(entries)-1)]
 }
 
-// respond hazir cevabi doner. channels nil degilse cevap icerik cevabidir:
-// yalnizca secili kanallarin alanlari kalir ve metin onText'e parca parca akar.
-func respond(ctx context.Context, e entry, channels []string, delay time.Duration, onText func(string)) (llm.Response, error) {
+// respond hazir cevabi doner. cr nil degilse cevap icerik cevabidir: yalnizca
+// secili kanallarin alanlari istenen dillerde kalir ve metin onText'e parca parca akar.
+func respond(ctx context.Context, e entry, cr *llm.ContentRequest, delay time.Duration, onText func(string)) (llm.Response, error) {
 	if err := ctx.Err(); err != nil {
 		return llm.Response{}, err
 	}
-	raw := text(e, channels)
+	raw := text(e, cr)
 	if onText != nil {
 		if err := stream(ctx, raw, delay, onText); err != nil {
 			return llm.Response{}, err
@@ -149,18 +151,40 @@ func respond(ctx context.Context, e entry, channels []string, delay time.Duratio
 	return llm.Response{Raw: raw, StopReason: stop, Model: model}, nil
 }
 
-func text(e entry, channels []string) string {
+func text(e entry, cr *llm.ContentRequest) string {
 	if e.Raw != nil {
 		return *e.Raw
 	}
-	if channels == nil {
+	if cr == nil {
 		var b bytes.Buffer
 		_ = json.Compact(&b, e.JSON)
 		return b.String()
 	}
+	if len(cr.Languages) <= 1 {
+		return fields(e, cr.Channels, append(cr.Languages, "tr")[0])
+	}
+	// Cok dilde cikti dil anahtarli ic ice nesnedir (D66).
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, lang := range cr.Languages {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(quote(lang) + ":" + fields(e, cr.Channels, lang))
+	}
+	b.WriteByte('}')
+	return b.String()
+}
+
+// fields secili kanallarin alanlarini lang dilindeki metinden duz bir nesne olarak yazar.
+func fields(e entry, channels []string, lang string) string {
+	src := e.JSON
+	if lang == "en" && e.JSONEN != nil {
+		src = e.JSONEN
+	}
 	var all map[string]string
-	_ = json.Unmarshal(e.JSON, &all)
-	var b bytes.Buffer
+	_ = json.Unmarshal(src, &all)
+	var b strings.Builder
 	b.WriteByte('{')
 	for i, f := range content.Fields(channels) {
 		if i > 0 {

@@ -15,7 +15,7 @@ import (
 // Prompt'lar gercek modelle ayarlanmadi (D34).
 const (
 	SegmentPromptVersion = "segment-v2"
-	ContentPromptVersion = "content-v2"
+	ContentPromptVersion = "content-v3"
 )
 
 // EscapeBrief brief'teki < ve > isaretlerini kacislar; boylece brief
@@ -120,8 +120,9 @@ The user message escapes < and >: &lt; and &gt; in the user message stand for < 
 Never write &lt; or &gt; in your output; write the characters themselves.
 
 Rules:
-- Write in the brief's language and follow its tone. Do not invent offers, discounts or dates the brief
-  does not mention.
+- Write in the language the user message names and follow the brief's tone. When it names several
+  languages, write every language natively with the same tone and the same offer; do not translate word
+  for word. Do not invent offers, discounts or dates the brief does not mention.
 - Output only the fields listed in the user message.
 - Personalisation placeholders: only {{first_name}} and {{city}}, written exactly like that. No other
   placeholder, no spaces inside the braces.
@@ -147,9 +148,32 @@ func ContentUserMessage(r ContentRequest) string {
 		fmt.Fprintf(&b, "- %s: at most %d characters\n", f, fieldLimit(f))
 	}
 	fmt.Fprintf(&b, "Worst-case placeholder lengths: {{first_name}} %d, {{city}} %d characters.\n", fn, city)
+	writeLanguages(&b, r.Languages)
 	b.WriteString("<brief>" + EscapeBrief(r.Brief) + "</brief>\n")
 	writeRepair(&b, r.Repair)
 	return b.String()
+}
+
+var languageNames = map[string]string{"tr": "Turkish", "en": "English"}
+
+// writeLanguages metnin dilini soyler. Cok dilde cikti dil anahtarli ic ice
+// nesnedir ve her dil ayni alanlari ve limitleri tasir (D66).
+func writeLanguages(b *strings.Builder, langs []string) {
+	if len(langs) == 0 {
+		langs = []string{"tr"}
+	}
+	if len(langs) == 1 {
+		b.WriteString("Write in " + languageNames[langs[0]] + ".\n")
+		return
+	}
+	var names, keys []string
+	for _, l := range langs {
+		names = append(names, l+" ("+languageNames[l]+")")
+		keys = append(keys, fmt.Sprintf("%q: {...}", l))
+	}
+	b.WriteString("Write the fields in each of these languages: " + strings.Join(names, ", ") + ".\n")
+	b.WriteString("Output one object per language code: {" + strings.Join(keys, ", ") + "}. ")
+	b.WriteString("Every language has the same fields and the same limits.\n")
 }
 
 func fieldLimit(f string) int {
