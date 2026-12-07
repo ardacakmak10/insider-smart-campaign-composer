@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
@@ -182,11 +183,32 @@ func TestFlow_ChannelRules(t *testing.T) {
 	_, evs, _ := a.streamContent(t, ayse, sms)
 	for _, ev := range evs {
 		if ev.Event == "field" {
-			assert.Equal(t, "tr.sms_body", ev.Data["field"])
+			assert.Contains(t, []any{"tr.sms_body", "en.sms_body"}, ev.Data["field"], "only the selected channel, in every audience language")
 		}
 	}
 	got := decodeCampaign(t, a.call(t, ayse, http.MethodGet, path(sms.ID, ""), nil))
 	assert.Nil(t, trJSON(got).EmailBody)
+}
+
+// Dile gore icerik (D66): demo kitlesinde tr ve en var; iki dilin metni de yazilir,
+// PATCH bir dilin metnini degistirir.
+func TestCampaignJSON_HasContentsAndLanguages(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.ready(t, ayse, "normal", "sms")
+	require.NotNil(t, cj.Audience)
+	assert.Equal(t, []string{"tr", "en"}, cj.Audience.Languages)
+	sms := cj.Audience.Channels["sms"]
+	assert.Equal(t, sms.Eligible, sms.ByLanguage["tr"]+sms.ByLanguage["en"])
+	require.Len(t, cj.Contents, 2)
+	assert.Equal(t, "tr", cj.Contents[0].Language)
+	assert.Equal(t, "en", cj.Contents[1].Language)
+	assert.True(t, strings.HasPrefix(*cj.Contents[1].SMSBody, "Hi "))
+
+	got := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version,
+		"contents": []map[string]any{{"language": "en", "sms_body": "Hello {{first_name}}"}}}))
+	assert.Equal(t, "Hello {{first_name}}", *got.Contents[1].SMSBody)
+	assert.Equal(t, *cj.Contents[0].SMSBody, *got.Contents[0].SMSBody)
 }
 
 func TestFlow_Staleness(t *testing.T) {

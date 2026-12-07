@@ -51,16 +51,12 @@ func (s *CampaignService) PrepareContent(ctx context.Context, u domain.User, id 
 // surum catismasina duserse done yerine error{version_conflict} gider.
 func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	s, orig := j.s, j.orig
-	lang := requiredLanguages(orig)[0]
+	langs := domain.RequiredLanguages(orig.Audience)
 	var done *ContentEvent
 	out, genErr := s.con.Stream(ctx, ContentInput{
-		Brief: orig.Brief, SegmentDescription: orig.SegmentDescription, Channels: orig.Channels, Lengths: j.lengths,
+		Brief: orig.Brief, SegmentDescription: orig.SegmentDescription, Channels: orig.Channels,
+		Languages: langs, Lengths: j.lengths,
 	}, func(ev ContentEvent) {
-		// shortcut: tek dil (tr); Task 5'te uretici yollari dille kendisi yazar.
-		if ev.Field != "" {
-			ev.Field = lang + "." + ev.Field
-		}
-		ev.Errors = content.PrefixErrors(lang, ev.Errors)
 		if ev.Type == EventDone {
 			done = &ev
 			return
@@ -75,15 +71,19 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 		return genErr // error olayini generator gonderdi
 	}
 
+	// Uretim gereken butun dilleri birlikte yazar; artik gerekmeyen dilin satiri silinir (D66).
 	c := orig
-	row := domain.Content{Language: lang, Variant: domain.VariantA}
-	for _, f := range content.Fields(c.Channels) {
-		v := fieldOf(out.Content, f)
-		*contentField(&row, f) = &v
+	c.Contents = nil
+	for _, lang := range langs {
+		row := domain.Content{Language: lang, Variant: domain.VariantA}
+		for _, f := range content.Fields(c.Channels) {
+			v := fieldOf(out.Contents[lang], f)
+			*contentField(&row, f) = &v
+		}
+		c.Contents = append(c.Contents, row)
 	}
-	c.Contents = []domain.Content{row}
 	c.ContentStale = false
-	errs := content.PrefixErrors(lang, out.Errors)
+	errs := out.Errors
 	if err := setContentErrors(&c, errs); err != nil {
 		return err
 	}

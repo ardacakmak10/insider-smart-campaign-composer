@@ -106,6 +106,11 @@ func withSegment(seg string, aud map[string]int) func(*domain.Campaign) {
 
 func s(v string) *string { return &v }
 
+// withLanguages sets the audience languages (a campaign made after D66).
+func withLanguages(langs ...string) func(*domain.Campaign) {
+	return func(c *domain.Campaign) { c.Audience.Languages = langs }
+}
+
 // ready returns a campaign of who that can be submitted: segment, SMS content.
 func (e *env) ready(t *testing.T, who string) domain.Campaign {
 	t.Helper()

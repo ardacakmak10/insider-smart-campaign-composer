@@ -113,8 +113,10 @@ type campaignJSON struct {
 	SegmentDescription string          `json:"segment_description"`
 	Audience           *struct {
 		Channels map[string]struct {
-			Eligible int `json:"eligible"`
+			Eligible   int            `json:"eligible"`
+			ByLanguage map[string]int `json:"by_language"`
 		} `json:"channels"`
+		Languages []string `json:"languages"`
 	} `json:"audience"`
 	Contents       []contentJSON   `json:"contents"`
 	ContentErrors  json.RawMessage `json:"content_errors"`

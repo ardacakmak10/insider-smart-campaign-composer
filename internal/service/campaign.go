@@ -170,7 +170,7 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 	}
 
 	for _, e := range in.Contents {
-		if !slices.Contains(requiredLanguages(c), e.Language) {
+		if !slices.Contains(domain.RequiredLanguages(c.Audience), e.Language) {
 			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"contents": "bu dil kitlede yok"}}
 		}
 		row := c.EnsureContent(e.Language)
@@ -225,6 +225,12 @@ func (s *CampaignService) ConfirmContent(ctx context.Context, u domain.User, id 
 	}
 	if !orig.ContentStale {
 		return domain.Campaign{}, ErrInvalidState
+	}
+	// Yeni eklenen bir dilin metni yoksa icerik "hala uygun" sayilamaz; tek yol yeniden uretmek (D66).
+	for _, lang := range domain.RequiredLanguages(orig.Audience) {
+		if orig.ContentFor(lang) == nil {
+			return domain.Campaign{}, ErrInvalidState
+		}
 	}
 	c := orig
 	c.ContentStale = false
@@ -420,11 +426,25 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 
 // renderer kampanyanin icerigini bir aliciya uygular ve limitleri rune olarak
 // kontrol eder. Ilk limit asimi onayi durdurur.
+//
+// Her alici kendi dilinin metnini alir. Kampanyada o dil gerekmiyorsa ya da
+// metni yoksa ilk gereken dilin metni kullanilir; bos metin yazilmaz. Yedek
+// metin, kullanilan metnin dilindedir (D66).
 func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDelivery, error) {
-	lang := requiredLanguages(c)[0]
-	ct := contentOf(c.ContentFor(lang))
+	required := domain.RequiredLanguages(c.Audience)
+	texts := map[string]content.Content{}
+	for _, lang := range required {
+		if ct := c.ContentFor(lang); ct != nil {
+			texts[lang] = contentOf(ct)
+		}
+	}
 	return func(r repository.Recipient) (repository.NewDelivery, error) {
-		v := content.Values{FirstName: r.FirstName, City: r.City}
+		lang := r.Language
+		if _, ok := texts[lang]; !ok {
+			lang = required[0]
+		}
+		ct := texts[lang]
+		v := content.Values{FirstName: r.FirstName, City: r.City, Language: lang}
 		d := repository.NewDelivery{CustomerID: r.CustomerID, Channel: r.Channel, To: r.To}
 		if r.Channel == domain.ChannelEmail {
 			subject := content.Render(ct.EmailSubject, v)
@@ -505,6 +525,14 @@ func (s *CampaignService) refreshAudience(ctx context.Context, c *domain.Campaig
 	if err != nil {
 		return err
 	}
+	prev := c.Audience
+	if prev != nil && len(prev.Languages) == 0 {
+		// Eski kampanya (D66 oncesi) segment yeniden cikarilana kadar yalnizca tr ister.
+		aud.Languages = nil
+	}
+	if c.HasContent() && !slices.Equal(domain.RequiredLanguages(prev), domain.RequiredLanguages(&aud)) {
+		c.ContentStale = true
+	}
 	c.SegmentDescription = segment.Describe(v, c.Channels)
 	c.Audience = &aud
 	return nil
@@ -524,15 +552,13 @@ func (s *CampaignService) revalidateContent(ctx context.Context, c *domain.Campa
 			return err
 		}
 	}
-	var errs []content.FieldError
-	for _, lang := range requiredLanguages(*c) {
-		errs = append(errs, content.PrefixErrors(lang, content.Validate(contentOf(c.ContentFor(lang)), c.Channels, l))...)
+	langs := domain.RequiredLanguages(c.Audience)
+	cs := map[string]content.Content{}
+	for _, lang := range langs {
+		cs[lang] = contentOf(c.ContentFor(lang))
 	}
-	return setContentErrors(c, errs)
+	return setContentErrors(c, content.ValidateLangs(cs, c.Channels, langs, l))
 }
-
-// requiredLanguages kampanyanin icerik yazilmasi gereken dilleridir (D66).
-func requiredLanguages(domain.Campaign) []string { return []string{domain.LanguageTR} }
 
 func setContentErrors(c *domain.Campaign, errs []content.FieldError) error {
 	if len(errs) == 0 {
@@ -588,7 +614,7 @@ func contentField(ct *domain.Content, f string) **string {
 
 // contentComplete gereken her dilde secili kanallarin tum icerik alanlari dolu mu soyler.
 func contentComplete(c domain.Campaign) bool {
-	for _, lang := range requiredLanguages(c) {
+	for _, lang := range domain.RequiredLanguages(c.Audience) {
 		ct := c.ContentFor(lang)
 		if ct == nil {
 			return false

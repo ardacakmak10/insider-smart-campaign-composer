@@ -81,3 +81,17 @@ func TestPartialStrings_NoPanicOnGarbage(t *testing.T) {
 		assert.NotPanics(t, func() { llm.PartialStrings(in) }, in)
 	}
 }
+
+func TestPartialNested_Prefixes(t *testing.T) {
+	final := `{"tr":{"sms_body":"Merhaba","email_body":"G"},"en":{"sms_body":"Hi \"x\""}}`
+	assert.Equal(t, map[string]string{"tr.sms_body": "Merhaba", "tr.email_body": "G", "en.sms_body": `Hi "x"`}, llm.PartialNested(final))
+	assert.Equal(t, map[string]string{"tr.sms_body": "Mer"}, llm.PartialNested(`{"tr":{"sms_body":"Mer`))
+	assert.Equal(t, map[string]string{"tr.sms_body": "Merhaba", "en.sms_body": ""}, llm.PartialNested(`{"tr":{"sms_body":"Merhaba"}, "en": {"sms_body":"`))
+	for i := range final {
+		got := llm.PartialNested(final[:i])
+		for k, v := range got {
+			assert.True(t, strings.HasPrefix(llm.PartialNested(final)[k], v), "%q at %d", k, i)
+		}
+	}
+	assert.Empty(t, llm.PartialStrings(final), "the flat parser skips nested objects")
+}

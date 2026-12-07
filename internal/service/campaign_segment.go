@@ -133,6 +133,8 @@ func (s *CampaignService) AcceptSuggestion(ctx context.Context, u domain.User, i
 // afterSegmentChange segment degisince aciklamayi ve kitleyi yeniler; icerik
 // varsa "eski" isaretler ve yeni kitlenin uzunluklarina gore yeniden dogrular (D36, D20).
 func (s *CampaignService) afterSegmentChange(ctx context.Context, c *domain.Campaign) error {
+	// Yeni segmentin kitlesi bastan cikarilir; diller de yeniden hesaplanir (D66).
+	c.Audience = nil
 	if err := s.refreshAudience(ctx, c); err != nil {
 		return err
 	}
