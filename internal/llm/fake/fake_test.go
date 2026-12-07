@@ -306,6 +306,15 @@ func TestStreamContent_EnglishOnly(t *testing.T) {
 	assert.True(t, strings.HasPrefix(m["sms_body"], "Hi "))
 }
 
+// The request's language slice belongs to the caller; the fake must not write into it.
+func TestStreamContent_DoesNotWriteCallerLanguages(t *testing.T) {
+	backing := []string{"en", "x"}
+	r := llm.ContentRequest{Brief: briefByID(t, "normal"), Channels: []string{"sms"}, Languages: backing[:0]}
+	_, err := fake.Demo(0).StreamContent(context.Background(), r, func(string) {})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"en", "x"}, backing)
+}
+
 // Every scripted content answer has an English text with the same fields.
 func TestScenarios_HaveEnglishContent(t *testing.T) {
 	for _, s := range []fake.Scenario{fake.Valid, fake.OverLimit, fake.Repair} {

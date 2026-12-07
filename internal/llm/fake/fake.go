@@ -161,7 +161,11 @@ func text(e entry, cr *llm.ContentRequest) string {
 		return b.String()
 	}
 	if len(cr.Languages) <= 1 {
-		return fields(e, cr.Channels, append(cr.Languages, "tr")[0])
+		lang := "tr"
+		if len(cr.Languages) == 1 {
+			lang = cr.Languages[0]
+		}
+		return fields(e, cr.Channels, lang)
 	}
 	// Cok dilde cikti dil anahtarli ic ice nesnedir (D66).
 	var b strings.Builder

@@ -179,6 +179,9 @@ docker compose down -v && docker compose up -d --build
 - Bonuslardan CI, zamanlanmış gönderim ve dile göre içerik yapıldı; A/B varyantları yapılmadı (D44, D66).
 - Dile göre içerik yalnızca Türkçe ve İngilizce destekler; canlı panel ve gönderim istatistikleri dil
   kırılımı göstermez (D66).
+- Dile göre içerikten önce oluşturulan kampanyalar segment yeniden üretilene kadar yalnızca Türkçe
+  metin ister: kitle kartı dil kırılımını gösterse de İngilizce sekme çıkmaz ve İngilizce alıcılar
+  Türkçe metni alır (D66).
 - Uygulama gerçek Claude API ile denenmedi; tüm geliştirme ve testler mock LLM ile yapıldı. Gerçek adapter, sahte bir HTTP sunucusuyla test edildi.
 - Tarayıcı tabanlı uçtan uca test yok.
 - Süresi dolmuş oturumlar yalnızca biri o cookie ile istek attığında silinir; hiç geri gelmeyen

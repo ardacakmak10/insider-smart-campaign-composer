@@ -411,6 +411,39 @@ it('shows render_too_long with the field and its length', async () => {
   expect(alert).toContain(`${tr.composer.content.sms_body}: 168/160`)
 })
 
+// --- dile gore icerik (D66) ---
+const twoLangAudience = { as_of: '', channels: { sms: { eligible: 412, excluded_no_consent: 31, by_language: { tr: 379, en: 33 } } }, languages: ['tr', 'en'] }
+const twoLangContents = [...trRow({ sms_body: 'Merhaba' }), { language: 'en', variant: 'A', sms_body: 'Hi', email_subject: null, email_body: null }]
+
+it('names the language of a too long field when there are two languages', async () => {
+  const w = await setup(ayse, { status: 'pending_approval', audience: twoLangAudience, contents: twoLangContents }, {
+    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { 'en.sms_body': '170/160' } } }),
+  })
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toContain(`${tr.composer.content.sms_body} (${tr.composer.content.languages.en}): 170/160`)
+})
+
+it('drops an unsaved edit of a language the audience no longer has', async () => {
+  const w = await setup(ayse, { audience: twoLangAudience, contents: twoLangContents }, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, channels: ['sms', 'email'], contents: twoLangContents } }),
+  })
+  await w.get('[data-test="lang-en"]').trigger('click')
+  // Yazildi ama alandan cikilmadi: yalnizca input olayi, kayit yok.
+  const en = w.get('textarea[data-test="field-sms_body"]')
+  ;(en.element as HTMLTextAreaElement).value = 'Hello'
+  await en.trigger('input')
+  expect(w.fn.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(false)
+  await w.get('[data-test="channel-email"]').setValue(true) // yeni kitle yalnizca tr
+  await flushPromises()
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Selam')
+  await field.trigger('change')
+  await flushPromises()
+  const patches = w.fn.mock.calls.filter(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patches.at(-1)?.[1]?.body as string)).toEqual({ version: 4, contents: [{ language: 'tr', sms_body: 'Selam' }] })
+})
+
 it('shows audience_empty with the channel', async () => {
   const w = await setup(ayse, { status: 'pending_approval', channels: ['sms', 'email'], contents: trRow({ sms_body: 'Merhaba', email_subject: 'Konu', email_body: 'Metin' }) }, {
     'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'audience_empty', message: 'x', fields: { 'audience.email': 'empty' } } }),

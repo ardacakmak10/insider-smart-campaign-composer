@@ -57,6 +57,14 @@ const values = computed<Partial<Record<string, string | null>>>(() => {
   return out
 })
 
+// Kitleden dusen dilin kaydedilmemis duzenlemesi atilir; kalsa her kayit 422 alirdi.
+watch(() => (c.value ? languages(c.value) : []), (langs) => {
+  for (const k of Object.keys(edits)) {
+    const p = parsePath(k)
+    if (p && !langs.includes(p[0])) delete edits[k as ContentPath]
+  }
+})
+
 // Brief kutusundaki metin; kampanya yuklenince ya da degisince ondan okunur.
 const brief = ref('')
 watch(() => c.value?.brief, (b) => (brief.value = b ?? ''), { immediate: true })
@@ -115,8 +123,13 @@ async function run(fn: () => Promise<unknown>) {
 // render_too_long ve audience_empty'de hangi alan ya da kanal oldugu eklenir.
 function describe(e: unknown): string {
   if (e instanceof ApiError && e.code === 'render_too_long') {
-    // Alan yolu dil onekli gelir (tr.sms_body); etiket alan adindan.
-    const parts = Object.entries(e.fields).map(([f, v]) => `${t(`composer.content.${f.split('.').pop()}`)}: ${v}`)
+    // Alan yolu dil onekli gelir (tr.sms_body); iki dilde etikete dil de eklenir.
+    const many = !!c.value && languages(c.value).length > 1
+    const parts = Object.entries(e.fields).map(([f, v]) => {
+      const [lang, field] = f.includes('.') ? f.split('.') : ['', f]
+      const label = t(`composer.content.${field}`)
+      return `${many && lang ? `${label} (${t(`composer.content.languages.${lang}`)})` : label}: ${v}`
+    })
     return parts.length ? `${errorText(e)} (${parts.join(', ')})` : errorText(e)
   }
   if (e instanceof ApiError && e.code === 'audience_empty') {
