@@ -45,7 +45,7 @@ func indexesOf(n planNode) []string {
 // exampleQuery spec 14 segmentinin kitle sorgusudur (repository'nin calistirdigi metin).
 func exampleQuery(t *testing.T) (string, []any) {
 	q := segment.Compile(mustParse(t, exampleSegment()), anchor, istanbulLoc(t))
-	return repository.AudienceSQL + q.Where, q.Args
+	return repository.AudienceSQL + q.Where + repository.AudienceGroupBy, q.Args
 }
 
 func analyzedDB(t *testing.T) *pgxpool.Pool {

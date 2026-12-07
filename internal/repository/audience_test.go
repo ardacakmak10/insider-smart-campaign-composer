@@ -225,3 +225,24 @@ func TestAudience_PlaceholderLengths(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, content.Lengths{}, got)
 }
+
+func TestCount_ByLanguage(t *testing.T) {
+	pool := migratedDB(t)
+	ctx := context.Background()
+	birth := time.Date(1990, 1, 1, 0, 0, 0, 0, time.UTC)
+	var ids []int64
+	for range 6 {
+		ids = append(ids, insertCustomer(t, pool, birth, anchor.AddDate(-1, 0, 0)))
+	}
+	// 3 tr + 2 en izinli, 1 en izinsiz.
+	_, err := pool.Exec(ctx, `UPDATE customers SET language = 'en' WHERE id = ANY($1)`, ids[3:])
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `UPDATE customers SET sms_consent = false WHERE id = $1`, ids[5])
+	require.NoError(t, err)
+
+	got, err := repository.NewAudienceStore(pool).Count(ctx,
+		segment.Compile(mustParse(t, ageSeg("gte", "18")), anchor, time.UTC))
+	require.NoError(t, err)
+	assert.Equal(t, domain.ChannelCount{Eligible: 5, ExcludedNoConsent: 1, ByLanguage: map[string]int{"tr": 3, "en": 2}}, got["sms"])
+	assert.Equal(t, domain.ChannelCount{ExcludedNoConsent: 6}, got["email"], "no consent, no language counts")
+}

@@ -24,22 +24,48 @@ type audienceStore struct{ pool *pgxpool.Pool }
 
 func NewAudienceStore(pool *pgxpool.Pool) AudienceStore { return &audienceStore{pool: pool} }
 
-// audienceSQL tek geciste dort sayiyi alir. params CTE'si $1 (as_of) ve $2
+// audienceSQL tek geciste her dil icin dort sayiyi alir; sonuna segmentin
+// WHERE'i ve audienceGroupBy eklenir. params CTE'si $1 (as_of) ve $2
 // (yerel tarih) tiplerini bildirir: segment birini kullanmasa da Postgres
 // parametrenin tipini bilmelidir. CTE sorguda kullanilmaz, calistirilmaz.
 const audienceSQL = `WITH params AS (SELECT $1::timestamptz AS as_of, $2::date AS as_of_date)
-SELECT count(*) FILTER (WHERE c.sms_consent),
+SELECT c.language,
+       count(*) FILTER (WHERE c.sms_consent),
        count(*) FILTER (WHERE NOT c.sms_consent),
        count(*) FILTER (WHERE c.email_consent),
        count(*) FILTER (WHERE NOT c.email_consent)
   FROM customers c
  WHERE `
 
+const audienceGroupBy = ` GROUP BY c.language`
+
 func (s *audienceStore) Count(ctx context.Context, q segment.Query) (map[string]domain.ChannelCount, error) {
 	var sms, email domain.ChannelCount
-	err := s.pool.QueryRow(ctx, audienceSQL+q.Where, q.Args...).
-		Scan(&sms.Eligible, &sms.ExcludedNoConsent, &email.Eligible, &email.ExcludedNoConsent)
+	rows, err := s.pool.Query(ctx, audienceSQL+q.Where+audienceGroupBy, q.Args...)
 	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	add := func(cc *domain.ChannelCount, lang string, eligible, excluded int) {
+		cc.Eligible += eligible
+		cc.ExcludedNoConsent += excluded
+		if eligible > 0 {
+			if cc.ByLanguage == nil {
+				cc.ByLanguage = map[string]int{}
+			}
+			cc.ByLanguage[lang] = eligible
+		}
+	}
+	for rows.Next() {
+		var lang string
+		var smsOK, smsNo, emailOK, emailNo int
+		if err := rows.Scan(&lang, &smsOK, &smsNo, &emailOK, &emailNo); err != nil {
+			return nil, err
+		}
+		add(&sms, lang, smsOK, smsNo)
+		add(&email, lang, emailOK, emailNo)
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	return map[string]domain.ChannelCount{domain.ChannelSMS: sms, domain.ChannelEmail: email}, nil

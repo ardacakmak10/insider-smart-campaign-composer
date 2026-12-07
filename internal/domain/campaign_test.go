@@ -89,3 +89,10 @@ func TestStatusesAndEvents_MatchMigrationCheck(t *testing.T) {
 	assert.Equal(t, domain.Statuses(), addedCheckList(t, sql, "status"))
 	assert.Equal(t, domain.EventTypes(), addedCheckList(t, sql, "type"))
 }
+
+func TestRequiredLanguages(t *testing.T) {
+	assert.Equal(t, []string{"tr"}, domain.RequiredLanguages(nil), "no audience")
+	assert.Equal(t, []string{"tr"}, domain.RequiredLanguages(&domain.Audience{}), "old campaign without languages")
+	assert.Equal(t, []string{"en"}, domain.RequiredLanguages(&domain.Audience{Languages: []string{"en"}}))
+	assert.Equal(t, []string{"tr", "en"}, domain.RequiredLanguages(&domain.Audience{Languages: []string{"tr", "en"}}))
+}

@@ -48,6 +48,17 @@ func (s *AudienceService) Count(ctx context.Context, v segment.Valid, channels [
 	for _, ch := range channels {
 		aud.Channels[ch] = counts[ch]
 	}
+	for _, lang := range domain.Languages() {
+		for _, ch := range channels {
+			if counts[ch].ByLanguage[lang] > 0 {
+				aud.Languages = append(aud.Languages, lang)
+				break
+			}
+		}
+	}
+	if len(aud.Languages) == 0 {
+		aud.Languages = []string{domain.LanguageTR}
+	}
 	return aud, nil
 }
 
