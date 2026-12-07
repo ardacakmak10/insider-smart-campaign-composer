@@ -12,7 +12,9 @@ function sse(events: [string, unknown][]): Response {
   return new Response(text, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
 }
 
-const base = { id: 5, version: 3, channels: ['sms'], sms_body: null, email_subject: null, email_body: null }
+const base = { id: 5, version: 3, channels: ['sms'], contents: [] }
+// trRow kampanyanin tr icerik satirini kurar.
+const trRow = (sms: string) => [{ language: 'tr', variant: 'A', sms_body: sms, email_subject: null, email_body: null }]
 
 beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => vi.unstubAllGlobals())
@@ -30,11 +32,11 @@ it('fills fields while streaming and reloads after done', async () => {
   const s = await loaded(fn)
   const seen: (string | null)[] = []
   fn.mockResolvedValueOnce(sse([
-    ['field', { field: 'sms_body', text: 'Mer' }],
-    ['field', { field: 'sms_body', text: 'Merhaba' }],
+    ['field', { field: 'tr.sms_body', text: 'Mer' }],
+    ['field', { field: 'tr.sms_body', text: 'Merhaba' }],
     ['done', { valid: true, version: 4 }],
   ]))
-  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, version: 4, sms_body: 'Merhaba' } }))
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, version: 4, contents: trRow('Merhaba') } }))
 
   const p = s.generateContent()
   seen.push(s.stream)
@@ -54,7 +56,7 @@ it('clears fields on retrying', async () => {
   const states: string[] = []
   s.$subscribe(() => states.push(`${s.stream}:${s.live.sms_body ?? ''}`), { flush: 'sync' })
   fn.mockResolvedValueOnce(sse([
-    ['field', { field: 'sms_body', text: 'cok uzun' }],
+    ['field', { field: 'tr.sms_body', text: 'cok uzun' }],
     ['retrying', { reason: 'invalid' }],
     ['error', { code: 'llm_timeout' }],
   ]))
@@ -128,9 +130,9 @@ it('ignores a stream once another campaign is loaded', async () => {
   const p = s.generateContent()
   await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(2))
 
-  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, id: 6, sms_body: 'B metni' } }))
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, id: 6, contents: trRow('B metni') } }))
   await s.load(6)
-  st.push('field', { field: 'sms_body', text: 'A metni' })
+  st.push('field', { field: 'tr.sms_body', text: 'A metni' })
   st.push('done', { valid: true, version: 4 })
   st.close()
   await p
@@ -201,8 +203,8 @@ it('sends scheduled_at when scheduling', async () => {
 const seg = { conditions: [] }
 const draft = { ...base, brief: 'eski', segment: null, unmapped: null, content_errors: null, content_stale: false }
 const withSegment = { ...draft, brief: 'yeni', version: 5, segment: seg, unmapped: [] }
-const withContent = { ...withSegment, version: 6, sms_body: 'Merhaba' }
-const contentStream = () => sse([['field', { field: 'sms_body', text: 'Merhaba' }], ['done', { valid: true, version: 6 }]])
+const withContent = { ...withSegment, version: 6, contents: trRow('Merhaba') }
+const contentStream = () => sse([['field', { field: 'tr.sms_body', text: 'Merhaba' }], ['done', { valid: true, version: 6 }]])
 
 async function loadedWith(fn: ReturnType<typeof vi.fn>, c: object) {
   fn.mockResolvedValueOnce(json(200, { campaign: c }))
@@ -257,7 +259,7 @@ it('generate stops on content errors', async () => {
   const fn = vi.fn()
   const s = await loadedWith(fn, withSegment)
   fn.mockResolvedValueOnce(contentStream())
-  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, content_errors: [{ field: 'sms_body', code: 'too_long', message: 'x' }] } }))
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, content_errors: [{ field: 'tr.sms_body', code: 'too_long', message: 'x' }] } }))
   expect(await s.generate({ brief: 'yeni' })).toBe('content_invalid')
   expect(calls(fn)).toEqual(['POST /api/campaigns/5/content', 'GET /api/campaigns/5'])
 })
@@ -287,12 +289,12 @@ it('send saves, submits and approves with the returned versions', async () => {
   const fn = vi.fn()
   const s = await loadedWith(fn, withContent)
   const steps: string[] = []
-  fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 7, sms_body: 'Yeni' } }) })
+  fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 7, contents: trRow('Yeni') } }) })
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 8, status: 'pending_approval' } }) })
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 9, status: 'approved' } }) })
   await s.send({ sms_body: 'Yeni' })
   expect(calls(fn)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
-  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6, sms_body: 'Yeni' })
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6, contents: [{ language: 'tr', sms_body: 'Yeni' }] })
   expect(JSON.parse(fn.mock.calls[2]?.[1]?.body)).toEqual({ version: 7 })
   expect(JSON.parse(fn.mock.calls[3]?.[1]?.body)).toEqual({ version: 8 })
   expect(steps).toEqual(['saving', 'sending', 'sending'])
@@ -342,7 +344,7 @@ it('generate stops when aborted during save', async () => {
   const ctrl = new AbortController()
   fn.mockImplementationOnce(async () => {
     ctrl.abort()
-    return json(200, { campaign: { ...withContent, version: 7, sms_body: 'Yeni' } })
+    return json(200, { campaign: { ...withContent, version: 7, contents: trRow('Yeni') } })
   })
   expect(await s.generate({ brief: 'yeni', sms_body: 'Yeni' }, ctrl.signal)).toBe('aborted')
   expect(calls(fn)).toEqual(['PATCH /api/campaigns/5'])

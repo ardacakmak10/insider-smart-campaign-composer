@@ -64,3 +64,16 @@ it('uses readable colors for an empty SMS preview', () => {
   expect(cls).toContain('text-slate-600')
   expect(cls).not.toContain('text-white')
 })
+
+it('shows the server error of a language-prefixed field path', () => {
+  const w = mount(ContentEditor, {
+    props: {
+      channels: ['sms'],
+      values: { sms_body: 'x', email_subject: null, email_body: null },
+      max: { first_name: 18, city: 10 },
+      readonly: false,
+      errors: [{ field: 'tr.sms_body', code: 'too_long', message: 'cok uzun' }],
+    },
+  })
+  expect(w.text()).toContain('cok uzun')
+})

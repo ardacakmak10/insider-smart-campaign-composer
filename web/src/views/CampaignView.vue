@@ -15,7 +15,7 @@ import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
-import { type EditFields, missingContent, useComposerStore } from '../stores/composer'
+import { type EditFields, fieldValue, missingContent, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
 import { useDashboardStore } from '../stores/dashboard'
 
@@ -41,7 +41,7 @@ const editable = computed(
 const unmapped = computed(() => c.value?.unmapped ?? [])
 const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
-const hasContent = computed(() => !!c.value && (c.value.sms_body !== null || c.value.email_subject !== null || c.value.email_body !== null))
+const hasContent = computed(() => !!c.value && !!c.value.contents?.length)
 const sendStates = ['approved', 'scheduled', 'sending', 'paused', 'stopped', 'completed']
 // Durdurma ya da tamamlanma zamani son ilgili olaydan okunur.
 const endedAt = computed(() => {
@@ -114,7 +114,8 @@ async function run(fn: () => Promise<unknown>) {
 // render_too_long ve audience_empty'de hangi alan ya da kanal oldugu eklenir.
 function describe(e: unknown): string {
   if (e instanceof ApiError && e.code === 'render_too_long') {
-    const parts = Object.entries(e.fields).map(([f, v]) => `${t(`composer.content.${f}`)}: ${v}`)
+    // Alan yolu dil onekli gelir (tr.sms_body); etiket alan adindan.
+    const parts = Object.entries(e.fields).map(([f, v]) => `${t(`composer.content.${f.split('.').pop()}`)}: ${v}`)
     return parts.length ? `${errorText(e)} (${parts.join(', ')})` : errorText(e)
   }
   if (e instanceof ApiError && e.code === 'audience_empty') {
@@ -221,7 +222,7 @@ function autosave() {
 // edit, kayitli degerden farkli olani duzenleme sayar; ayni degere donen alan
 // duzenlemeden cikar (degismeyen kayit onay bekleyen kampanyayi taslaga cekmesin).
 function edit(field: ContentField | 'name', value: string) {
-  const stored = c.value?.[field] ?? ''
+  const stored = (c.value && (field === 'name' ? c.value.name : fieldValue(c.value, field))) ?? ''
   if (value === stored) delete edits[field]
   else edits[field] = value
 }

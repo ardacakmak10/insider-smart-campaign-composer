@@ -77,18 +77,26 @@ type queryRower interface {
 }
 
 const campaignColumns = `c.id, c.name, c.created_by, u.name, c.created_at, c.updated_at, c.version,
-	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, c.sms_body,
-	c.email_subject, c.email_body, c.content_errors, c.content_stale, c.status, c.submitted_at,
+	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, ` + contentsJSON + `,
+	c.content_errors, c.content_stale, c.status, c.submitted_at,
 	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason, c.scheduled_at, c.started_at, c.stopped_at, c.completed_at`
+
+// contentsJSON kampanyanin icerik satirlarini dil sirasiyla (tr, en) ve varyantla
+// JSON dizisi olarak kurar; satir yoksa bos dizi (D66). campaigns tablosunun
+// takma adi "c" olmalidir.
+const contentsJSON = `coalesce((SELECT jsonb_agg(jsonb_build_object(
+		'language', cc.language, 'variant', cc.variant, 'sms_body', cc.sms_body,
+		'email_subject', cc.email_subject, 'email_body', cc.email_body)
+		ORDER BY array_position(ARRAY['tr', 'en'], cc.language), cc.variant)
+	FROM campaign_contents cc WHERE cc.campaign_id = c.id), '[]'::jsonb)`
 
 const campaignFrom = ` FROM campaigns c JOIN users u ON u.id = c.created_by`
 
 func scanCampaign(row pgx.Row) (domain.Campaign, error) {
 	var c domain.Campaign
-	var segment, unmapped, audience, contentErrors []byte
+	var segment, unmapped, audience, contents, contentErrors []byte
 	err := row.Scan(&c.ID, &c.Name, &c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.Version,
-		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &c.SMSBody,
-		&c.EmailSubject, &c.EmailBody, &contentErrors, &c.ContentStale, &c.Status, &c.SubmittedAt,
+		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &contents, &contentErrors, &c.ContentStale, &c.Status, &c.SubmittedAt,
 		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason, &c.ScheduledAt, &c.StartedAt, &c.StoppedAt, &c.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Campaign{}, ErrNotFound
@@ -97,6 +105,9 @@ func scanCampaign(row pgx.Row) (domain.Campaign, error) {
 		return domain.Campaign{}, err
 	}
 	c.Segment, c.Unmapped, c.ContentErrors = rawOrNil(segment), rawOrNil(unmapped), rawOrNil(contentErrors)
+	if err := json.Unmarshal(contents, &c.Contents); err != nil {
+		return domain.Campaign{}, fmt.Errorf("icerik okunamadi: %w", err)
+	}
 	if audience != nil {
 		var a domain.Audience
 		if err := json.Unmarshal(audience, &a); err != nil {
@@ -223,19 +234,22 @@ func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersi
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE campaigns SET
 			name = $4, channels = $5, brief = $6, segment = $7, unmapped = $8, segment_description = $9,
-			audience = $10, sms_body = $11, email_subject = $12, email_body = $13, content_errors = $14,
-			content_stale = $15, status = $16, submitted_at = $17, approved_by = $18, approved_at = $19,
-			approved_snapshot = CASE WHEN $18::bigint IS NULL THEN NULL ELSE approved_snapshot END,
-			rejected_by = $20, rejection_reason = $21, version = version + 1, updated_at = $22
+			audience = $10, content_errors = $11,
+			content_stale = $12, status = $13, submitted_at = $14, approved_by = $15, approved_at = $16,
+			approved_snapshot = CASE WHEN $15::bigint IS NULL THEN NULL ELSE approved_snapshot END,
+			rejected_by = $17, rejection_reason = $18, version = version + 1, updated_at = $19
 			WHERE id = $1 AND version = $2 AND status = $3`,
 			c.ID, expectVersion, expectStatus, c.Name, c.Channels, c.Brief, jsonParam(c.Segment), string(unmapped),
-			c.SegmentDescription, audience, c.SMSBody, c.EmailSubject, c.EmailBody, jsonParam(c.ContentErrors),
+			c.SegmentDescription, audience, jsonParam(c.ContentErrors),
 			c.ContentStale, c.Status, c.SubmittedAt, c.ApprovedBy, c.ApprovedAt, c.RejectedBy, c.RejectionReason, at)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrConflict
+		}
+		if err := replaceContents(ctx, tx, c.ID, c.Contents); err != nil {
+			return err
 		}
 		if err := insertEvent(ctx, tx, c.ID, ev, at); err != nil {
 			return err
@@ -249,6 +263,10 @@ func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersi
 // decideWhere onay ve retin ortak kosuludur: $1 id, $4 version. Sahibi de karar
 // verebilir (D64); yetki service'te kontrol edilir.
 const decideWhere = `WHERE id = $1 AND version = $4 AND status = 'pending_approval'`
+
+// approveWhere decideWhere'in "c" takma adli halidir: snapshot'taki icerik alt
+// sorgusu kampanyayi c.id ile bulur.
+const approveWhere = `WHERE c.id = $1 AND c.version = $4 AND c.status = 'pending_approval'`
 
 func (s *campaignStore) Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
@@ -276,12 +294,11 @@ func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Ca
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Snapshot ayni UPDATE'te satirin kendisinden kurulur: onaylanan, o anki
 		// satirdir; okuma ile yazma arasinda degisemez.
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'approved', approved_by = $2, approved_at = $3,
+		tag, err := tx.Exec(ctx, `UPDATE campaigns c SET status = 'approved', approved_by = $2, approved_at = $3,
 			approved_snapshot = jsonb_build_object(
 				'segment', segment, 'segment_description', segment_description,
-				'channels', to_jsonb(channels), 'sms_body', sms_body, 'email_subject', email_subject,
-				'email_body', email_body, 'audience', audience),
-			version = version + 1, updated_at = $3 `+decideWhere, in.ID, in.Actor, in.At, in.Version)
+				'channels', to_jsonb(channels), 'contents', `+contentsJSON+`, 'audience', audience),
+			version = version + 1, updated_at = $3 `+approveWhere, in.ID, in.Actor, in.At, in.Version)
 		if err != nil {
 			return err
 		}
@@ -401,6 +418,25 @@ func (s *campaignStore) setSendStatus(ctx context.Context, id, actor int64, at t
 		return err
 	})
 	return out, err
+}
+
+// replaceContents kampanyanin icerik satirlarini verilenlerle degistirir. Uc
+// alani da nil olan satir yazilmaz.
+func replaceContents(ctx context.Context, tx pgx.Tx, id int64, cs []domain.Content) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM campaign_contents WHERE campaign_id = $1`, id); err != nil {
+		return err
+	}
+	for _, ct := range cs {
+		if ct.SMSBody == nil && ct.EmailSubject == nil && ct.EmailBody == nil {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO campaign_contents (campaign_id, language, variant, sms_body,
+			email_subject, email_body) VALUES ($1, $2, $3, $4, $5, $6)`,
+			id, ct.Language, ct.Variant, ct.SMSBody, ct.EmailSubject, ct.EmailBody); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func insertEvent(ctx context.Context, tx pgx.Tx, campaignID int64, ev NewEvent, at time.Time) error {

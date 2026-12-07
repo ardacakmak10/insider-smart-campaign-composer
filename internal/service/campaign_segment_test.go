@@ -71,11 +71,11 @@ func TestGenerateSegment_NameOnlyWhenEmpty(t *testing.T) {
 func TestGenerateSegment_MarksExistingContentStale(t *testing.T) {
 	e := newEnv(t, fake.Demo(0))
 	c := e.withBrief(t, "ayse", demoBrief(t, "normal"), "sms")
-	c = e.setState(t, c, func(c *domain.Campaign) { c.SMSBody = s("eski icerik") })
+	c = e.setState(t, c, func(c *domain.Campaign) { c.EnsureContent("tr").SMSBody = s("eski icerik") })
 	got, err := e.svc.GenerateSegment(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 	assert.True(t, got.ContentStale)
-	assert.Equal(t, "eski icerik", *got.SMSBody)
+	assert.Equal(t, "eski icerik", *trContent(got).SMSBody)
 }
 
 func TestGenerateSegment_PendingReturnsToDraft(t *testing.T) {
@@ -194,7 +194,7 @@ func TestAcceptSuggestion_AddsConditionAndRecounts(t *testing.T) {
 func TestAcceptSuggestion_MarksStale(t *testing.T) {
 	e := newEnv(t, fake.Demo(0))
 	c := vipWithSegment(t, e)
-	c = e.setState(t, c, func(c *domain.Campaign) { c.SMSBody = s("icerik") })
+	c = e.setState(t, c, func(c *domain.Campaign) { c.EnsureContent("tr").SMSBody = s("icerik") })
 	got, err := e.svc.AcceptSuggestion(context.Background(), e.users["ayse"], c.ID, 0, c.Version)
 	require.NoError(t, err)
 	assert.True(t, got.ContentStale)

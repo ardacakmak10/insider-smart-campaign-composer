@@ -226,3 +226,72 @@ func TestMigrations_CampaignTables(t *testing.T) {
 	assert.Error(t, gen("segment", "maybe", "mock"))
 	assert.Error(t, gen("segment", "valid", "openai"))
 }
+
+// TestMigration0006_CopiesContent: icerik campaigns sutunlarindan campaign_contents
+// tablosuna (tr, A) olarak kayipsiz tasinir; down sutunlari geri doldurur (D66).
+func TestMigration0006_CopiesContent(t *testing.T) {
+	ctx := context.Background()
+	url, pool := dbtest.New(t)
+
+	source, err := iofs.New(migrations.FS, ".")
+	require.NoError(t, err)
+	m, err := migrate.NewWithSourceInstance("iofs", source, "pgx5://"+strings.TrimPrefix(url, "postgres://"))
+	require.NoError(t, err)
+	defer m.Close()
+	require.NoError(t, m.Migrate(5))
+
+	var userID, draft, approved, empty int64
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO users (email, name, password_hash, roles, created_at)
+		 VALUES ('a@demo', 'A', 'x', '{editor}', '2026-12-03T09:00:00Z') RETURNING id`).Scan(&userID))
+	insert := func(args ...any) int64 {
+		var id int64
+		require.NoError(t, pool.QueryRow(ctx,
+			`INSERT INTO campaigns (created_by, created_at, updated_at, channels, sms_body, email_subject, email_body,
+			   content_errors, status, approved_snapshot)
+			 VALUES ($1, '2026-12-03T09:00:00Z', '2026-12-03T09:00:00Z', '{sms,email}', $2, $3, $4, $5, $6, $7)
+			 RETURNING id`, append([]any{userID}, args...)...).Scan(&id))
+		return id
+	}
+	draft = insert("Merhaba {{first_name}}", "Konu", "Govde",
+		`[{"field":"sms_body","code":"too_long","message":"m"},{"field":"","code":"invalid_json","message":"m"}]`, "draft", nil)
+	approved = insert("Onayli sms", nil, nil, nil, "approved",
+		`{"segment":{"mode":"all"},"channels":["sms"],"sms_body":"Onayli sms","email_subject":null,"email_body":null,"audience":null}`)
+	empty = insert(nil, nil, nil, nil, "draft", nil)
+
+	require.NoError(t, m.Migrate(6))
+
+	var sms, subject, body *string
+	require.NoError(t, pool.QueryRow(ctx,
+		`SELECT sms_body, email_subject, email_body FROM campaign_contents
+		 WHERE campaign_id = $1 AND language = 'tr' AND variant = 'A'`, draft).Scan(&sms, &subject, &body))
+	assert.Equal(t, "Merhaba {{first_name}}", *sms)
+	assert.Equal(t, "Konu", *subject)
+	assert.Equal(t, "Govde", *body)
+
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM campaign_contents WHERE campaign_id = $1`, empty).Scan(&n))
+	assert.Equal(t, 0, n, "icerigi olmayan kampanyaya satir yazilmaz")
+
+	var errs string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT content_errors::text FROM campaigns WHERE id = $1`, draft).Scan(&errs))
+	assert.JSONEq(t, `[{"field":"tr.sms_body","code":"too_long","message":"m"},{"field":"","code":"invalid_json","message":"m"}]`, errs)
+
+	var snap string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT approved_snapshot::text FROM campaigns WHERE id = $1`, approved).Scan(&snap))
+	assert.JSONEq(t, `{"segment":{"mode":"all"},"channels":["sms"],"audience":null,
+		"contents":[{"language":"tr","variant":"A","sms_body":"Onayli sms","email_subject":null,"email_body":null}]}`, snap)
+
+	_, err = pool.Exec(ctx, `INSERT INTO campaign_contents (campaign_id, language, variant) VALUES ($1, 'de', 'A')`, draft)
+	assert.Error(t, err, "bilinmeyen dil reddedilmeli")
+	_, err = pool.Exec(ctx, `INSERT INTO campaign_contents (campaign_id, language, variant) VALUES ($1, 'en', 'C')`, draft)
+	assert.Error(t, err, "bilinmeyen varyant reddedilmeli")
+
+	require.NoError(t, m.Migrate(5))
+	var downSMS *string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT sms_body, content_errors::text, (SELECT approved_snapshot::text FROM campaigns WHERE id = $2)
+		FROM campaigns WHERE id = $1`, draft, approved).Scan(&downSMS, &errs, &snap))
+	assert.Equal(t, "Merhaba {{first_name}}", *downSMS)
+	assert.JSONEq(t, `[{"field":"sms_body","code":"too_long","message":"m"},{"field":"","code":"invalid_json","message":"m"}]`, errs)
+	assert.JSONEq(t, `{"segment":{"mode":"all"},"channels":["sms"],"sms_body":"Onayli sms","email_subject":null,"email_body":null,"audience":null}`, snap)
+}

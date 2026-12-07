@@ -68,9 +68,7 @@ type Campaign struct {
 	Unmapped           json.RawMessage `json:"unmapped"`
 	SegmentDescription string          `json:"segment_description"`
 	Audience           *Audience       `json:"audience"`
-	SMSBody            *string         `json:"sms_body"`
-	EmailSubject       *string         `json:"email_subject"`
-	EmailBody          *string         `json:"email_body"`
+	Contents           []Content       `json:"contents"`
 	ContentErrors      json.RawMessage `json:"content_errors"`
 	ContentStale       bool            `json:"content_stale"`
 	Status             string          `json:"status"`
@@ -94,13 +92,58 @@ type Progress struct {
 	Done  int `json:"done"`
 }
 
-// HasContent secili kanallardan en az birinin icerik alani dolu mu soyler.
+// Icerik dilleri; sabit sirada ve migration'daki CHECK listesiyle ayni (D66).
+const (
+	LanguageTR = "tr"
+	LanguageEN = "en"
+)
+
+func Languages() []string { return []string{LanguageTR, LanguageEN} }
+
+// VariantA tek varyanttir; A/B varyantlari ayni tabloya B satiri ekler.
+const VariantA = "A"
+
+// Content bir dilin metinleridir (campaign_contents satiri). Secili olmayan
+// kanalin alanlari nil'dir (D32).
+type Content struct {
+	Language     string  `json:"language"`
+	Variant      string  `json:"variant"`
+	SMSBody      *string `json:"sms_body"`
+	EmailSubject *string `json:"email_subject"`
+	EmailBody    *string `json:"email_body"`
+}
+
+// ContentFor dilin A satirini doner; yoksa nil. Donen isaretci c.Contents'in icini gosterir.
+func (c Campaign) ContentFor(lang string) *Content {
+	for i := range c.Contents {
+		if c.Contents[i].Language == lang && c.Contents[i].Variant == VariantA {
+			return &c.Contents[i]
+		}
+	}
+	return nil
+}
+
+// EnsureContent dilin A satirini doner; yoksa bos bir satir ekler.
+func (c *Campaign) EnsureContent(lang string) *Content {
+	if ct := c.ContentFor(lang); ct != nil {
+		return ct
+	}
+	c.Contents = append(c.Contents, Content{Language: lang, Variant: VariantA})
+	return &c.Contents[len(c.Contents)-1]
+}
+
+// HasContent herhangi bir dilde secili kanallardan en az birinin icerik alani dolu mu soyler.
 func (c Campaign) HasContent() bool {
 	filled := func(p *string) bool { return p != nil && *p != "" }
-	if slices.Contains(c.Channels, ChannelSMS) && filled(c.SMSBody) {
-		return true
+	for _, ct := range c.Contents {
+		if slices.Contains(c.Channels, ChannelSMS) && filled(ct.SMSBody) {
+			return true
+		}
+		if slices.Contains(c.Channels, ChannelEmail) && (filled(ct.EmailSubject) || filled(ct.EmailBody)) {
+			return true
+		}
 	}
-	return slices.Contains(c.Channels, ChannelEmail) && (filled(c.EmailSubject) || filled(c.EmailBody))
+	return false
 }
 
 // CampaignEvent audit log satiridir. ActorID sistem olaylarinda (worker'in

@@ -26,7 +26,7 @@ watch(() => props.channels, (chs) => {
 
 const fields = computed<ContentField[]>(() => (tab.value === 'sms' ? ['sms_body'] : ['email_subject', 'email_body']))
 const length = (f: ContentField) => worstCaseLength(props.values[f] ?? '', props.max)
-const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === f)?.message
+const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === `tr.${f}`)?.message
 </script>
 
 <template>

@@ -112,7 +112,7 @@ func (e *env) ready(t *testing.T, who string) domain.Campaign {
 	c := e.create(t, who, "sms")
 	return e.setState(t, c, func(c *domain.Campaign) {
 		withSegment(ageAll, map[string]int{"sms": 10})(c)
-		c.SMSBody = s("Merhaba {{first_name}}")
+		c.EnsureContent("tr").SMSBody = s("Merhaba {{first_name}}")
 	})
 }
 
@@ -208,7 +208,7 @@ func TestEdit_ApprovedIsInvalidState(t *testing.T) {
 	c := e.submitted(t, "ayse")
 	c, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
 	require.NoError(t, err)
-	_, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, SMSBody: s("yeni")})
+	_, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Contents: []service.ContentEdit{{Language: "tr", SMSBody: s("yeni")}}})
 	assert.ErrorIs(t, err, service.ErrInvalidState)
 }
 
@@ -245,7 +245,7 @@ func TestEdit_BriefClearsSegmentAndContentKeepsGenerations(t *testing.T) {
 	assert.JSONEq(t, `[]`, string(got.Unmapped))
 	assert.Empty(t, got.SegmentDescription)
 	assert.Nil(t, got.Audience)
-	assert.Nil(t, got.SMSBody)
+	assert.Nil(t, trContent(got).SMSBody)
 	assert.Nil(t, got.ContentErrors)
 	assert.False(t, got.ContentStale)
 	n, err := e.store.CountGenerations(context.Background(), c.ID)
@@ -272,20 +272,20 @@ func TestEdit_ManualContentRevalidatesKeepsStale(t *testing.T) {
 	c := e.ready(t, "ayse")
 	c = e.setState(t, c, func(c *domain.Campaign) { c.ContentStale = true })
 
-	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, SMSBody: s("Merhaba {{name}}")})
+	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Contents: []service.ContentEdit{{Language: "tr", SMSBody: s("Merhaba {{name}}")}}})
 	require.NoError(t, err)
 	assert.True(t, got.ContentStale, "manual edit does not clear the stale flag (D36)")
 	assert.Contains(t, string(got.ContentErrors), "unknown_placeholder")
 
-	got, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: got.Version, SMSBody: s("Merhaba {{city}}")})
+	got, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: got.Version, Contents: []service.ContentEdit{{Language: "tr", SMSBody: s("Merhaba {{city}}")}}})
 	require.NoError(t, err)
 	assert.Nil(t, got.ContentErrors)
 	assert.True(t, got.ContentStale)
 
-	_, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: got.Version, EmailBody: s("x")})
+	_, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: got.Version, Contents: []service.ContentEdit{{Language: "tr", EmailBody: s("x")}}})
 	var ve *service.ValidationError
 	require.ErrorAs(t, err, &ve, "email field on an sms-only campaign")
-	assert.Contains(t, ve.Fields, "email_body")
+	assert.Contains(t, ve.Fields, "tr.email_body")
 }
 
 func TestEdit_RemoveLastChannelRejected(t *testing.T) {
@@ -324,13 +324,14 @@ func TestEdit_RemoveChannelDropsItsContent(t *testing.T) {
 	c := e.create(t, "ayse", "sms", "email")
 	c = e.setState(t, c, func(c *domain.Campaign) {
 		withSegment(ageAll, map[string]int{"sms": 1, "email": 1})(c)
-		c.SMSBody, c.EmailSubject, c.EmailBody = s("sms"), s("konu"), s("govde")
+		ct := c.EnsureContent("tr")
+		ct.SMSBody, ct.EmailSubject, ct.EmailBody = s("sms"), s("konu"), s("govde")
 	})
 	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Channels: []string{"sms"}})
 	require.NoError(t, err)
-	assert.Nil(t, got.EmailSubject)
-	assert.Nil(t, got.EmailBody)
-	assert.Equal(t, "sms", *got.SMSBody)
+	assert.Nil(t, trContent(got).EmailSubject)
+	assert.Nil(t, trContent(got).EmailBody)
+	assert.Equal(t, "sms", *trContent(got).SMSBody)
 	assert.Len(t, got.Audience.Channels, 1)
 	assert.Nil(t, got.ContentErrors)
 }
@@ -363,7 +364,8 @@ func TestSubmit_BlockedReasonsAllAtOnce(t *testing.T) {
 	c = e.setState(t, c, func(c *domain.Campaign) {
 		withSegment(ageNone, map[string]int{"sms": 5, "email": 5})(c)
 		c.Unmapped = json.RawMessage(`[{"phrase":"vip","reason":"r","suggestion":null}]`)
-		c.SMSBody, c.EmailSubject, c.EmailBody = s("a"), s("b"), s("c")
+		ct := c.EnsureContent("tr")
+		ct.SMSBody, ct.EmailSubject, ct.EmailBody = s("a"), s("b"), s("c")
 		c.ContentStale = true
 	})
 	_, err := e.svc.Submit(context.Background(), e.users["ayse"], c.ID, c.Version)
@@ -473,7 +475,7 @@ func TestDecide_ResubmittedAfterReviewIsVersionConflict(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	reviewed := e.submitted(t, "ayse")
-	c, err := e.svc.Edit(ctx, e.users["ayse"], reviewed.ID, service.EditInput{Version: reviewed.Version, SMSBody: s("baska metin")})
+	c, err := e.svc.Edit(ctx, e.users["ayse"], reviewed.ID, service.EditInput{Version: reviewed.Version, Contents: []service.ContentEdit{{Language: "tr", SMSBody: s("baska metin")}}})
 	require.NoError(t, err)
 	c, err = e.svc.Submit(ctx, e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
@@ -498,7 +500,7 @@ func TestEdit_NoChangeIsNoOp(t *testing.T) {
 	c := e.submitted(t, "ayse")
 	before := eventTypes(t, e, c.ID)
 	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{
-		Version: c.Version, Name: s(c.Name), Brief: s(c.Brief), Channels: c.Channels, SMSBody: c.SMSBody,
+		Version: c.Version, Name: s(c.Name), Brief: s(c.Brief), Channels: c.Channels, Contents: []service.ContentEdit{{Language: "tr", SMSBody: trContent(c).SMSBody}},
 	})
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
@@ -508,4 +510,12 @@ func TestEdit_NoChangeIsNoOp(t *testing.T) {
 	got, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Name: s("yeni ad")})
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusDraft, got.Status, "a real change still returns it to draft")
+}
+
+// trContent kampanyanin tr satirini doner; yoksa bos satir.
+func trContent(c domain.Campaign) domain.Content {
+	if ct := c.ContentFor("tr"); ct != nil {
+		return *ct
+	}
+	return domain.Content{}
 }

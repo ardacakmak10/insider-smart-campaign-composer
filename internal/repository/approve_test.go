@@ -256,5 +256,6 @@ func TestApprove_SnapshotStillWritten(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT approved_snapshot FROM campaigns WHERE id = $1`, c.ID).Scan(&raw))
 	var snap map[string]any
 	require.NoError(t, json.Unmarshal(raw, &snap))
-	assert.Equal(t, "Merhaba", snap["sms_body"])
+	assert.Equal(t, []any{map[string]any{"language": "tr", "variant": "A", "sms_body": "Merhaba", "email_subject": nil, "email_body": nil}}, snap["contents"])
+	assert.NotContains(t, snap, "sms_body")
 }

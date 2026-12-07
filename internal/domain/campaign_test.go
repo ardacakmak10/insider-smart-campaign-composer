@@ -16,10 +16,39 @@ func str(s string) *string { return &s }
 
 func TestCampaign_HasContent(t *testing.T) {
 	assert.False(t, domain.Campaign{Channels: []string{"sms"}}.HasContent())
-	assert.False(t, domain.Campaign{Channels: []string{"sms"}, SMSBody: str("")}.HasContent(), "empty string is no content")
-	assert.False(t, domain.Campaign{Channels: []string{"sms"}, EmailBody: str("x")}.HasContent(), "unselected channel does not count")
-	assert.True(t, domain.Campaign{Channels: []string{"sms"}, SMSBody: str("x")}.HasContent())
-	assert.True(t, domain.Campaign{Channels: []string{"sms", "email"}, EmailSubject: str("x")}.HasContent())
+	with := func(chans []string, ct domain.Content) domain.Campaign {
+		ct.Language, ct.Variant = "tr", "A"
+		return domain.Campaign{Channels: chans, Contents: []domain.Content{ct}}
+	}
+	assert.False(t, with([]string{"sms"}, domain.Content{SMSBody: str("")}).HasContent(), "empty string is no content")
+	assert.False(t, with([]string{"sms"}, domain.Content{EmailBody: str("x")}).HasContent(), "unselected channel does not count")
+	assert.True(t, with([]string{"sms"}, domain.Content{SMSBody: str("x")}).HasContent())
+	assert.True(t, with([]string{"sms", "email"}, domain.Content{EmailSubject: str("x")}).HasContent())
+	en := domain.Campaign{Channels: []string{"sms"}, Contents: []domain.Content{{Language: "en", Variant: "A", SMSBody: str("x")}}}
+	assert.True(t, en.HasContent(), "any language counts")
+}
+
+func TestCampaign_ContentFor(t *testing.T) {
+	c := domain.Campaign{Contents: []domain.Content{
+		{Language: "tr", Variant: "A", SMSBody: str("tr")},
+		{Language: "en", Variant: "A", SMSBody: str("en")},
+	}}
+	require.NotNil(t, c.ContentFor("en"))
+	assert.Equal(t, "en", *c.ContentFor("en").SMSBody)
+	assert.Nil(t, domain.Campaign{}.ContentFor("tr"))
+
+	added := c.EnsureContent("tr")
+	assert.Same(t, &c.Contents[0], added, "existing row is returned")
+	empty := domain.Campaign{}
+	row := empty.EnsureContent("en")
+	assert.Equal(t, domain.Content{Language: "en", Variant: "A"}, *row)
+	assert.Len(t, empty.Contents, 1)
+}
+
+// The language and variant CHECK lists of campaign_contents match the domain lists.
+func TestLanguages_MatchMigrationCheck(t *testing.T) {
+	sql := readMigration(t, "0006_campaign_contents.up.sql")
+	assert.Equal(t, domain.Languages(), checkList(t, sql, "language"))
 }
 
 // checkList returns the quoted values of the IN (...) list that follows column in the migration.

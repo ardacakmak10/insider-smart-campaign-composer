@@ -114,8 +114,8 @@ func TestFlow_DemoBriefs(t *testing.T) {
 		cj := a.ready(t, ayse, "normal", "sms", "email")
 		assert.False(t, isNull(cj.Segment))
 		assert.True(t, isNull(cj.ContentErrors))
-		assert.NotNil(t, cj.SMSBody)
-		assert.NotNil(t, cj.EmailBody)
+		assert.NotNil(t, trJSON(cj).SMSBody)
+		assert.NotNil(t, trJSON(cj).EmailBody)
 	})
 
 	t.Run("vip", func(t *testing.T) {
@@ -182,11 +182,11 @@ func TestFlow_ChannelRules(t *testing.T) {
 	_, evs, _ := a.streamContent(t, ayse, sms)
 	for _, ev := range evs {
 		if ev.Event == "field" {
-			assert.Equal(t, "sms_body", ev.Data["field"])
+			assert.Equal(t, "tr.sms_body", ev.Data["field"])
 		}
 	}
 	got := decodeCampaign(t, a.call(t, ayse, http.MethodGet, path(sms.ID, ""), nil))
-	assert.Nil(t, got.EmailBody)
+	assert.Nil(t, trJSON(got).EmailBody)
 }
 
 func TestFlow_Staleness(t *testing.T) {
@@ -243,7 +243,7 @@ func TestFlow_ApprovedContentLocked(t *testing.T) {
 	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
 	cj := a.submitted(t, ayse)
 	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
-	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "sms_body": "degisti"}), 409, "invalid_state")
+	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "contents": []map[string]any{{"language": "tr", "sms_body": "degisti"}}}), 409, "invalid_state")
 	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/segment"), ver(cj)), 409, "invalid_state")
 }
 
@@ -273,7 +273,7 @@ func TestFlow_DecideNeedsTheReviewedVersion(t *testing.T) {
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/approve"), map[string]any{}), 422, "validation_error")
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/reject"), map[string]string{"reason": "r"}), 422, "validation_error")
 
-	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(reviewed.ID, ""), map[string]any{"version": reviewed.Version, "sms_body": "yeni metin"}))
+	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(reviewed.ID, ""), map[string]any{"version": reviewed.Version, "contents": []map[string]any{{"language": "tr", "sms_body": "yeni metin"}}}))
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(reviewed)), 409, "version_conflict")
 	assert.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code)

@@ -25,6 +25,16 @@ export interface FieldError {
   message: string
 }
 
+export type Language = 'tr' | 'en'
+
+export interface Content {
+  language: Language
+  variant: string
+  sms_body: string | null
+  email_subject: string | null
+  email_body: string | null
+}
+
 export interface Campaign {
   id: number
   name: string
@@ -39,9 +49,9 @@ export interface Campaign {
   unmapped: Unmapped[] | null
   segment_description: string
   audience: { as_of: string; channels: Partial<Record<Channel, ChannelCount>> } | null
-  sms_body: string | null
-  email_subject: string | null
-  email_body: string | null
+  // Dil (ve varyant) basina icerik satirlari (D66).
+  contents: Content[] | null
+  // Hata alan yollari dil onekli: tr.sms_body.
   content_errors: FieldError[] | null
   content_stale: boolean
   status: Status

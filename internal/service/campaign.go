@@ -54,10 +54,16 @@ type CreateInput struct {
 // EditInput PATCH govdesidir; nil alan degismez. Channels nil ise degismez,
 // bos dizi ise "son kanal kaldirilamaz" hatasidir.
 type EditInput struct {
-	Version      int
-	Name         *string
-	Brief        *string
-	Channels     []string
+	Version  int
+	Name     *string
+	Brief    *string
+	Channels []string
+	Contents []ContentEdit
+}
+
+// ContentEdit bir dilin metin duzenlemesidir; nil alan degismez (D66).
+type ContentEdit struct {
+	Language     string
 	SMSBody      *string
 	EmailSubject *string
 	EmailBody    *string
@@ -113,6 +119,8 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		return domain.Campaign{}, err
 	}
 	c := orig
+	// Satirlar kopyalanir: alanlar isaretci degistirilerek yazilir, orig'in satirlari degismez.
+	c.Contents = slices.Clone(orig.Contents)
 	var fields, cleared []string
 
 	if in.Name != nil {
@@ -161,28 +169,35 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		}
 	}
 
-	for _, f := range []struct {
-		name string
-		val  *string
-		dst  **string
-	}{
-		{content.FieldSMSBody, in.SMSBody, &c.SMSBody},
-		{content.FieldEmailSubject, in.EmailSubject, &c.EmailSubject},
-		{content.FieldEmailBody, in.EmailBody, &c.EmailBody},
-	} {
-		if f.val == nil {
-			continue
+	for _, e := range in.Contents {
+		if !slices.Contains(requiredLanguages(c), e.Language) {
+			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"contents": "bu dil kitlede yok"}}
 		}
-		if !slices.Contains(content.Fields(c.Channels), f.name) {
-			return domain.Campaign{}, &ValidationError{Fields: map[string]string{f.name: "bu kanal secili degil"}}
+		row := c.EnsureContent(e.Language)
+		for _, f := range []struct {
+			name string
+			val  *string
+		}{
+			{content.FieldSMSBody, e.SMSBody},
+			{content.FieldEmailSubject, e.EmailSubject},
+			{content.FieldEmailBody, e.EmailBody},
+		} {
+			if f.val == nil {
+				continue
+			}
+			path := e.Language + "." + f.name
+			if !slices.Contains(content.Fields(c.Channels), f.name) {
+				return domain.Campaign{}, &ValidationError{Fields: map[string]string{path: "bu kanal secili degil"}}
+			}
+			dst := contentField(row, f.name)
+			if *dst != nil && **dst == *f.val {
+				continue
+			}
+			v := *f.val
+			*dst = &v
+			fields = append(fields, path)
+			contentTouched = true
 		}
-		if *f.dst != nil && **f.dst == *f.val {
-			continue
-		}
-		v := *f.val
-		*f.dst = &v
-		fields = append(fields, f.name)
-		contentTouched = true
 	}
 	if contentTouched {
 		if err := s.revalidateContent(ctx, &c); err != nil {
@@ -406,26 +421,22 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 // renderer kampanyanin icerigini bir aliciya uygular ve limitleri rune olarak
 // kontrol eder. Ilk limit asimi onayi durdurur.
 func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDelivery, error) {
-	text := func(p *string) string {
-		if p == nil {
-			return ""
-		}
-		return *p
-	}
+	lang := requiredLanguages(c)[0]
+	ct := contentOf(c.ContentFor(lang))
 	return func(r repository.Recipient) (repository.NewDelivery, error) {
 		v := content.Values{FirstName: r.FirstName, City: r.City}
 		d := repository.NewDelivery{CustomerID: r.CustomerID, Channel: r.Channel, To: r.To}
 		if r.Channel == domain.ChannelEmail {
-			subject := content.Render(text(c.EmailSubject), v)
-			if err := checkLimit(content.FieldEmailSubject, subject, content.MaxSubject); err != nil {
+			subject := content.Render(ct.EmailSubject, v)
+			if err := checkLimit(lang+"."+content.FieldEmailSubject, subject, content.MaxSubject); err != nil {
 				return d, err
 			}
 			d.Subject = &subject
-			d.Body = content.Render(text(c.EmailBody), v)
-			return d, checkLimit(content.FieldEmailBody, d.Body, content.MaxBody)
+			d.Body = content.Render(ct.EmailBody, v)
+			return d, checkLimit(lang+"."+content.FieldEmailBody, d.Body, content.MaxBody)
 		}
-		d.Body = content.Render(text(c.SMSBody), v)
-		return d, checkLimit(content.FieldSMSBody, d.Body, content.MaxSMS)
+		d.Body = content.Render(ct.SMSBody, v)
+		return d, checkLimit(lang+"."+content.FieldSMSBody, d.Body, content.MaxSMS)
 	}
 }
 
@@ -513,7 +524,30 @@ func (s *CampaignService) revalidateContent(ctx context.Context, c *domain.Campa
 			return err
 		}
 	}
-	return setContentErrors(c, content.Validate(contentOf(*c), c.Channels, l))
+	var errs []content.FieldError
+	for _, lang := range requiredLanguages(*c) {
+		errs = append(errs, prefixErrors(lang, content.Validate(contentOf(c.ContentFor(lang)), c.Channels, l))...)
+	}
+	return setContentErrors(c, errs)
+}
+
+// requiredLanguages kampanyanin icerik yazilmasi gereken dilleridir (D66).
+func requiredLanguages(domain.Campaign) []string { return []string{domain.LanguageTR} }
+
+// prefixErrors hata alan yollarina dili ekler: sms_body -> tr.sms_body.
+// Alansiz hata (invalid_json) oldugu gibi kalir.
+func prefixErrors(lang string, errs []content.FieldError) []content.FieldError {
+	if len(errs) == 0 {
+		return nil
+	}
+	out := make([]content.FieldError, len(errs))
+	for i, e := range errs {
+		if e.Field != "" {
+			e.Field = lang + "." + e.Field
+		}
+		out[i] = e
+	}
+	return out
 }
 
 func setContentErrors(c *domain.Campaign, errs []content.FieldError) error {
@@ -542,24 +576,43 @@ func unmappedCount(c domain.Campaign) int {
 	return len(items)
 }
 
-func contentOf(c domain.Campaign) content.Content {
+// contentOf bir icerik satirini dogrulama ve render icin duz metne cevirir; nil satir bos icerik demektir.
+func contentOf(ct *domain.Content) content.Content {
+	if ct == nil {
+		return content.Content{}
+	}
 	deref := func(p *string) string {
 		if p == nil {
 			return ""
 		}
 		return *p
 	}
-	return content.Content{SMSBody: deref(c.SMSBody), EmailSubject: deref(c.EmailSubject), EmailBody: deref(c.EmailBody)}
+	return content.Content{SMSBody: deref(ct.SMSBody), EmailSubject: deref(ct.EmailSubject), EmailBody: deref(ct.EmailBody)}
 }
 
-// contentComplete secili kanallarin tum icerik alanlari dolu mu soyler.
-func contentComplete(c domain.Campaign) bool {
-	all := map[string]*string{
-		content.FieldSMSBody: c.SMSBody, content.FieldEmailSubject: c.EmailSubject, content.FieldEmailBody: c.EmailBody,
+// contentField satirin alanini adiyla doner.
+func contentField(ct *domain.Content, f string) **string {
+	switch f {
+	case content.FieldSMSBody:
+		return &ct.SMSBody
+	case content.FieldEmailSubject:
+		return &ct.EmailSubject
+	default:
+		return &ct.EmailBody
 	}
-	for _, f := range content.Fields(c.Channels) {
-		if p := all[f]; p == nil || *p == "" {
+}
+
+// contentComplete gereken her dilde secili kanallarin tum icerik alanlari dolu mu soyler.
+func contentComplete(c domain.Campaign) bool {
+	for _, lang := range requiredLanguages(c) {
+		ct := c.ContentFor(lang)
+		if ct == nil {
 			return false
+		}
+		for _, f := range content.Fields(c.Channels) {
+			if p := *contentField(ct, f); p == nil || *p == "" {
+				return false
+			}
 		}
 	}
 	return true
@@ -570,16 +623,18 @@ func clearSegment(c *domain.Campaign) {
 }
 
 func clearContent(c *domain.Campaign) {
-	c.SMSBody, c.EmailSubject, c.EmailBody, c.ContentErrors, c.ContentStale = nil, nil, nil, nil, false
+	c.Contents, c.ContentErrors, c.ContentStale = nil, nil, false
 }
 
 // dropUnselectedContent secili olmayan kanalin icerik alanlarini siler (D36).
 func dropUnselectedContent(c *domain.Campaign) {
-	if !slices.Contains(c.Channels, domain.ChannelSMS) {
-		c.SMSBody = nil
-	}
-	if !slices.Contains(c.Channels, domain.ChannelEmail) {
-		c.EmailSubject, c.EmailBody = nil, nil
+	for i := range c.Contents {
+		if !slices.Contains(c.Channels, domain.ChannelSMS) {
+			c.Contents[i].SMSBody = nil
+		}
+		if !slices.Contains(c.Channels, domain.ChannelEmail) {
+			c.Contents[i].EmailSubject, c.Contents[i].EmailBody = nil, nil
+		}
 	}
 }
 

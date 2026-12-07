@@ -51,10 +51,16 @@ func (s *CampaignService) PrepareContent(ctx context.Context, u domain.User, id 
 // surum catismasina duserse done yerine error{version_conflict} gider.
 func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	s, orig := j.s, j.orig
+	lang := requiredLanguages(orig)[0]
 	var done *ContentEvent
 	out, genErr := s.con.Stream(ctx, ContentInput{
 		Brief: orig.Brief, SegmentDescription: orig.SegmentDescription, Channels: orig.Channels, Lengths: j.lengths,
 	}, func(ev ContentEvent) {
+		// shortcut: tek dil (tr); Task 5'te uretici yollari dille kendisi yazar.
+		if ev.Field != "" {
+			ev.Field = lang + "." + ev.Field
+		}
+		ev.Errors = prefixErrors(lang, ev.Errors)
 		if ev.Type == EventDone {
 			done = &ev
 			return
@@ -70,20 +76,15 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	}
 
 	c := orig
-	c.SMSBody, c.EmailSubject, c.EmailBody = nil, nil, nil
+	row := domain.Content{Language: lang, Variant: domain.VariantA}
 	for _, f := range content.Fields(c.Channels) {
 		v := fieldOf(out.Content, f)
-		switch f {
-		case content.FieldSMSBody:
-			c.SMSBody = &v
-		case content.FieldEmailSubject:
-			c.EmailSubject = &v
-		case content.FieldEmailBody:
-			c.EmailBody = &v
-		}
+		*contentField(&row, f) = &v
 	}
+	c.Contents = []domain.Content{row}
 	c.ContentStale = false
-	if err := setContentErrors(&c, out.Errors); err != nil {
+	errs := prefixErrors(lang, out.Errors)
+	if err := setContentErrors(&c, errs); err != nil {
 		return err
 	}
 	saved, err := s.save(ctx, c, orig, repository.NewEvent{ActorID: j.user.ID, Type: domain.EventContentGenerated,
@@ -97,7 +98,7 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 		return err
 	}
 	if done == nil {
-		done = &ContentEvent{Type: EventDone, Valid: len(out.Errors) == 0, Errors: out.Errors}
+		done = &ContentEvent{Type: EventDone, Valid: len(errs) == 0, Errors: errs}
 	}
 	done.Version = saved.Version
 	emit(*done)

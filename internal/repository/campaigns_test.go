@@ -43,7 +43,8 @@ func TestCampaigns_CreateGetRoundTrip(t *testing.T) {
 	c.Unmapped = json.RawMessage(`[{"phrase":"vip","reason":"r","suggestion":null}]`)
 	c.SegmentDescription = "Sehir Ankara"
 	c.Audience = &domain.Audience{AsOf: t0, Channels: map[string]domain.ChannelCount{"sms": {Eligible: 3, ExcludedNoConsent: 1}}}
-	c.SMSBody, c.EmailSubject, c.EmailBody = sp("s"), sp("k"), sp("g")
+	ct := c.EnsureContent("tr")
+	ct.SMSBody, ct.EmailSubject, ct.EmailBody = sp("s"), sp("k"), sp("g")
 	c.ContentErrors = json.RawMessage(`[{"field":"sms_body","code":"too_long","message":"m"}]`)
 	c.ContentStale = true
 	saved, err := store.Save(ctx, c, 1, domain.StatusDraft, repository.NewEvent{ActorID: owner, Type: domain.EventEdited, Payload: map[string]any{"fields": []string{"name"}}}, t0.Add(time.Minute))
@@ -58,7 +59,7 @@ func TestCampaigns_CreateGetRoundTrip(t *testing.T) {
 	assert.JSONEq(t, string(c.Unmapped), string(got.Unmapped))
 	assert.Equal(t, 3, got.Audience.Channels["sms"].Eligible)
 	assert.True(t, got.Audience.AsOf.Equal(t0))
-	assert.Equal(t, "g", *got.EmailBody)
+	assert.Equal(t, "g", *trContent(got).EmailBody)
 	assert.True(t, got.ContentStale)
 	assert.True(t, got.UpdatedAt.Equal(t0.Add(time.Minute)))
 	assert.True(t, got.CreatedAt.Equal(t0))
@@ -83,7 +84,7 @@ func TestCampaigns_NullFieldsStayNull(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, got.Segment)
 	assert.Nil(t, got.Audience)
-	assert.Nil(t, got.SMSBody)
+	assert.Nil(t, trContent(got).SMSBody)
 	assert.Nil(t, got.ContentErrors)
 	assert.JSONEq(t, `[]`, string(got.Unmapped))
 }
@@ -139,7 +140,7 @@ func pending(t *testing.T, store repository.CampaignStore, c domain.Campaign) do
 	t.Helper()
 	c.Segment = json.RawMessage(`{"conditions":[{"kind":"attribute","field":"language","op":"eq","value":"tr"}]}`)
 	c.SegmentDescription = "Dil tr"
-	c.SMSBody = sp("Merhaba")
+	c.EnsureContent("tr").SMSBody = sp("Merhaba")
 	c.Status = domain.StatusPendingApproval
 	at := t0.Add(time.Hour)
 	c.SubmittedAt = &at
@@ -183,7 +184,8 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 	var raw []byte
 	require.NoError(t, pool.QueryRow(ctx, `SELECT approved_snapshot FROM campaigns WHERE id = $1`, c.ID).Scan(&raw))
 	require.NoError(t, json.Unmarshal(raw, &snap))
-	assert.Equal(t, "Merhaba", snap["sms_body"])
+	assert.Equal(t, []any{map[string]any{"language": "tr", "variant": "A", "sms_body": "Merhaba", "email_subject": nil, "email_body": nil}}, snap["contents"])
+	assert.NotContains(t, snap, "sms_body")
 	assert.Equal(t, "Dil tr", snap["segment_description"])
 	assert.Equal(t, []any{"sms"}, snap["channels"])
 	assert.NotNil(t, snap["segment"])
@@ -321,4 +323,12 @@ func TestCampaigns_DecideStaleVersionIsConflict(t *testing.T) {
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
 	assert.Equal(t, c.Version, got.Version)
+}
+
+// trContent kampanyanin tr satirini doner; yoksa bos satir.
+func trContent(c domain.Campaign) domain.Content {
+	if ct := c.ContentFor("tr"); ct != nil {
+		return *ct
+	}
+	return domain.Content{}
 }

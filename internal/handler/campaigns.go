@@ -142,13 +142,16 @@ func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Version      *int      `json:"version"`
-		Name         *string   `json:"name"`
-		Brief        *string   `json:"brief"`
-		Channels     *[]string `json:"channels"`
-		SMSBody      *string   `json:"sms_body"`
-		EmailSubject *string   `json:"email_subject"`
-		EmailBody    *string   `json:"email_body"`
+		Version  *int      `json:"version"`
+		Name     *string   `json:"name"`
+		Brief    *string   `json:"brief"`
+		Channels *[]string `json:"channels"`
+		Contents []struct {
+			Language     string  `json:"language"`
+			SMSBody      *string `json:"sms_body"`
+			EmailSubject *string `json:"email_subject"`
+			EmailBody    *string `json:"email_body"`
+		} `json:"contents"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -158,8 +161,10 @@ func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"version": "zorunlu"})
 		return
 	}
-	ei := service.EditInput{Version: *in.Version, Name: in.Name, Brief: in.Brief,
-		SMSBody: in.SMSBody, EmailSubject: in.EmailSubject, EmailBody: in.EmailBody}
+	ei := service.EditInput{Version: *in.Version, Name: in.Name, Brief: in.Brief}
+	for _, ce := range in.Contents {
+		ei.Contents = append(ei.Contents, service.ContentEdit(ce))
+	}
 	if in.Channels != nil {
 		ei.Channels = *in.Channels
 		if ei.Channels == nil {

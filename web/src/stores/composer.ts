@@ -5,7 +5,7 @@ import { reactive, ref } from 'vue'
 import { ApiError, apiFetch } from '../api/client'
 import { postSSE } from '../api/sse'
 import { errorText } from '../i18n'
-import type { CampaignEvent, CampaignView, Channel } from './campaigns'
+import type { CampaignEvent, CampaignView, Channel, Content } from './campaigns'
 
 export type StreamState = 'idle' | 'streaming' | 'retrying' | 'done' | 'error'
 export type GenerateStep = 'idle' | 'saving' | 'segment' | 'content' | 'sending'
@@ -22,12 +22,33 @@ export interface EditFields {
 
 type ContentField = 'sms_body' | 'email_subject' | 'email_body'
 const contentFields: ContentField[] = ['sms_body', 'email_subject', 'email_body']
+const isContentField = (k: string): k is ContentField => (contentFields as string[]).includes(k)
+
+// contentRow kampanyanin tr icerik satirini doner (D66).
+export function contentRow(c: CampaignView): Content | undefined {
+  return c.contents?.find((r) => r.language === 'tr' && r.variant === 'A')
+}
+
+// fieldValue kayitli icerik alaninin degeridir; satir yoksa null.
+export const fieldValue = (c: CampaignView, f: ContentField): string | null => contentRow(c)?.[f] ?? null
 
 // missingContent secili kanallarin zorunlu metinlerinden biri bossa true doner.
 export function missingContent(c: CampaignView): boolean {
   const required: ContentField[] = c.channels.flatMap((ch) =>
     ch === 'sms' ? ['sms_body' as const] : ['email_subject' as const, 'email_body' as const])
-  return required.some((f) => !c[f])
+  return required.some((f) => !fieldValue(c, f))
+}
+
+// patchBody icerik alanlarini sunucunun bekledigi contents dizisine cevirir.
+function patchBody(version: number, fields: EditFields): object {
+  const out: Record<string, unknown> = { version }
+  const content: Record<string, string> = {}
+  for (const [k, v] of Object.entries(fields)) {
+    if (isContentField(k)) content[k] = v as string
+    else out[k] = v
+  }
+  if (Object.keys(content).length) out.contents = [{ language: 'tr', ...content }]
+  return out
 }
 
 export const useComposerStore = defineStore('composer', () => {
@@ -40,7 +61,7 @@ export const useComposerStore = defineStore('composer', () => {
 
   function set(c: CampaignView): CampaignView {
     campaign.value = c
-    for (const f of contentFields) live[f] = c[f]
+    for (const f of contentFields) live[f] = fieldValue(c, f)
     return c
   }
 
@@ -68,7 +89,7 @@ export const useComposerStore = defineStore('composer', () => {
   }
 
   const patch = (fields: EditFields) =>
-    call('', { method: 'PATCH', body: JSON.stringify({ version: current().version, ...fields }) })
+    call('', { method: 'PATCH', body: JSON.stringify(patchBody(current().version, fields)) })
   const generateSegment = () => versioned('/segment')
   const acceptSuggestion = (index: number) => versioned(`/segment/suggestions/${index}/accept`)
   const confirmContent = () => versioned('/content/confirm')
@@ -105,9 +126,11 @@ export const useComposerStore = defineStore('composer', () => {
       await postSSE(`/campaigns/${c.id}/content`, { version: c.version }, (event, data) => {
         if (!stillHere()) return
         const d = (data ?? {}) as Record<string, unknown>
-        if (event === 'field' && contentFields.includes(d.field as ContentField)) {
+        // Alan yolu dil onekli gelir: tr.sms_body.
+        const field = typeof d.field === 'string' && d.field.startsWith('tr.') ? d.field.slice(3) : ''
+        if (event === 'field' && isContentField(field)) {
           stream.value = 'streaming'
-          live[d.field as ContentField] = typeof d.text === 'string' ? d.text : ''
+          live[field] = typeof d.text === 'string' ? d.text : ''
         } else if (event === 'retrying') {
           stream.value = 'retrying'
           for (const f of contentFields) live[f] = null
@@ -140,7 +163,7 @@ export const useComposerStore = defineStore('composer', () => {
   async function saveChanged(fields: EditFields): Promise<void> {
     const c = current()
     const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) =>
-      v !== undefined && JSON.stringify(v) !== JSON.stringify(c[k as keyof CampaignView] ?? ''))) as EditFields
+      v !== undefined && JSON.stringify(v) !== JSON.stringify((isContentField(k) ? fieldValue(c, k) : c[k as keyof CampaignView]) ?? ''))) as EditFields
     if (Object.keys(changed).length === 0) return
     step.value = 'saving'
     await patch(changed)
@@ -202,7 +225,7 @@ export const useComposerStore = defineStore('composer', () => {
   }
 
   function resetLive() {
-    if (campaign.value) for (const f of contentFields) live[f] = campaign.value[f]
+    if (campaign.value) for (const f of contentFields) live[f] = fieldValue(campaign.value, f)
   }
 
   return {
