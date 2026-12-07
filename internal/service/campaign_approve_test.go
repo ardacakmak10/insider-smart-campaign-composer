@@ -76,7 +76,7 @@ func TestApprove_RendersLikeContentRender(t *testing.T) {
 	}
 	require.NoError(t, rs.Err())
 	assert.Positive(t, n)
-	assert.Contains(t, seen["  "], content.Fallback(content.PlaceholderFirstName))
+	assert.Contains(t, seen["  "], content.Fallback("tr", content.PlaceholderFirstName))
 	assert.True(t, strings.HasPrefix(seen["{{city}}"], "Merhaba {{city}},"), "a value is never substituted again: %q", seen["{{city}}"])
 	assert.True(t, strings.HasPrefix(seen["\u015eule"], "Merhaba \u015eule,"))
 }

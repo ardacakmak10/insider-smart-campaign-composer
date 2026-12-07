@@ -60,7 +60,7 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 		if ev.Field != "" {
 			ev.Field = lang + "." + ev.Field
 		}
-		ev.Errors = prefixErrors(lang, ev.Errors)
+		ev.Errors = content.PrefixErrors(lang, ev.Errors)
 		if ev.Type == EventDone {
 			done = &ev
 			return
@@ -83,7 +83,7 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	}
 	c.Contents = []domain.Content{row}
 	c.ContentStale = false
-	errs := prefixErrors(lang, out.Errors)
+	errs := content.PrefixErrors(lang, out.Errors)
 	if err := setContentErrors(&c, errs); err != nil {
 		return err
 	}

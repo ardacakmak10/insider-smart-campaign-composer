@@ -137,8 +137,8 @@ func ContentSystemPrompt() string { return contentPrompt }
 // ContentUserMessage icerik cagrisinin user mesajidir: segmentin okunabilir
 // aciklamasi, secili kanallarin alanlari ve limitleri, brief.
 func ContentUserMessage(r ContentRequest) string {
-	fn := max(r.Lengths.FirstName, runeLen(content.Fallback(content.PlaceholderFirstName)))
-	city := max(r.Lengths.City, runeLen(content.Fallback(content.PlaceholderCity)))
+	eff := content.EffectiveLengths(r.Lengths)
+	fn, city := eff.FirstName, eff.City
 
 	var b strings.Builder
 	b.WriteString("<audience>" + EscapeBrief(r.SegmentDescription) + "</audience>\n")

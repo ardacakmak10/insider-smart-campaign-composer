@@ -12,9 +12,17 @@ func TestFallback_Texts(t *testing.T) {
 	// "Degerli Musterimiz" and "sehrinizde" with Turkish letters (D20).
 	ue := string(rune(0xfc))
 	gh := string(rune(0x11f))
-	assert.Equal(t, "De"+gh+"erli M"+ue+sh+"terimiz", content.Fallback("first_name"))
-	assert.Equal(t, sh+"ehrinizde", content.Fallback("city"))
-	assert.Equal(t, "", content.Fallback("vip_level"))
+	assert.Equal(t, "De"+gh+"erli M"+ue+sh+"terimiz", content.Fallback("tr", "first_name"))
+	assert.Equal(t, sh+"ehrinizde", content.Fallback("tr", "city"))
+	assert.Equal(t, "", content.Fallback("tr", "vip_level"))
+	assert.Equal(t, "Valued Customer", content.Fallback("en", "first_name"))
+	assert.Equal(t, "your city", content.Fallback("en", "city"))
+	assert.Equal(t, content.Fallback("tr", "city"), content.Fallback("", "city"), "no language means tr")
+}
+
+func TestRender_EnglishFallback(t *testing.T) {
+	got := content.Render("Hi {{first_name}}, deals in {{city}}", content.Values{Language: "en"})
+	assert.Equal(t, "Hi Valued Customer, deals in your city", got)
 }
 
 func TestRender_ReplacesPlaceholders(t *testing.T) {
@@ -24,7 +32,7 @@ func TestRender_ReplacesPlaceholders(t *testing.T) {
 
 func TestRender_UsesFallbackForEmptyValue(t *testing.T) {
 	got := content.Render("Merhaba {{first_name}}", content.Values{FirstName: "  "})
-	assert.Equal(t, "Merhaba "+content.Fallback("first_name"), got)
+	assert.Equal(t, "Merhaba "+content.Fallback("tr", "first_name"), got)
 }
 
 func TestBodyHTML_EscapesAndKeepsLineBreaks(t *testing.T) {

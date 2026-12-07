@@ -526,29 +526,13 @@ func (s *CampaignService) revalidateContent(ctx context.Context, c *domain.Campa
 	}
 	var errs []content.FieldError
 	for _, lang := range requiredLanguages(*c) {
-		errs = append(errs, prefixErrors(lang, content.Validate(contentOf(c.ContentFor(lang)), c.Channels, l))...)
+		errs = append(errs, content.PrefixErrors(lang, content.Validate(contentOf(c.ContentFor(lang)), c.Channels, l))...)
 	}
 	return setContentErrors(c, errs)
 }
 
 // requiredLanguages kampanyanin icerik yazilmasi gereken dilleridir (D66).
 func requiredLanguages(domain.Campaign) []string { return []string{domain.LanguageTR} }
-
-// prefixErrors hata alan yollarina dili ekler: sms_body -> tr.sms_body.
-// Alansiz hata (invalid_json) oldugu gibi kalir.
-func prefixErrors(lang string, errs []content.FieldError) []content.FieldError {
-	if len(errs) == 0 {
-		return nil
-	}
-	out := make([]content.FieldError, len(errs))
-	for i, e := range errs {
-		if e.Field != "" {
-			e.Field = lang + "." + e.Field
-		}
-		out[i] = e
-	}
-	return out
-}
 
 func setContentErrors(c *domain.Campaign, errs []content.FieldError) error {
 	if len(errs) == 0 {

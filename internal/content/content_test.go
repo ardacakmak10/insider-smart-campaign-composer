@@ -127,3 +127,59 @@ func TestValidate_MessagesAreASCII(t *testing.T) {
 		assert.Less(t, r, rune(128), errs[0].Message)
 	}
 }
+
+func TestParseLangs_SingleFlat(t *testing.T) {
+	got, errs := content.ParseLangs([]byte(`{"sms_body":"Hi {{first_name}}"}`), []string{"sms"}, []string{"en"})
+	assert.Empty(t, errs)
+	assert.Equal(t, map[string]content.Content{"en": {SMSBody: "Hi {{first_name}}"}}, got)
+
+	_, errs = content.ParseLangs([]byte(`{"email_body":"x"}`), []string{"sms"}, []string{"tr"})
+	assert.Equal(t, []string{"tr.email_body", "tr.sms_body"}, fieldsOf(errs))
+
+	_, errs = content.ParseLangs([]byte(`nope`), []string{"sms"}, []string{"tr"})
+	assert.Equal(t, []string{""}, fieldsOf(errs), "top-level json error has no language")
+}
+
+func TestParseLangs_Nested(t *testing.T) {
+	raw := `{"tr":{"sms_body":"Merhaba"},"en":{"sms_body":"Hello"}}`
+	got, errs := content.ParseLangs([]byte(raw), []string{"sms"}, []string{"tr", "en"})
+	assert.Empty(t, errs)
+	assert.Equal(t, map[string]content.Content{"tr": {SMSBody: "Merhaba"}, "en": {SMSBody: "Hello"}}, got)
+
+	raw = `{"tr":{"sms_body":"Merhaba"},"en":"Hello","de":{}}`
+	_, errs = content.ParseLangs([]byte(raw), []string{"sms"}, []string{"tr", "en"})
+	assert.Equal(t, []string{"de", "en"}, fieldsOf(errs))
+	assert.Equal(t, content.CodeUnknownField, errs[0].Code)
+	assert.Equal(t, content.CodeInvalidJSON, errs[1].Code)
+}
+
+func TestParseLangs_MissingLanguage(t *testing.T) {
+	raw := `{"tr":{"sms_body":"Merhaba","email_subject":"Konu","email_body":"Govde"}}`
+	_, errs := content.ParseLangs([]byte(raw), []string{"sms", "email"}, []string{"tr", "en"})
+	assert.Equal(t, []string{"en.sms_body", "en.email_subject", "en.email_body"}, fieldsOf(errs))
+	for _, e := range errs {
+		assert.Equal(t, content.CodeRequired, e.Code)
+	}
+}
+
+func TestValidateLangs_PrefixesPaths(t *testing.T) {
+	cs := map[string]content.Content{
+		"tr": {SMSBody: "Merhaba"},
+		"en": {SMSBody: strings.Repeat("a", 161)},
+	}
+	errs := content.ValidateLangs(cs, []string{"sms"}, []string{"tr", "en"}, content.Lengths{})
+	require.Len(t, errs, 1)
+	assert.Equal(t, "en.sms_body", errs[0].Field)
+	assert.Equal(t, content.CodeTooLong, errs[0].Code)
+
+	errs = content.ValidateLangs(map[string]content.Content{"tr": {SMSBody: "x"}}, []string{"sms"}, []string{"tr", "en"}, content.Lengths{})
+	assert.Equal(t, []string{"en.sms_body"}, fieldsOf(errs), "missing language is empty")
+}
+
+func fieldsOf(errs []content.FieldError) []string {
+	out := []string{}
+	for _, e := range errs {
+		out = append(out, e.Field)
+	}
+	return out
+}
