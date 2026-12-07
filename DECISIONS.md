@@ -906,9 +906,14 @@ mock-provider (healthz) → worker
 - **Eski kampanyalar:** Saklanan kitlede dil yoksa gereken diller `["tr"]` sayılır ve yeniden
   sayımda da böyle kalır; İngilizce alıcılar Türkçe metni alır. Kitle yeniden çıkarılınca
   (segment, öneri kabulü) diller hesaplanır.
-- **Diller değişince:** Gereken diller değişir ve içerik varsa `content_stale` olur. Artık
-  gerekmeyen dilin satırı yeniden üretimde silinir. "Hâlâ uygun" onayı (D36) gereken bir dilin
-  metni yoksa `invalid_state` döner; tek yol Generate. Dil yalnızca düştüyse onaylanabilir.
+- **Diller değişince:** Gereken dillere yeni bir dil eklenir ve içerik varsa `content_stale`
+  olur; "Hâlâ uygun" onayı (D36) o dilin metni olmadığı için `invalid_state` döner, tek yol
+  Generate. Yalnızca dil düştüyse içerik eskimez: kalan metinler geçerlidir ve arayüzde "Hâlâ
+  uygun" butonu olmadığından eskimesi elle düzeltmeleri kaybettirirdi (son inceleme). Artık
+  gerekmeyen dilin satırı yeniden üretimde silinir.
+- **Generate kitleyi yeniden sayar:** Üretim, son sayımdan beri değişen dil karışımını
+  (ör. yalnızca onaya gönderirken görülen yeni dil) yazar ve yeni kitleyi içerikle birlikte
+  kaydeder; yoksa onaya gönder ve Generate birbirini döngüye sokardı (son inceleme).
 - **Arayüz:** Kitle kutusu iki dil varsa dil kırılımını yazar. İçerik kutusunda iki dil varsa dil
   sekmeleri çıkar ("Türkçe · 379", "English · 33"); hatalı dilin sekmesi kırmızıdır. Tek dilde
   ekran eskisi gibidir.

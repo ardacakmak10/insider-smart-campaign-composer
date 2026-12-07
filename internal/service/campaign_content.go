@@ -16,6 +16,9 @@ type ContentJob struct {
 	s       *CampaignService
 	user    domain.User
 	orig    domain.Campaign
+	// fresh, orig'in yeniden sayilmis kitlesiyle kopyasidir: dil karisimi son sayimdan
+	// beri degistiyse uretim guncel dilleri yazar ve kitleyi kaydeder.
+	fresh   domain.Campaign
 	lengths content.Lengths
 }
 
@@ -43,7 +46,11 @@ func (s *CampaignService) PrepareContent(ctx context.Context, u domain.User, id 
 	if err != nil {
 		return nil, err
 	}
-	return &ContentJob{s: s, user: u, orig: orig, lengths: l}, nil
+	fresh := orig
+	if err := s.refreshAudience(ctx, &fresh); err != nil {
+		return nil, err
+	}
+	return &ContentJob{s: s, user: u, orig: orig, fresh: fresh, lengths: l}, nil
 }
 
 // Run icerigi stream eder ve olaylari emit'e verir. Denemeler her durumda
@@ -51,10 +58,10 @@ func (s *CampaignService) PrepareContent(ctx context.Context, u domain.User, id 
 // surum catismasina duserse done yerine error{version_conflict} gider.
 func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	s, orig := j.s, j.orig
-	langs := domain.RequiredLanguages(orig.Audience)
+	langs := domain.RequiredLanguages(j.fresh.Audience)
 	var done *ContentEvent
 	out, genErr := s.con.Stream(ctx, ContentInput{
-		Brief: orig.Brief, SegmentDescription: orig.SegmentDescription, Channels: orig.Channels,
+		Brief: orig.Brief, SegmentDescription: j.fresh.SegmentDescription, Channels: orig.Channels,
 		Languages: langs, Lengths: j.lengths,
 	}, func(ev ContentEvent) {
 		if ev.Type == EventDone {
@@ -72,7 +79,7 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	}
 
 	// Uretim gereken butun dilleri birlikte yazar; artik gerekmeyen dilin satiri silinir (D66).
-	c := orig
+	c := j.fresh
 	c.Contents = nil
 	for _, lang := range langs {
 		row := domain.Content{Language: lang, Variant: domain.VariantA}

@@ -530,7 +530,10 @@ func (s *CampaignService) refreshAudience(ctx context.Context, c *domain.Campaig
 		// Eski kampanya (D66 oncesi) segment yeniden cikarilana kadar yalnizca tr ister.
 		aud.Languages = nil
 	}
-	if c.HasContent() && !slices.Equal(domain.RequiredLanguages(prev), domain.RequiredLanguages(&aud)) {
+	// Yalnizca yeni bir dil eklenince icerik eskir; dil dusunce kalan metinler gecerlidir.
+	if c.HasContent() && slices.ContainsFunc(domain.RequiredLanguages(&aud), func(l string) bool {
+		return !slices.Contains(domain.RequiredLanguages(prev), l)
+	}) {
 		c.ContentStale = true
 	}
 	c.SegmentDescription = segment.Describe(v, c.Channels)

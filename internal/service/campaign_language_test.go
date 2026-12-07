@@ -48,7 +48,10 @@ func TestGenerateContent_EnglishOnlyAudience(t *testing.T) {
 		withLanguages("en")(c)
 		c.EnsureContent("tr").SMSBody = s("eski turkce metin")
 	})
-	_, err := runJob(t, e, context.Background(), c, nil)
+	// Generate kitleyi yeniden sayar: kitle gercekten yalnizca Ingilizce olmali.
+	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET sms_consent = false WHERE language = 'tr'`)
+	require.NoError(t, err)
+	_, err = runJob(t, e, context.Background(), c, nil)
 	require.NoError(t, err)
 	got, err := e.svc.Get(context.Background(), c.ID)
 	require.NoError(t, err)
@@ -114,6 +117,41 @@ func TestConfirmContent_LanguageDroppedIsOK(t *testing.T) {
 	got, err := e.svc.ConfirmContent(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 	assert.False(t, got.ContentStale)
+}
+
+// Review fix: Generate recounts the audience, so a language that appeared since the
+// last count (seen only by a blocked submit) is written and saved, not looped on.
+func TestGenerateContent_UsesRecountedLanguages(t *testing.T) {
+	e := newEnv(t, fake.New(fake.Valid))
+	c := e.withSegmentCampaign(t, "b", "sms")
+	c = e.setState(t, c, withLanguages("tr"))
+	_, err := runJob(t, e, context.Background(), c, nil)
+	require.NoError(t, err)
+	got, err := e.svc.Get(context.Background(), c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tr", "en"}, got.Audience.Languages, "the seed has English speakers")
+	assert.Equal(t, []string{"tr", "en"}, contentLangs(got.Campaign))
+
+	_, err = e.svc.Submit(context.Background(), e.users["ayse"], got.ID, got.Version)
+	assert.NoError(t, err)
+}
+
+// Review fix: a dropped language leaves every needed text in place; the content stays
+// fresh (the UI has no confirm button, so stale would force a regeneration).
+func TestAudienceRefresh_DroppedLanguageKeepsContentFresh(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.ready(t, "ayse")
+	c = e.setState(t, c, func(c *domain.Campaign) {
+		withLanguages("tr", "en")(c)
+		c.EnsureContent("en").SMSBody = s("Hi {{first_name}}")
+	})
+	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET sms_consent = false, email_consent = false WHERE language = 'en'`)
+	require.NoError(t, err)
+	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version,
+		Channels: []string{"sms", "email"}})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tr"}, got.Audience.Languages)
+	assert.False(t, got.ContentStale, "only a dropped language: the remaining text is still valid")
 }
 
 func TestSubmit_MissingLanguageBlocks(t *testing.T) {
