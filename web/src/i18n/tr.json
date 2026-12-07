@@ -212,7 +212,12 @@
     "audience": {
       "title": "Kitle",
       "count": "{n} kişi",
-      "excluded": "izinsiz hariç {n}"
+      "excluded": "izinsiz hariç {n}",
+      "byLanguage": "{lang} {n}",
+      "languages": {
+        "tr": "Türkçe",
+        "en": "İngilizce"
+      }
     },
     "content": {
       "title": "İçerik",
@@ -223,7 +228,11 @@
       "overLimit": "Karakter sınırı aşılıyor.",
       "sms_body": "SMS metni",
       "email_subject": "E-posta konusu",
-      "email_body": "E-posta metni"
+      "email_body": "E-posta metni",
+      "languages": {
+        "tr": "Türkçe",
+        "en": "English"
+      }
     },
     "submit": {
       "unmapped": "{n} anlaşılmayan kriter var",

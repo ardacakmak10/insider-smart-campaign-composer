@@ -47,14 +47,14 @@ it('fills fields while streaming and reloads after done', async () => {
   expect(fn.mock.calls[2]?.[0]).toBe('/api/campaigns/5')
   expect(s.stream).toBe('done')
   expect(s.campaign?.version).toBe(4)
-  expect(s.live.sms_body).toBe('Merhaba')
+  expect(s.live['tr.sms_body']).toBe('Merhaba')
 })
 
 it('clears fields on retrying', async () => {
   const fn = vi.fn()
   const s = await loaded(fn)
   const states: string[] = []
-  s.$subscribe(() => states.push(`${s.stream}:${s.live.sms_body ?? ''}`), { flush: 'sync' })
+  s.$subscribe(() => states.push(`${s.stream}:${s.live['tr.sms_body'] ?? ''}`), { flush: 'sync' })
   fn.mockResolvedValueOnce(sse([
     ['field', { field: 'tr.sms_body', text: 'cok uzun' }],
     ['retrying', { reason: 'invalid' }],
@@ -62,7 +62,7 @@ it('clears fields on retrying', async () => {
   ]))
   await s.generateContent()
   expect(states).toContain('retrying:')
-  expect(s.live.sms_body).toBeNull()
+  expect(s.live['tr.sms_body']).toBeNull()
 })
 
 it('shows the errors.<code> text on an error event', async () => {
@@ -138,7 +138,7 @@ it('ignores a stream once another campaign is loaded', async () => {
   await p
 
   expect(s.campaign?.id).toBe(6)
-  expect(s.live.sms_body).toBe('B metni')
+  expect(s.live['tr.sms_body']).toBe('B metni')
   expect(s.stream).toBe('idle')
   expect(fn).toHaveBeenCalledTimes(3)
 })
@@ -243,7 +243,7 @@ it('generate regenerates only the content when the segment exists', async () => 
   const s = await loadedWith(fn, withContent)
   fn.mockResolvedValueOnce(contentStream())
   fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, version: 7 } }))
-  expect(await s.generate({ brief: 'yeni', sms_body: 'Merhaba' })).toBe('ready')
+  expect(await s.generate({ brief: 'yeni', 'tr.sms_body': 'Merhaba' })).toBe('ready')
   expect(calls(fn)).toEqual(['POST /api/campaigns/5/content', 'GET /api/campaigns/5'])
 })
 
@@ -292,7 +292,7 @@ it('send saves, submits and approves with the returned versions', async () => {
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 7, contents: trRow('Yeni') } }) })
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 8, status: 'pending_approval' } }) })
   fn.mockImplementationOnce(async () => { steps.push(s.step); return json(200, { campaign: { ...withContent, version: 9, status: 'approved' } }) })
-  await s.send({ sms_body: 'Yeni' })
+  await s.send({ 'tr.sms_body': 'Yeni' })
   expect(calls(fn)).toEqual(['PATCH /api/campaigns/5', 'POST /api/campaigns/5/submit', 'POST /api/campaigns/5/approve'])
   expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6, contents: [{ language: 'tr', sms_body: 'Yeni' }] })
   expect(JSON.parse(fn.mock.calls[2]?.[1]?.body)).toEqual({ version: 7 })
@@ -306,7 +306,7 @@ it('send only approves a campaign that is already pending', async () => {
   const fn = vi.fn()
   const s = await loadedWith(fn, { ...withContent, status: 'pending_approval' })
   fn.mockResolvedValueOnce(json(200, { campaign: { ...withContent, version: 7, status: 'approved' } }))
-  await s.send({ sms_body: 'Merhaba' })
+  await s.send({ 'tr.sms_body': 'Merhaba' })
   expect(calls(fn)).toEqual(['POST /api/campaigns/5/approve'])
   expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 6 })
 })
@@ -319,7 +319,7 @@ it('send stops before approve when the page is left after submit', async () => {
     ctrl.abort()
     return json(200, { campaign: { ...withContent, version: 7, status: 'pending_approval' } })
   })
-  await s.send({ sms_body: 'Merhaba' }, ctrl.signal)
+  await s.send({ 'tr.sms_body': 'Merhaba' }, ctrl.signal)
   expect(calls(fn)).toEqual(['POST /api/campaigns/5/submit'])
 })
 
@@ -346,7 +346,7 @@ it('generate stops when aborted during save', async () => {
     ctrl.abort()
     return json(200, { campaign: { ...withContent, version: 7, contents: trRow('Yeni') } })
   })
-  expect(await s.generate({ brief: 'yeni', sms_body: 'Yeni' }, ctrl.signal)).toBe('aborted')
+  expect(await s.generate({ brief: 'yeni', 'tr.sms_body': 'Yeni' }, ctrl.signal)).toBe('aborted')
   expect(calls(fn)).toEqual(['PATCH /api/campaigns/5'])
 })
 
@@ -363,4 +363,35 @@ it('a late answer for another campaign does not replace the loaded one', async (
   expect(await running).toBe('aborted')
   expect(s.campaign?.id).toBe(6)
   expect(calls(fn)).toEqual(['POST /api/campaigns/5/segment', 'GET /api/campaigns/6'])
+})
+
+// --- dile gore icerik (D66) ---
+const twoLang = { ...base, audience: { as_of: '', channels: {}, languages: ['tr', 'en'] } }
+
+it('writes streamed fields of every language', async () => {
+  const fn = vi.fn()
+  fn.mockResolvedValueOnce(json(200, { campaign: twoLang }))
+  vi.stubGlobal('fetch', fn)
+  const s = useComposerStore()
+  await s.load(5)
+  const seen: (string | null)[] = []
+  fn.mockImplementationOnce(async () => sse([
+    ['field', { field: 'tr.sms_body', text: 'Merhaba' }],
+    ['field', { field: 'en.sms_body', text: 'Hello' }],
+    ['error', { code: 'llm_timeout' }],
+  ]))
+  s.$subscribe(() => seen.push(s.live['en.sms_body'] ?? null), { flush: 'sync' })
+  await s.generateContent()
+  expect(seen).toContain('Hello')
+})
+
+it('patches one language as a contents row', async () => {
+  const fn = vi.fn()
+  fn.mockResolvedValueOnce(json(200, { campaign: twoLang }))
+  vi.stubGlobal('fetch', fn)
+  const s = useComposerStore()
+  await s.load(5)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...twoLang, version: 4 } }))
+  await s.patch({ 'en.sms_body': 'Hello', name: 'x' })
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 3, name: 'x', contents: [{ language: 'en', sms_body: 'Hello' }] })
 })

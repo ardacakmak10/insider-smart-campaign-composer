@@ -17,6 +17,8 @@ export interface Unmapped {
 export interface ChannelCount {
   eligible: number
   excluded_no_consent: number
+  // Uygun alicilarin dile gore dagilimi; sifir olan dil yazilmaz (D66).
+  by_language?: Partial<Record<Language, number>>
 }
 
 export interface FieldError {
@@ -48,7 +50,8 @@ export interface Campaign {
   segment: unknown | null
   unmapped: Unmapped[] | null
   segment_description: string
-  audience: { as_of: string; channels: Partial<Record<Channel, ChannelCount>> } | null
+  // languages: icerigin yazilacagi diller, tr en sirasiyla (D66).
+  audience: { as_of: string; channels: Partial<Record<Channel, ChannelCount>>; languages?: Language[] } | null
   // Dil (ve varyant) basina icerik satirlari (D66).
   contents: Content[] | null
   // Hata alan yollari dil onekli: tr.sms_body.

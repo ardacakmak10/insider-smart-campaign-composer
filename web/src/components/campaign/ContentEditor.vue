@@ -3,30 +3,44 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../../i18n'
 import ContentPreview from './ContentPreview.vue'
 import { worstCaseLength, type PlaceholderMax } from '../../content/length'
-import type { Channel, FieldError } from '../../stores/campaigns'
+import type { Channel, ChannelCount, FieldError, Language } from '../../stores/campaigns'
 
 export type ContentField = 'sms_body' | 'email_subject' | 'email_body'
+// ContentValues tek dilin alanlaridir (onizleme icin).
 export type ContentValues = Record<ContentField, string | null>
 
 const LIMITS: Record<ContentField, number> = { sms_body: 160, email_subject: 80, email_body: 5000 }
 
 const props = defineProps<{
   channels: Channel[]
-  values: ContentValues
+  // languages kitlenin dilleri; birden fazlaysa dil sekmeleri cikar (D66).
+  languages: Language[]
+  counts: Partial<Record<Channel, ChannelCount>> | null
+  // values dil onekli yolla: tr.sms_body.
+  values: Partial<Record<string, string | null>>
   max: PlaceholderMax
   readonly: boolean
   errors: FieldError[] | null
 }>()
-const emit = defineEmits<{ 'update:field': [field: ContentField, value: string]; commit: [] }>()
+const emit = defineEmits<{ 'update:field': [path: string, value: string]; commit: [] }>()
 
 const tab = ref<Channel>(props.channels[0] ?? 'sms')
 watch(() => props.channels, (chs) => {
   if (!chs.includes(tab.value)) tab.value = chs[0] ?? 'sms'
 })
 
+const lang = ref<Language>(props.languages[0] ?? 'tr')
+watch(() => props.languages, (ls) => {
+  if (!ls.includes(lang.value)) lang.value = ls[0] ?? 'tr'
+})
+
 const fields = computed<ContentField[]>(() => (tab.value === 'sms' ? ['sms_body'] : ['email_subject', 'email_body']))
-const length = (f: ContentField) => worstCaseLength(props.values[f] ?? '', props.max)
-const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === `tr.${f}`)?.message
+const value = (f: ContentField) => props.values[`${lang.value}.${f}`] ?? null
+const current = computed<ContentValues>(() => ({ sms_body: value('sms_body'), email_subject: value('email_subject'), email_body: value('email_body') }))
+const length = (f: ContentField) => worstCaseLength(value(f) ?? '', props.max)
+const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === `${lang.value}.${f}`)?.message
+const langHasError = (l: Language) => !!props.errors?.some((e) => e.field.startsWith(`${l}.`))
+const langCount = (l: Language) => props.counts?.[tab.value]?.by_language?.[l] ?? 0
 </script>
 
 <template>
@@ -46,6 +60,22 @@ const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === `tr.$
         {{ t(`channels.${ch}`) }}
       </button>
     </div>
+    <div v-if="languages.length > 1" class="inline-flex w-fit gap-1 rounded-lg bg-slate-100 p-1" role="tablist">
+      <button
+        v-for="l in languages"
+        :key="l"
+        type="button"
+        role="tab"
+        class="min-h-8 cursor-pointer rounded-md px-3 text-sm font-medium tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        :class="[lang === l ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900', langHasError(l) ? 'text-rose-700' : '']"
+        :aria-selected="lang === l"
+        :data-test="`lang-${l}`"
+        :data-error="langHasError(l) ? 'true' : undefined"
+        @click="lang = l"
+      >
+        {{ `${t(`composer.content.languages.${l}`)} \u00b7 ${langCount(l)}` }}
+      </button>
+    </div>
     <div class="grid gap-6 md:grid-cols-2">
       <div class="flex flex-col gap-4">
         <label v-for="f in fields" :key="f" class="flex flex-col gap-1.5">
@@ -55,9 +85,9 @@ const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === `tr.$
             :class="{ 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/30': length(f) > LIMITS[f] || errorOf(f) }"
             :data-test="`field-${f}`"
             :rows="f === 'email_subject' ? 1 : f === 'sms_body' ? 5 : 9"
-            :value="values[f] ?? ''"
+            :value="value(f) ?? ''"
             :readonly="readonly"
-            @input="emit('update:field', f, ($event.target as HTMLTextAreaElement).value)"
+            @input="emit('update:field', `${lang}.${f}`, ($event.target as HTMLTextAreaElement).value)"
             @change="emit('commit')"
           />
           <small
@@ -71,7 +101,7 @@ const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === `tr.$
           <small v-if="errorOf(f)" class="text-xs text-rose-700">{{ errorOf(f) }}</small>
         </label>
       </div>
-      <ContentPreview :channel="tab" :values="values" />
+      <ContentPreview :channel="tab" :values="current" />
     </div>
   </div>
 </template>

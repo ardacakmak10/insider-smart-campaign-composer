@@ -5,7 +5,7 @@ import { ApiError } from '../api/client'
 import AudienceBox from '../components/campaign/AudienceBox.vue'
 import BriefBox from '../components/campaign/BriefBox.vue'
 import ChannelPicker from '../components/campaign/ChannelPicker.vue'
-import ContentEditor, { type ContentField, type ContentValues } from '../components/campaign/ContentEditor.vue'
+import ContentEditor from '../components/campaign/ContentEditor.vue'
 import EventLog from '../components/campaign/EventLog.vue'
 import SegmentPanel from '../components/campaign/SegmentPanel.vue'
 import SendDashboard from '../components/campaign/SendDashboard.vue'
@@ -15,7 +15,7 @@ import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
-import { type EditFields, fieldValue, missingContent, useComposerStore } from '../stores/composer'
+import { type ContentPath, type EditFields, fieldValue, languages, missingContent, parsePath, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
 import { useDashboardStore } from '../stores/dashboard'
 
@@ -30,7 +30,8 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const loadFailed = ref(false)
 // Kullanicinin kaydetmedigi degisiklikler; kaydedilince bosalir.
-const edits = reactive<Partial<ContentValues> & { name?: string }>({})
+// Icerik anahtarlari dil onekli yoldur: tr.sms_body (D66).
+const edits = reactive<Partial<Record<ContentPath, string>> & { name?: string }>({})
 
 const c = computed(() => composer.campaign)
 const user = computed(() => auth.user)
@@ -50,9 +51,9 @@ const endedAt = computed(() => {
   return [...events.value].reverse().find((e) => e.type === st)?.created_at ?? null
 })
 
-const values = computed<ContentValues>(() => {
-  const out = { ...composer.live }
-  if (!streaming.value) for (const [k, v] of Object.entries(edits)) if (k !== 'name') out[k as ContentField] = v as string
+const values = computed<Partial<Record<string, string | null>>>(() => {
+  const out: Partial<Record<string, string | null>> = { ...composer.live }
+  if (!streaming.value) for (const [k, v] of Object.entries(edits)) if (k !== 'name') out[k] = v as string
   return out
 })
 
@@ -221,10 +222,13 @@ function autosave() {
 
 // edit, kayitli degerden farkli olani duzenleme sayar; ayni degere donen alan
 // duzenlemeden cikar (degismeyen kayit onay bekleyen kampanyayi taslaga cekmesin).
-function edit(field: ContentField | 'name', value: string) {
-  const stored = (c.value && (field === 'name' ? c.value.name : fieldValue(c.value, field))) ?? ''
-  if (value === stored) delete edits[field]
-  else edits[field] = value
+function edit(field: string, value: string) {
+  const p = parsePath(field)
+  if (field !== 'name' && !p) return
+  const key = field as ContentPath | 'name'
+  const stored = (c.value && (p ? fieldValue(c.value, p[0], p[1]) : c.value.name)) ?? ''
+  if (value === stored) delete edits[key]
+  else edits[key] = value
 }
 
 const start = (scheduledAt?: string) => run(() => composer.start(scheduledAt))
@@ -345,6 +349,8 @@ onMounted(async () => {
           </p>
           <ContentEditor
             :channels="c.channels"
+            :languages="languages(c)"
+            :counts="c.audience?.channels ?? null"
             :values="values"
             :max="c.placeholder_max"
             :readonly="!editable || streaming || busy"
