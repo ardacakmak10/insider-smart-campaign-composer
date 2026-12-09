@@ -32,9 +32,28 @@ var (
 // SegmentSchema segment cagrisinin cikti semasidir.
 func SegmentSchema() json.RawMessage { return slices.Clone(segmentSchema) }
 
-// ContentSchema secili kanallarin icerik semasidir (D32). Kanal listesi bos
-// olamaz ve yalnizca "sms" ve "email" icerebilir.
-func ContentSchema(channels []string) (json.RawMessage, error) {
+// ContentSchema secili kanallarin ve dillerin icerik semasidir (D32, D66).
+// Tek dilde (ya da dil yoksa) kanal semasinin kendisidir; cok dilde her dil
+// anahtari ayni kanal semasini tasir ve hepsi zorunludur. Kanal listesi bos
+// olamaz ve yalnizca "sms" ve "email" icerebilir; diller "tr" ve "en".
+func ContentSchema(channels, langs []string) (json.RawMessage, error) {
+	one, err := channelSchema(channels)
+	if err != nil || len(langs) <= 1 {
+		return one, err
+	}
+	props := map[string]json.RawMessage{}
+	for _, lang := range langs {
+		if lang != "tr" && lang != "en" {
+			return nil, fmt.Errorf("llm: unknown language %q", lang)
+		}
+		props[lang] = one
+	}
+	return json.Marshal(map[string]any{
+		"type": "object", "additionalProperties": false, "required": langs, "properties": props,
+	})
+}
+
+func channelSchema(channels []string) (json.RawMessage, error) {
 	if len(channels) == 0 {
 		return nil, fmt.Errorf("llm: no channel selected")
 	}

@@ -160,7 +160,7 @@ func TestContent_StreamsTextDeltas(t *testing.T) {
 	b := f.body(0)
 	oc := b["output_config"].(map[string]any)
 	assert.Equal(t, "medium", oc["effort"])
-	raw, err := llm.ContentSchema([]string{"sms"})
+	raw, err := llm.ContentSchema([]string{"sms"}, nil)
 	require.NoError(t, err)
 	assert.JSONEq(t, string(raw), asJSON(t, oc["format"].(map[string]any)["schema"]))
 	assert.Equal(t, llm.ContentSystemPrompt(), b["system"].([]any)[0].(map[string]any)["text"])

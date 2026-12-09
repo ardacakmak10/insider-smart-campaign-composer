@@ -104,6 +104,10 @@ altında tıklanabilir olarak listelenirler.
    Sayaç her placeholder'ı en kötü durum uzunluğuyla sayar (SMS sınırı 160). Beğenmezseniz metni
    düzeltin (alandan çıkınca kendiliğinden kaydedilir) ya da tekrar **Generate**'e basın: aynı
    brief'le yalnızca içerik yeniden yazılır, elle düzeltme kaybolacağı için önce sorulur.
+   Kitlede İngilizce konuşan müşteri varsa kitle kartı dil kırılımını yazar (ör. "Türkçe 379 ·
+   İngilizce 33") ve içerik kartında dil sekmeleri çıkar ("Türkçe · 379", "English · 33"). Claude
+   iki dili aynı istekte, aynı tonla yazar; her dil kendi sınırıyla kontrol edilir ve onayda her
+   alıcı kendi dilindeki metni alır (D66).
 5. **Onayla.** Alttaki **Onayla**'ya basın; kampanya onaylanır, içerik kilitlenir ve aynı
    ekranda gönderim paneli açılır. Geçmişte "onaya gönderdi" ve "onayladı" satırları görünür.
    Buton onaylanamayan durumda pasiftir ve nedenini yanında yazar (ör. "Brief değişti;
@@ -172,7 +176,12 @@ docker compose down -v && docker compose up -d --build
 
 <!-- Bu bölüm silinmez. Yeni sınırlamalar ilgili özellik yazıldıkça eklenir. -->
 
-- Bonuslardan CI ve zamanlanmış gönderim yapıldı; dile göre içerik ve A/B varyantları yapılmadı (D44).
+- Bonuslardan CI, zamanlanmış gönderim ve dile göre içerik yapıldı; A/B varyantları yapılmadı (D44, D66).
+- Dile göre içerik yalnızca Türkçe ve İngilizce destekler; canlı panel ve gönderim istatistikleri dil
+  kırılımı göstermez (D66).
+- Dile göre içerikten önce oluşturulan kampanyalar segment yeniden üretilene kadar yalnızca Türkçe
+  metin ister: kitle kartı dil kırılımını gösterse de İngilizce sekme çıkmaz ve İngilizce alıcılar
+  Türkçe metni alır (D66).
 - Uygulama gerçek Claude API ile denenmedi; tüm geliştirme ve testler mock LLM ile yapıldı. Gerçek adapter, sahte bir HTTP sunucusuyla test edildi.
 - Tarayıcı tabanlı uçtan uca test yok.
 - Süresi dolmuş oturumlar yalnızca biri o cookie ile istek attığında silinir; hiç geri gelmeyen

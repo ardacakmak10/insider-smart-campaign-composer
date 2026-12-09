@@ -50,10 +50,12 @@ type SegmentRequest struct {
 }
 
 // ContentRequest icerik uretim cagrisidir. Channels secili kanallardir (D32).
+// Languages metnin yazilacagi dillerdir (tr, en; D66); bos ise tr.
 type ContentRequest struct {
 	Brief              string
 	SegmentDescription string
 	Channels           []string
+	Languages          []string
 	Lengths            content.Lengths
 	MaxTokens          int
 	Repair             *Repair

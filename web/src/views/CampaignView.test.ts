@@ -20,11 +20,15 @@ const can = { id: 3, email: 'can@demo', name: 'Can', roles: ['editor'] }
 const zeynep = { id: 4, email: 'zeynep@demo', name: 'Zeynep', roles: ['editor', 'approver'] }
 const mehmet = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
 
+// trRow kampanyanin tr icerik satirlarini kurar; tum alanlar bossa satir yoktur.
+const trRow = (f: { sms_body?: string | null; email_subject?: string | null; email_body?: string | null }) =>
+  Object.values(f).every((v) => v == null) ? [] : [{ language: 'tr', variant: 'A', sms_body: null, email_subject: null, email_body: null, ...f }]
+
 const base = {
   id: 5, name: 'Sepet', created_by: 1, created_by_name: 'Ayse', version: 3, channels: ['sms'], brief: 'b',
   segment: { conditions: [] }, unmapped: [], segment_description: 'Istanbul',
   audience: { as_of: '', channels: { sms: { eligible: 412, excluded_no_consent: 31 } } },
-  sms_body: 'Merhaba', email_subject: null, email_body: null, content_errors: null, content_stale: false,
+  contents: trRow({ sms_body: 'Merhaba' }), content_errors: null, content_stale: false,
   status: 'draft', placeholder_max: { first_name: 18, city: 10 }, rejection_reason: null,
 }
 
@@ -114,7 +118,7 @@ it('shows Onayla and lets a pending campaign be approved', async () => {
 // Review Focus 3
 it('saves edits on a pending campaign before submitting and approving', async () => {
   const w = await setup(ayse, { status: 'pending_approval' }, {
-    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }),
     'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, status: 'pending_approval' } }),
     'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 6, status: 'approved' } }),
   })
@@ -152,23 +156,23 @@ it('blocks sending stale content and says to generate', async () => {
 })
 
 it('names the unmapped phrase, not generate, when the flow stopped there', async () => {
-  const w = await setup(ayse, { sms_body: null, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] })
+  const w = await setup(ayse, { contents: [], unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] })
   expect(w.get('[data-test="submit-reason"]').text()).toBe('1 anla\u015f\u0131lmayan kriter var')
 })
 
 it('blocks sending before anything is generated', async () => {
-  const w = await setup(ayse, { segment: null, sms_body: null })
+  const w = await setup(ayse, { segment: null, contents: [] })
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
   expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notGenerated)
 })
 
 it('disables generate while the brief is empty', async () => {
-  const w = await setup(ayse, { brief: '', segment: null, sms_body: null })
+  const w = await setup(ayse, { brief: '', segment: null, contents: [] })
   expect(w.get('[data-test="generate"]').attributes('disabled')).toBeDefined()
 })
 
 it('generates from the brief without sending', async () => {
-  const fresh = { ...base, brief: '', segment: null, unmapped: null, segment_description: '', audience: null, sms_body: null }
+  const fresh = { ...base, brief: '', segment: null, unmapped: null, segment_description: '', audience: null, contents: [] }
   const segmented = { ...fresh, brief: 'Yeni brief', version: 5, segment: { conditions: [] }, unmapped: [] }
   let current: object = fresh
   const w = await setup(ayse, {}, {
@@ -176,10 +180,10 @@ it('generates from the brief without sending', async () => {
     'PATCH /api/campaigns/5': () => json(200, { campaign: (current = { ...fresh, brief: 'Yeni brief', version: 4 }) }),
     'POST /api/campaigns/5/segment': () => json(200, { campaign: (current = segmented) }),
     'POST /api/campaigns/5/content': () => {
-      current = { ...segmented, version: 6, sms_body: 'Merhaba' }
+      current = { ...segmented, version: 6, contents: trRow({ sms_body: 'Merhaba' }) }
       return new Response('event: done\ndata: {"valid":true,"version":6}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
     },
-    'POST /api/campaigns/5/submit': () => json(200, { campaign: (current = { ...segmented, version: 7, sms_body: 'Merhaba', status: 'pending_approval' }) }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: (current = { ...segmented, version: 7, contents: trRow({ sms_body: 'Merhaba' }), status: 'pending_approval' }) }),
   })
   await w.get('[data-test="brief"]').setValue('Yeni brief')
   await w.get('[data-test="generate"]').trigger('click')
@@ -238,7 +242,7 @@ it('regenerates only the content when confirmed', async () => {
 // Review Focus 4
 it('disables sending while generating', async () => {
   const seg = later()
-  const w = await setup(ayse, { segment: null, sms_body: null }, {
+  const w = await setup(ayse, { segment: null, contents: [] }, {
     'POST /api/campaigns/5/segment': (() => seg.promise) as unknown as () => Response,
   })
   await w.get('[data-test="generate"]').trigger('click')
@@ -252,16 +256,16 @@ it('disables sending while generating', async () => {
 
 // Review Focus 3
 it('continues with content after accepting the suggestion but does not send', async () => {
-  const blocked = { ...base, sms_body: null, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] }
+  const blocked = { ...base, contents: [], unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] }
   let current: object = blocked
   const w = await setup(ayse, {}, {
     'GET /api/campaigns/5': () => json(200, { campaign: current }),
     'POST /api/campaigns/5/segment/suggestions/0/accept': () => json(200, { campaign: (current = { ...blocked, version: 4, unmapped: [] }) }),
     'POST /api/campaigns/5/content': () => {
-      current = { ...blocked, version: 5, unmapped: [], sms_body: 'Merhaba' }
+      current = { ...blocked, version: 5, unmapped: [], contents: trRow({ sms_body: 'Merhaba' }) }
       return new Response('event: done\ndata: {"valid":true,"version":5}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
     },
-    'POST /api/campaigns/5/submit': () => json(200, { campaign: (current = { ...blocked, version: 6, unmapped: [], sms_body: 'Merhaba', status: 'pending_approval' }) }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: (current = { ...blocked, version: 6, unmapped: [], contents: trRow({ sms_body: 'Merhaba' }), status: 'pending_approval' }) }),
   })
   await w.get('[data-test="accept-0"]').trigger('click')
   await flushPromises()
@@ -296,9 +300,9 @@ it('lists the audit log', async () => {
 it('offers resend on a rejected campaign only after an edit', async () => {
   const rejected = { ...base, status: 'rejected', rejection_reason: 'ton' }
   const w = await setup(ayse, rejected, {
-    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...rejected, version: 4, sms_body: 'Daha kisa' } }),
-    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...rejected, version: 5, sms_body: 'Daha kisa', status: 'pending_approval' } }),
-    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...rejected, version: 6, sms_body: 'Daha kisa', status: 'approved' } }),
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...rejected, version: 4, contents: trRow({ sms_body: 'Daha kisa' }) } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...rejected, version: 5, contents: trRow({ sms_body: 'Daha kisa' }), status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...rejected, version: 6, contents: trRow({ sms_body: 'Daha kisa' }), status: 'approved' } }),
   })
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
   expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.submit.rejected)
@@ -318,7 +322,7 @@ it('aborts the content stream when leaving the page', async () => {
   const w = await setup(ayse, {}, {
     'POST /api/campaigns/5/content': () => new Response(new ReadableStream(), { status: 200 }),
   })
-  useComposerStore().campaign!.sms_body = null
+  useComposerStore().campaign!.contents = []
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
   const call = w.fn.mock.calls.find((c) => c[0] === '/api/campaigns/5/content')
@@ -398,7 +402,7 @@ it('shows when a campaign completed', async () => {
 
 it('shows render_too_long with the field and its length', async () => {
   const w = await setup(ayse, { status: 'pending_approval' }, {
-    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { sms_body: '168/160' } } }),
+    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { 'tr.sms_body': '168/160' } } }),
   })
   await w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
@@ -407,8 +411,41 @@ it('shows render_too_long with the field and its length', async () => {
   expect(alert).toContain(`${tr.composer.content.sms_body}: 168/160`)
 })
 
+// --- dile gore icerik (D66) ---
+const twoLangAudience = { as_of: '', channels: { sms: { eligible: 412, excluded_no_consent: 31, by_language: { tr: 379, en: 33 } } }, languages: ['tr', 'en'] }
+const twoLangContents = [...trRow({ sms_body: 'Merhaba' }), { language: 'en', variant: 'A', sms_body: 'Hi', email_subject: null, email_body: null }]
+
+it('names the language of a too long field when there are two languages', async () => {
+  const w = await setup(ayse, { status: 'pending_approval', audience: twoLangAudience, contents: twoLangContents }, {
+    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { 'en.sms_body': '170/160' } } }),
+  })
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toContain(`${tr.composer.content.sms_body} (${tr.composer.content.languages.en}): 170/160`)
+})
+
+it('drops an unsaved edit of a language the audience no longer has', async () => {
+  const w = await setup(ayse, { audience: twoLangAudience, contents: twoLangContents }, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, channels: ['sms', 'email'], contents: twoLangContents } }),
+  })
+  await w.get('[data-test="lang-en"]').trigger('click')
+  // Yazildi ama alandan cikilmadi: yalnizca input olayi, kayit yok.
+  const en = w.get('textarea[data-test="field-sms_body"]')
+  ;(en.element as HTMLTextAreaElement).value = 'Hello'
+  await en.trigger('input')
+  expect(w.fn.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(false)
+  await w.get('[data-test="channel-email"]').setValue(true) // yeni kitle yalnizca tr
+  await flushPromises()
+  const field = w.get('textarea[data-test="field-sms_body"]')
+  await field.setValue('Selam')
+  await field.trigger('change')
+  await flushPromises()
+  const patches = w.fn.mock.calls.filter(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patches.at(-1)?.[1]?.body as string)).toEqual({ version: 4, contents: [{ language: 'tr', sms_body: 'Selam' }] })
+})
+
 it('shows audience_empty with the channel', async () => {
-  const w = await setup(ayse, { status: 'pending_approval', channels: ['sms', 'email'], email_subject: 'Konu', email_body: 'Metin' }, {
+  const w = await setup(ayse, { status: 'pending_approval', channels: ['sms', 'email'], contents: trRow({ sms_body: 'Merhaba', email_subject: 'Konu', email_body: 'Metin' }) }, {
     'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'audience_empty', message: 'x', fields: { 'audience.email': 'empty' } } }),
   })
   await w.get('[data-test="submit"]').trigger('click')
@@ -511,14 +548,14 @@ it('follows a scheduled campaign live and reloads when it starts', async () => {
 // --- otomatik kayit (plan 09) ---
 it('saves an edited field when it loses focus', async () => {
   const w = await setup(ayse, {}, {
-    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }),
   })
   const field = w.get('textarea[data-test="field-sms_body"]')
   await field.setValue('Yeni')
   await field.trigger('change')
   await flushPromises()
   const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
-  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, sms_body: 'Yeni' })
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, contents: [{ language: 'tr', sms_body: 'Yeni' }] })
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
 })
 
@@ -537,9 +574,9 @@ it('saves the name when it loses focus', async () => {
 // Review Focus 1: the blur save and the button click race.
 it('waits for the pending save before sending', async () => {
   const w = await setup(ayse, {}, {
-    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
-    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, sms_body: 'Yeni', status: 'pending_approval' } }),
-    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 6, sms_body: 'Yeni', status: 'approved' } }),
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, contents: trRow({ sms_body: 'Yeni' }), status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 6, contents: trRow({ sms_body: 'Yeni' }), status: 'approved' } }),
   })
   const field = w.get('textarea[data-test="field-sms_body"]')
   await field.setValue('Yeni')
@@ -564,7 +601,7 @@ it('stops the flow when leaving while a save is pending', async () => {
   await field.trigger('change')
   await w.get('[data-test="submit"]').trigger('click')
   w.unmount()
-  patch.resolve(json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }))
+  patch.resolve(json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }))
   await flushPromises()
   expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5'])
 })
@@ -585,7 +622,7 @@ it('keeps the fields read-only while the flow runs', async () => {
 
 it('drops the sent edits when submit fails', async () => {
   const w = await setup(ayse, {}, {
-    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }),
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }),
     'POST /api/campaigns/5/submit': () => json(409, { error: { code: 'submit_blocked', message: 'x', fields: {} } }),
   })
   // Yalnizca input: alandan cikilmadan dogrudan butona basilmis gibi.
@@ -613,7 +650,7 @@ it('waits for the pending save before changing channels', async () => {
   await w.get('[data-test="channel-email"]').setValue(true)
   await flushPromises()
   expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5'])
-  first.resolve(json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }))
+  first.resolve(json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }))
   await flushPromises()
   const bodies = w.fn.mock.calls.filter(([, i]) => i?.method === 'PATCH').map(([, i]) => JSON.parse(i?.body as string))
   expect(bodies[1]).toMatchObject({ version: 4, channels: ['sms', 'email'] })
@@ -638,7 +675,7 @@ it('points an empty segment to the generate button', async () => {
 // --- plan 10 final review ---
 it('does not generate after an accept answer that comes back once the page is left', async () => {
   const acc = later()
-  const blocked = { ...base, sms_body: null, unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] }
+  const blocked = { ...base, contents: [], unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: { kind: 'event' } }] }
   const w = await setup(ayse, blocked, {
     'POST /api/campaigns/5/segment/suggestions/0/accept': (() => acc.promise) as unknown as () => Response,
   })
@@ -660,7 +697,7 @@ it('does not submit when the page is left while send saves', async () => {
   await w.get('[data-test="submit"]').trigger('click')
   await flushPromises()
   w.unmount()
-  patch.resolve(json(200, { campaign: { ...base, version: 4, sms_body: 'Yeni' } }))
+  patch.resolve(json(200, { campaign: { ...base, version: 4, contents: trRow({ sms_body: 'Yeni' }) } }))
   await flushPromises()
   expect(methodCalls(w)).toEqual(['PATCH /api/campaigns/5'])
 })

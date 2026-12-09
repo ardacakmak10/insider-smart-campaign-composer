@@ -537,6 +537,8 @@ mock-provider (healthz) → worker
   render'ını ve onay ekranını katlıyor; 7 günlük sürede çekirdek akışın sağlamlığını riske atar.
   README'de sınırlama olarak yazılır.
 
+> D66 ile değişti: dile göre içerik yapıldı.
+
 ## D45. AI geliştirme yapılandırması: yalnızca işe yarayanlar
 - Case maili `.claude/` yapılandırmasını zorunlu tutmuyor; "kullanıyorsan" diyor ve yalnızca
   kullanmış olmak için eklenmesini beklemiyor.
@@ -880,3 +882,41 @@ mock-provider (healthz) → worker
 > Plan 13: kalanı olmayan duraklatılmış kampanya da tamamlanır. Son satır sonuçlandıktan hemen
 > sonra basılan Duraklat kampanyayı "0 kaldı" hâliyle bekletmesin diye; bekleyen ya da yolda
 > mesajı olan duraklatılmış kampanya duraklatılmış kalır.
+
+## D66. Dile göre içerik
+- **İstek:** Kullanıcı iki bonusu da istedi; önce dile göre içerik. Seed müşterilerinin yaklaşık
+  %8'i İngilizce (`customers.language = 'en'`); her alıcı mesajı kendi dilinde almalı. Dil
+  seçilmez, kitleden çıkar. D44'teki "yapılmayacak" kararı bununla değişti.
+- **Tablo:** İçerik `campaigns`'ten `campaign_contents (campaign_id, language, variant, sms_body,
+  email_subject, email_body)` tablosuna taşındı (`0006_campaign_contents`). Var olan içerik
+  (`tr`, `A`) satırına kopyalanır, `content_errors` alan yolları `tr.` önekini alır, onay
+  anındaki `approved_snapshot` `contents` dizisine çevrilir. Varyant sütunu A/B için hazır;
+  bu işte yalnızca `A`.
+- **Gereken diller:** Kitle sayılırken her kanalın izinli alıcıları dile göre de sayılır
+  (`by_language`). Gereken diller, seçili kanallarda sayısı sıfırdan büyük olan dillerdir,
+  sırası `tr`, `en`; kitle boşsa `["tr"]`. `audience.languages`'te saklanır.
+- **Alan yolu:** İçerik hata yolları, akış olayları ve PATCH gövdesi her zaman dil öneklidir
+  (`tr.sms_body`, `en.email_subject`); API ve arayüz tek biçim kullanır. Yalnızca çıktının hiç
+  JSON olmadığı `invalid_json` hatasının yolu boştur.
+- **LLM:** Tek istek. Tek dilde çıktı şekli değişmez; çok dilde `{"tr": {...}, "en": {...}}`.
+  Şema dil sayısına göre kodda kurulur, prompt `content-v3`. Her dil bugünkü kurallarla ayrı
+  doğrulanır; bir dilin hatası tüm çıktıyı geçersiz sayar (D16 aynen).
+- **Onayda render:** Alıcı kendi dilinin metnini alır; o dilin metni yoksa gereken ilk dilin
+  metni kullanılır. Boş ad yedeği de dile göredir ("Valued Customer").
+- **Eski kampanyalar:** Saklanan kitlede dil yoksa gereken diller `["tr"]` sayılır ve yeniden
+  sayımda da böyle kalır; İngilizce alıcılar Türkçe metni alır. Kitle yeniden çıkarılınca
+  (segment, öneri kabulü) diller hesaplanır.
+- **Diller değişince:** Gereken dillere yeni bir dil eklenir ve içerik varsa `content_stale`
+  olur; "Hâlâ uygun" onayı (D36) o dilin metni olmadığı için `invalid_state` döner, tek yol
+  Generate. Yalnızca dil düştüyse içerik eskimez: kalan metinler geçerlidir ve arayüzde "Hâlâ
+  uygun" butonu olmadığından eskimesi elle düzeltmeleri kaybettirirdi (son inceleme). Artık
+  gerekmeyen dilin satırı yeniden üretimde silinir.
+- **Generate kitleyi yeniden sayar:** Üretim, son sayımdan beri değişen dil karışımını
+  (ör. yalnızca onaya gönderirken görülen yeni dil) yazar ve yeni kitleyi içerikle birlikte
+  kaydeder; yoksa onaya gönder ve Generate birbirini döngüye sokardı (son inceleme).
+- **Arayüz:** Kitle kutusu iki dil varsa dil kırılımını yazar. İçerik kutusunda iki dil varsa dil
+  sekmeleri çıkar ("Türkçe · 379", "English · 33"); hatalı dilin sekmesi kırmızıdır. Tek dilde
+  ekran eskisi gibidir.
+- **Reddedilenler:** Kampanya tablosuna `_en` sütunları (A/B gelince sütunlar katlanır), dili elle
+  seçmek, çeviri butonu, raporlarda dil kırılımı.
+- **Tetikleyen:** Plan 14.

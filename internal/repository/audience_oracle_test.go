@@ -128,15 +128,19 @@ func (o oracle) count(data seed.Dataset, s segment.Segment) map[string]domain.Ch
 		if !o.matches(c, s) {
 			continue
 		}
-		if c.SMSConsent {
-			sms.Eligible++
-		} else {
-			sms.ExcludedNoConsent++
-		}
-		if c.EmailConsent {
-			email.Eligible++
-		} else {
-			email.ExcludedNoConsent++
+		for _, ch := range []struct {
+			cc *domain.ChannelCount
+			ok bool
+		}{{&sms, c.SMSConsent}, {&email, c.EmailConsent}} {
+			if !ch.ok {
+				ch.cc.ExcludedNoConsent++
+				continue
+			}
+			ch.cc.Eligible++
+			if ch.cc.ByLanguage == nil {
+				ch.cc.ByLanguage = map[string]int{}
+			}
+			ch.cc.ByLanguage[c.Language]++
 		}
 	}
 	return map[string]domain.ChannelCount{"sms": sms, "email": email}

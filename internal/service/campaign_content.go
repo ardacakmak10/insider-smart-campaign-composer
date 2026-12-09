@@ -16,6 +16,9 @@ type ContentJob struct {
 	s       *CampaignService
 	user    domain.User
 	orig    domain.Campaign
+	// fresh, orig'in yeniden sayilmis kitlesiyle kopyasidir: dil karisimi son sayimdan
+	// beri degistiyse uretim guncel dilleri yazar ve kitleyi kaydeder.
+	fresh   domain.Campaign
 	lengths content.Lengths
 }
 
@@ -43,7 +46,11 @@ func (s *CampaignService) PrepareContent(ctx context.Context, u domain.User, id 
 	if err != nil {
 		return nil, err
 	}
-	return &ContentJob{s: s, user: u, orig: orig, lengths: l}, nil
+	fresh := orig
+	if err := s.refreshAudience(ctx, &fresh); err != nil {
+		return nil, err
+	}
+	return &ContentJob{s: s, user: u, orig: orig, fresh: fresh, lengths: l}, nil
 }
 
 // Run icerigi stream eder ve olaylari emit'e verir. Denemeler her durumda
@@ -51,9 +58,11 @@ func (s *CampaignService) PrepareContent(ctx context.Context, u domain.User, id 
 // surum catismasina duserse done yerine error{version_conflict} gider.
 func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	s, orig := j.s, j.orig
+	langs := domain.RequiredLanguages(j.fresh.Audience)
 	var done *ContentEvent
 	out, genErr := s.con.Stream(ctx, ContentInput{
-		Brief: orig.Brief, SegmentDescription: orig.SegmentDescription, Channels: orig.Channels, Lengths: j.lengths,
+		Brief: orig.Brief, SegmentDescription: j.fresh.SegmentDescription, Channels: orig.Channels,
+		Languages: langs, Lengths: j.lengths,
 	}, func(ev ContentEvent) {
 		if ev.Type == EventDone {
 			done = &ev
@@ -69,21 +78,20 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 		return genErr // error olayini generator gonderdi
 	}
 
-	c := orig
-	c.SMSBody, c.EmailSubject, c.EmailBody = nil, nil, nil
-	for _, f := range content.Fields(c.Channels) {
-		v := fieldOf(out.Content, f)
-		switch f {
-		case content.FieldSMSBody:
-			c.SMSBody = &v
-		case content.FieldEmailSubject:
-			c.EmailSubject = &v
-		case content.FieldEmailBody:
-			c.EmailBody = &v
+	// Uretim gereken butun dilleri birlikte yazar; artik gerekmeyen dilin satiri silinir (D66).
+	c := j.fresh
+	c.Contents = nil
+	for _, lang := range langs {
+		row := domain.Content{Language: lang, Variant: domain.VariantA}
+		for _, f := range content.Fields(c.Channels) {
+			v := fieldOf(out.Contents[lang], f)
+			*contentField(&row, f) = &v
 		}
+		c.Contents = append(c.Contents, row)
 	}
 	c.ContentStale = false
-	if err := setContentErrors(&c, out.Errors); err != nil {
+	errs := out.Errors
+	if err := setContentErrors(&c, errs); err != nil {
 		return err
 	}
 	saved, err := s.save(ctx, c, orig, repository.NewEvent{ActorID: j.user.ID, Type: domain.EventContentGenerated,
@@ -97,7 +105,7 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 		return err
 	}
 	if done == nil {
-		done = &ContentEvent{Type: EventDone, Valid: len(out.Errors) == 0, Errors: out.Errors}
+		done = &ContentEvent{Type: EventDone, Valid: len(errs) == 0, Errors: errs}
 	}
 	done.Version = saved.Version
 	emit(*done)

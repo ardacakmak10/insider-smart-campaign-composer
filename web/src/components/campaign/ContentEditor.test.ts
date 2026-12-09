@@ -7,7 +7,9 @@ function editor(sms: string) {
   return mount(ContentEditor, {
     props: {
       channels: ['sms'],
-      values: { sms_body: sms, email_subject: null, email_body: null },
+      languages: ['tr'],
+      counts: null,
+      values: { 'tr.sms_body': sms },
       max: { first_name: 18, city: 10 },
       readonly: false,
       errors: null,
@@ -48,7 +50,9 @@ it('shows an email preview with the subject and the body', () => {
   const w = mount(ContentEditor, {
     props: {
       channels: ['email'],
-      values: { sms_body: null, email_subject: 'Konu {{city}}', email_body: 'Govde' },
+      languages: ['tr'],
+      counts: null,
+      values: { 'tr.email_subject': 'Konu {{city}}', 'tr.email_body': 'Govde' },
       max: { first_name: 18, city: 10 },
       readonly: false,
       errors: null,
@@ -63,4 +67,58 @@ it('uses readable colors for an empty SMS preview', () => {
   const cls = editor('').get('[data-test="preview-sms"]').classes()
   expect(cls).toContain('text-slate-600')
   expect(cls).not.toContain('text-white')
+})
+
+it('shows the server error of a language-prefixed field path', () => {
+  const w = mount(ContentEditor, {
+    props: {
+      channels: ['sms'],
+      languages: ['tr'],
+      counts: null,
+      values: { 'tr.sms_body': 'x' },
+      max: { first_name: 18, city: 10 },
+      readonly: false,
+      errors: [{ field: 'tr.sms_body', code: 'too_long', message: 'cok uzun' }],
+    },
+  })
+  expect(w.text()).toContain('cok uzun')
+})
+
+function twoLanguages(errors: { field: string; code: string; message: string }[] | null = null) {
+  return mount(ContentEditor, {
+    props: {
+      channels: ['sms'],
+      languages: ['tr', 'en'],
+      counts: { sms: { eligible: 412, excluded_no_consent: 31, by_language: { tr: 379, en: 33 } } },
+      values: { 'tr.sms_body': 'Merhaba', 'en.sms_body': 'Hello' },
+      max: { first_name: 18, city: 10 },
+      readonly: false,
+      errors,
+    },
+  })
+}
+
+it('shows language tabs with counts when there are two languages', async () => {
+  const w = twoLanguages()
+  expect(w.get('[data-test="lang-tr"]').text()).toBe(`${tr.composer.content.languages.tr} \u00b7 379`)
+  expect(w.get('[data-test="lang-en"]').text()).toBe(`${tr.composer.content.languages.en} \u00b7 33`)
+  expect((w.get('[data-test="field-sms_body"]').element as HTMLTextAreaElement).value).toBe('Merhaba')
+  await w.get('[data-test="lang-en"]').trigger('click')
+  expect((w.get('[data-test="field-sms_body"]').element as HTMLTextAreaElement).value).toBe('Hello')
+  await w.get('[data-test="field-sms_body"]').setValue('Hi')
+  expect(w.emitted('update:field')?.[0]).toEqual(['en.sms_body', 'Hi'])
+})
+
+it('marks the tab of the language with an error', async () => {
+  const w = twoLanguages([{ field: 'en.sms_body', code: 'too_long', message: 'too long' }])
+  expect(w.get('[data-test="lang-en"]').attributes('data-error')).toBe('true')
+  expect(w.get('[data-test="lang-tr"]').attributes('data-error')).toBeUndefined()
+  expect(w.text()).not.toContain('too long')
+  await w.get('[data-test="lang-en"]').trigger('click')
+  expect(w.text()).toContain('too long')
+})
+
+it('shows no language tabs for a single language', () => {
+  const w = editor('a')
+  expect(w.find('[data-test="lang-tr"]').exists()).toBe(false)
 })

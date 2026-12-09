@@ -5,29 +5,73 @@ import { reactive, ref } from 'vue'
 import { ApiError, apiFetch } from '../api/client'
 import { postSSE } from '../api/sse'
 import { errorText } from '../i18n'
-import type { CampaignEvent, CampaignView, Channel } from './campaigns'
+import type { CampaignEvent, CampaignView, Channel, Content, Language } from './campaigns'
 
 export type StreamState = 'idle' | 'streaming' | 'retrying' | 'done' | 'error'
 export type GenerateStep = 'idle' | 'saving' | 'segment' | 'content' | 'sending'
 export type GenerateResult = 'ready' | 'unmapped' | 'content_invalid' | 'stream_error' | 'aborted'
 
-export interface EditFields {
+type ContentField = 'sms_body' | 'email_subject' | 'email_body'
+const contentFields: ContentField[] = ['sms_body', 'email_subject', 'email_body']
+// ContentPath dil onekli alan yoludur: tr.sms_body (D66).
+export type ContentPath = `${Language}.${ContentField}`
+
+export type EditFields = {
   name?: string
   brief?: string
   channels?: Channel[]
-  sms_body?: string
-  email_subject?: string
-  email_body?: string
+} & Partial<Record<ContentPath, string>>
+
+const allLanguages: Language[] = ['tr', 'en']
+
+// parsePath alan yolunu dil ve alana ayirir; icerik yolu degilse null.
+export function parsePath(k: string): [Language, ContentField] | null {
+  const [lang, f, extra] = k.split('.')
+  if (extra !== undefined || !allLanguages.includes(lang as Language) || !contentFields.includes(f as ContentField)) return null
+  return [lang as Language, f as ContentField]
 }
 
-type ContentField = 'sms_body' | 'email_subject' | 'email_body'
-const contentFields: ContentField[] = ['sms_body', 'email_subject', 'email_body']
+// languages kampanyanin icerik yazilacak dilleridir; kitle dil soylemiyorsa tr.
+export const languages = (c: CampaignView): Language[] =>
+  c.audience?.languages?.length ? c.audience.languages : ['tr']
 
-// missingContent secili kanallarin zorunlu metinlerinden biri bossa true doner.
+// contentRow kampanyanin bir dildeki icerik satirini doner (D66).
+export function contentRow(c: CampaignView, lang: Language): Content | undefined {
+  return c.contents?.find((r) => r.language === lang && r.variant === 'A')
+}
+
+// fieldValue kayitli icerik alaninin degeridir; satir yoksa null.
+export const fieldValue = (c: CampaignView, lang: Language, f: ContentField): string | null => contentRow(c, lang)?.[f] ?? null
+
+// missingContent kitlenin dillerinden birinde secili kanallarin zorunlu metni bossa true doner.
 export function missingContent(c: CampaignView): boolean {
   const required: ContentField[] = c.channels.flatMap((ch) =>
     ch === 'sms' ? ['sms_body' as const] : ['email_subject' as const, 'email_body' as const])
-  return required.some((f) => !c[f])
+  return languages(c).some((lang) => required.some((f) => !fieldValue(c, lang, f)))
+}
+
+// storedValue bir duzenleme anahtarinin kayitli degeridir.
+function storedValue(c: CampaignView, k: string): unknown {
+  const p = parsePath(k)
+  return p ? fieldValue(c, p[0], p[1]) : c[k as keyof CampaignView]
+}
+
+// patchBody icerik yollarini sunucunun bekledigi, dil basina bir satirlik contents dizisine cevirir.
+function patchBody(version: number, fields: EditFields): object {
+  const out: Record<string, unknown> = { version }
+  const rows = new Map<Language, Record<string, string>>()
+  for (const [k, v] of Object.entries(fields)) {
+    const p = parsePath(k)
+    if (!p) {
+      out[k] = v
+      continue
+    }
+    const row = rows.get(p[0]) ?? {}
+    row[p[1]] = v as string
+    rows.set(p[0], row)
+  }
+  if (rows.size) out.contents = [...rows].map(([language, row]) => ({ language, ...row }))
+  return out
 }
 
 export const useComposerStore = defineStore('composer', () => {
@@ -35,13 +79,19 @@ export const useComposerStore = defineStore('composer', () => {
   const stream = ref<StreamState>('idle')
   const streamError = ref<string | null>(null)
   const step = ref<GenerateStep>('idle')
-  // live: ekranda gosterilen icerik; akis sirasinda field olaylariyla dolar.
-  const live = reactive<Record<ContentField, string | null>>({ sms_body: null, email_subject: null, email_body: null })
+  // live: ekranda gosterilen icerik, dil onekli yolla; akis sirasinda field olaylariyla dolar.
+  const live = reactive<Partial<Record<ContentPath, string | null>>>({})
 
   function set(c: CampaignView): CampaignView {
     campaign.value = c
-    for (const f of contentFields) live[f] = c[f]
+    fillLive(c)
     return c
+  }
+
+  // fillLive live'i kampanyanin kayitli icerigiyle yeniden kurar.
+  function fillLive(c: CampaignView) {
+    for (const k of Object.keys(live)) delete live[k as ContentPath]
+    for (const lang of languages(c)) for (const f of contentFields) live[`${lang}.${f}`] = fieldValue(c, lang, f)
   }
 
   function current(): CampaignView {
@@ -68,7 +118,7 @@ export const useComposerStore = defineStore('composer', () => {
   }
 
   const patch = (fields: EditFields) =>
-    call('', { method: 'PATCH', body: JSON.stringify({ version: current().version, ...fields }) })
+    call('', { method: 'PATCH', body: JSON.stringify(patchBody(current().version, fields)) })
   const generateSegment = () => versioned('/segment')
   const acceptSuggestion = (index: number) => versioned(`/segment/suggestions/${index}/accept`)
   const confirmContent = () => versioned('/content/confirm')
@@ -105,12 +155,14 @@ export const useComposerStore = defineStore('composer', () => {
       await postSSE(`/campaigns/${c.id}/content`, { version: c.version }, (event, data) => {
         if (!stillHere()) return
         const d = (data ?? {}) as Record<string, unknown>
-        if (event === 'field' && contentFields.includes(d.field as ContentField)) {
+        // Alan yolu dil onekli gelir: tr.sms_body. Kitlede olmayan dil yok sayilir.
+        const path = typeof d.field === 'string' ? parsePath(d.field) : null
+        if (event === 'field' && path && languages(c).includes(path[0])) {
           stream.value = 'streaming'
-          live[d.field as ContentField] = typeof d.text === 'string' ? d.text : ''
+          live[`${path[0]}.${path[1]}`] = typeof d.text === 'string' ? d.text : ''
         } else if (event === 'retrying') {
           stream.value = 'retrying'
-          for (const f of contentFields) live[f] = null
+          for (const k of Object.keys(live)) live[k as ContentPath] = null
         } else if (event === 'done') {
           done = true
         } else if (event === 'error') {
@@ -140,7 +192,7 @@ export const useComposerStore = defineStore('composer', () => {
   async function saveChanged(fields: EditFields): Promise<void> {
     const c = current()
     const changed = Object.fromEntries(Object.entries(fields).filter(([k, v]) =>
-      v !== undefined && JSON.stringify(v) !== JSON.stringify(c[k as keyof CampaignView] ?? ''))) as EditFields
+      v !== undefined && JSON.stringify(v) !== JSON.stringify(storedValue(c, k) ?? ''))) as EditFields
     if (Object.keys(changed).length === 0) return
     step.value = 'saving'
     await patch(changed)
@@ -202,7 +254,7 @@ export const useComposerStore = defineStore('composer', () => {
   }
 
   function resetLive() {
-    if (campaign.value) for (const f of contentFields) live[f] = campaign.value[f]
+    if (campaign.value) fillLive(campaign.value)
   }
 
   return {

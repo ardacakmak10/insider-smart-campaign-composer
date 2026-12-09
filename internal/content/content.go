@@ -119,6 +119,82 @@ func Parse(raw []byte, channels []string) (Content, []FieldError) {
 	return c, errs
 }
 
+// ParseLangs icerik ciktisini dillere gore okur (D66). Tek dilde cikti duz
+// sekildedir ({"sms_body": ...}) ve o dile atanir; cok dilde dil anahtarli
+// ic ice sekildedir ({"tr": {...}, "en": {...}}). Fazladan dil anahtari ve
+// eksik dil hatadir. Hata yollari dil oneklidir (en.sms_body); ust duzeyde
+// gecersiz JSON'un yolu bostur.
+func ParseLangs(raw []byte, channels, langs []string) (map[string]Content, []FieldError) {
+	out := map[string]Content{}
+	if len(langs) == 1 {
+		c, errs := Parse(raw, channels)
+		out[langs[0]] = c
+		return out, PrefixErrors(langs[0], errs)
+	}
+	var top map[string]json.RawMessage
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&top); err != nil || top == nil || dec.More() {
+		return out, []FieldError{{Field: "", Code: CodeInvalidJSON, Message: "output is not a json object"}}
+	}
+	var errs []FieldError
+	keys := make([]string, 0, len(top))
+	for k := range top {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		if !slices.Contains(langs, k) {
+			errs = append(errs, FieldError{Field: quoteField(k), Code: CodeUnknownField, Message: "language is not allowed"})
+		}
+	}
+	for _, lang := range langs {
+		v, ok := top[lang]
+		if !ok {
+			for _, f := range Fields(channels) {
+				errs = append(errs, FieldError{Field: lang + "." + f, Code: CodeRequired, Message: lang + "." + f + " is required"})
+			}
+			continue
+		}
+		c, ferrs := Parse(v, channels)
+		out[lang] = c
+		for i := range ferrs {
+			if ferrs[i].Field == "" {
+				ferrs[i].Field = lang // dilin degeri nesne degil
+				continue
+			}
+			ferrs[i].Field = lang + "." + ferrs[i].Field
+		}
+		errs = append(errs, ferrs...)
+	}
+	return out, errs
+}
+
+// ValidateLangs her dilin icerigini Validate ile kontrol eder; eksik dil bos
+// icerik sayilir. Hata yollari dil oneklidir.
+func ValidateLangs(cs map[string]Content, channels, langs []string, l Lengths) []FieldError {
+	var errs []FieldError
+	for _, lang := range langs {
+		errs = append(errs, PrefixErrors(lang, Validate(cs[lang], channels, l))...)
+	}
+	return errs
+}
+
+// PrefixErrors hata alan yollarina dili ekler: sms_body -> tr.sms_body.
+// Alansiz hata (ust duzeyde invalid_json) oldugu gibi kalir.
+func PrefixErrors(lang string, errs []FieldError) []FieldError {
+	if len(errs) == 0 {
+		return nil
+	}
+	out := make([]FieldError, len(errs))
+	for i, e := range errs {
+		if e.Field != "" {
+			e.Field = lang + "." + e.Field
+		}
+		out[i] = e
+	}
+	return out
+}
+
 // Validate secili kanallarin alanlarini kontrol eder: bos olamaz, yalnizca
 // izinli placeholder'lar kullanilir, en kotu durum uzunlugu limiti asmaz.
 func Validate(c Content, channels []string, l Lengths) []FieldError {

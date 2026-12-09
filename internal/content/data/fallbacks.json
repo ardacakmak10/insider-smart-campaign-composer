@@ -1,4 +1,10 @@
 {
-  "first_name": "Değerli Müşterimiz",
-  "city": "şehrinizde"
+  "tr": {
+    "first_name": "Değerli Müşterimiz",
+    "city": "şehrinizde"
+  },
+  "en": {
+    "first_name": "Valued Customer",
+    "city": "your city"
+  }
 }

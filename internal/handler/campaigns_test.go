@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
@@ -112,14 +113,39 @@ type campaignJSON struct {
 	SegmentDescription string          `json:"segment_description"`
 	Audience           *struct {
 		Channels map[string]struct {
-			Eligible int `json:"eligible"`
+			Eligible   int            `json:"eligible"`
+			ByLanguage map[string]int `json:"by_language"`
 		} `json:"channels"`
+		Languages []string `json:"languages"`
 	} `json:"audience"`
-	SMSBody        *string         `json:"sms_body"`
-	EmailBody      *string         `json:"email_body"`
+	Contents       []contentJSON   `json:"contents"`
 	ContentErrors  json.RawMessage `json:"content_errors"`
 	ContentStale   bool            `json:"content_stale"`
 	PlaceholderMax map[string]int  `json:"placeholder_max"`
+}
+
+type contentJSON struct {
+	Language  string  `json:"language"`
+	SMSBody   *string `json:"sms_body"`
+	EmailBody *string `json:"email_body"`
+}
+
+// trJSON kampanya JSON'unun tr satirini doner; yoksa bos satir.
+func trJSON(c campaignJSON) contentJSON {
+	for _, ct := range c.Contents {
+		if ct.Language == "tr" {
+			return ct
+		}
+	}
+	return contentJSON{}
+}
+
+// trContent kampanyanin tr satirini doner; yoksa bos satir.
+func trContent(c domain.Campaign) domain.Content {
+	if ct := c.ContentFor("tr"); ct != nil {
+		return *ct
+	}
+	return domain.Content{}
 }
 
 func decodeCampaign(t *testing.T, rec *httptest.ResponseRecorder) campaignJSON {
@@ -303,7 +329,7 @@ func TestContentSSE_EventsInOrder(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.NotEmpty(t, evs)
 	assert.Equal(t, "field", evs[0].Event)
-	assert.Contains(t, []any{"sms_body", "email_subject", "email_body"}, evs[0].Data["field"])
+	assert.Contains(t, []any{"tr.sms_body", "tr.email_subject", "tr.email_body"}, evs[0].Data["field"])
 	last := evs[len(evs)-1]
 	assert.Equal(t, "done", last.Event)
 	assert.Equal(t, true, last.Data["valid"])
@@ -391,7 +417,7 @@ func TestContentSSE_ClientDisconnect(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond)
 	got, err := a.store.Get(context.Background(), cj.ID)
 	require.NoError(t, err)
-	assert.Nil(t, got.SMSBody)
+	assert.Nil(t, trContent(got).SMSBody)
 	assert.NotContains(t, a.logs.String(), "panic")
 }
 

@@ -17,12 +17,24 @@ export interface Unmapped {
 export interface ChannelCount {
   eligible: number
   excluded_no_consent: number
+  // Uygun alicilarin dile gore dagilimi; sifir olan dil yazilmaz (D66).
+  by_language?: Partial<Record<Language, number>>
 }
 
 export interface FieldError {
   field: string
   code: string
   message: string
+}
+
+export type Language = 'tr' | 'en'
+
+export interface Content {
+  language: Language
+  variant: string
+  sms_body: string | null
+  email_subject: string | null
+  email_body: string | null
 }
 
 export interface Campaign {
@@ -38,10 +50,11 @@ export interface Campaign {
   segment: unknown | null
   unmapped: Unmapped[] | null
   segment_description: string
-  audience: { as_of: string; channels: Partial<Record<Channel, ChannelCount>> } | null
-  sms_body: string | null
-  email_subject: string | null
-  email_body: string | null
+  // languages: icerigin yazilacagi diller, tr en sirasiyla (D66).
+  audience: { as_of: string; channels: Partial<Record<Channel, ChannelCount>>; languages?: Language[] } | null
+  // Dil (ve varyant) basina icerik satirlari (D66).
+  contents: Content[] | null
+  // Hata alan yollari dil onekli: tr.sms_body.
   content_errors: FieldError[] | null
   content_stale: boolean
   status: Status

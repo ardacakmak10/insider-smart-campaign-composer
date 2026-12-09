@@ -28,10 +28,13 @@ func allSchemas(t *testing.T) map[string]node {
 	t.Helper()
 	out := map[string]node{"segment": decode(t, llm.SegmentSchema())}
 	for _, chans := range [][]string{{"sms"}, {"email"}, {"sms", "email"}} {
-		raw, err := llm.ContentSchema(chans)
+		raw, err := llm.ContentSchema(chans, []string{"tr"})
 		require.NoError(t, err)
 		out["content_"+strings.Join(chans, "_")] = decode(t, raw)
 	}
+	raw, err := llm.ContentSchema([]string{"sms", "email"}, []string{"tr", "en"})
+	require.NoError(t, err)
+	out["content_sms_email_tr_en"] = decode(t, raw)
 	return out
 }
 
@@ -267,7 +270,7 @@ func TestSegmentSchema_AcceptsSpecExample(t *testing.T) {
 
 func TestContentSchema_Variants(t *testing.T) {
 	props := func(chans ...string) []string {
-		raw, err := llm.ContentSchema(chans)
+		raw, err := llm.ContentSchema(chans, []string{"tr"})
 		require.NoError(t, err)
 		var keys []string
 		for k := range decode(t, raw)["properties"].(node) {
@@ -281,7 +284,26 @@ func TestContentSchema_Variants(t *testing.T) {
 	assert.Equal(t, []string{"email_body", "email_subject", "sms_body"}, props("email", "sms"))
 
 	for _, bad := range [][]string{nil, {}, {"push"}, {"sms", "push"}} {
-		_, err := llm.ContentSchema(bad)
+		_, err := llm.ContentSchema(bad, []string{"tr"})
 		assert.Error(t, err, "%v", bad)
 	}
+}
+
+func TestContentSchema_TwoLanguages(t *testing.T) {
+	raw, err := llm.ContentSchema([]string{"sms"}, []string{"tr", "en"})
+	require.NoError(t, err)
+	root := decode(t, raw)
+	assert.Equal(t, "object", root["type"])
+	assert.Equal(t, false, root["additionalProperties"])
+	assert.Equal(t, []any{"tr", "en"}, root["required"])
+	one, err := llm.ContentSchema([]string{"sms"}, []string{"en"})
+	require.NoError(t, err)
+	for _, lang := range []string{"tr", "en"} {
+		assert.Equal(t, decode(t, one), root["properties"].(node)[lang], lang)
+	}
+
+	_, err = llm.ContentSchema([]string{"sms"}, []string{"tr", "de"})
+	assert.Error(t, err, "unknown language")
+	_, err = llm.ContentSchema([]string{"sms"}, nil)
+	assert.NoError(t, err, "no language means the single tr shape")
 }

@@ -56,9 +56,9 @@ func TestContentJob_ValidSavesAndDoneCarriesVersion(t *testing.T) {
 	done := evs[len(evs)-1]
 	assert.True(t, done.Valid)
 	assert.Equal(t, c.Version+1, done.Version)
-	require.NotNil(t, seenAtDone.SMSBody, "done is sent after the campaign is saved")
-	assert.Equal(t, evs.lastText("sms_body"), *seenAtDone.SMSBody)
-	assert.Equal(t, evs.lastText("email_body"), *seenAtDone.EmailBody)
+	require.NotNil(t, trContent(seenAtDone).SMSBody, "done is sent after the campaign is saved")
+	assert.Equal(t, evs.lastText("tr.sms_body"), *trContent(seenAtDone).SMSBody)
+	assert.Equal(t, evs.lastText("tr.email_body"), *trContent(seenAtDone).EmailBody)
 	assert.Nil(t, seenAtDone.ContentErrors)
 	assert.Equal(t, 1, e.generations(t, c.ID))
 	types := eventTypes(t, e, c.ID)
@@ -75,7 +75,7 @@ func TestContentJob_InvalidAfterRepairSavedWithErrors(t *testing.T) {
 	assert.False(t, done.Valid)
 	got, err := e.svc.Get(context.Background(), c.ID)
 	require.NoError(t, err)
-	assert.NotNil(t, got.SMSBody)
+	assert.NotNil(t, trContent(got.Campaign).SMSBody)
 	assert.Contains(t, string(got.ContentErrors), "too_long")
 	assert.Equal(t, 2, e.generations(t, c.ID))
 }
@@ -83,12 +83,12 @@ func TestContentJob_InvalidAfterRepairSavedWithErrors(t *testing.T) {
 func TestContentJob_ClearsStale(t *testing.T) {
 	e := newEnv(t, fake.New(fake.Valid))
 	c := e.withSegmentCampaign(t, "b", "sms")
-	c = e.setState(t, c, func(c *domain.Campaign) { c.SMSBody, c.ContentStale = s("eski"), true })
+	c = e.setState(t, c, func(c *domain.Campaign) { c.EnsureContent("tr").SMSBody, c.ContentStale = s("eski"), true })
 	_, err := runJob(t, e, context.Background(), c, nil)
 	require.NoError(t, err)
 	got, _ := e.svc.Get(context.Background(), c.ID)
 	assert.False(t, got.ContentStale)
-	assert.NotEqual(t, "eski", *got.SMSBody)
+	assert.NotEqual(t, "eski", *trContent(got.Campaign).SMSBody)
 }
 
 func TestContentJob_RefusalKeepsCampaign(t *testing.T) {
@@ -99,7 +99,7 @@ func TestContentJob_RefusalKeepsCampaign(t *testing.T) {
 	assert.Equal(t, "llm_refused", evs[len(evs)-1].Code)
 	got, _ := e.svc.Get(context.Background(), c.ID)
 	assert.Equal(t, c.Version, got.Version)
-	assert.Nil(t, got.SMSBody)
+	assert.Nil(t, trContent(got.Campaign).SMSBody)
 	assert.Equal(t, 1, e.generations(t, c.ID))
 }
 
@@ -116,7 +116,7 @@ func TestContentJob_ClientGoneSavesAttemptsOnly(t *testing.T) {
 	assert.ErrorIs(t, err, context.Canceled)
 	got, _ := e.svc.Get(context.Background(), c.ID)
 	assert.Equal(t, c.Version, got.Version)
-	assert.Nil(t, got.SMSBody)
+	assert.Nil(t, trContent(got.Campaign).SMSBody)
 	assert.Equal(t, 1, e.generations(t, c.ID), "the canceled attempt is recorded")
 }
 
@@ -137,7 +137,7 @@ func TestContentJob_EditDuringStreamIsConflict(t *testing.T) {
 		assert.NotEqual(t, "done", ev.Type, "no done for content that was not saved")
 	}
 	got, _ := e.svc.Get(context.Background(), c.ID)
-	assert.Nil(t, got.SMSBody)
+	assert.Nil(t, trContent(got.Campaign).SMSBody)
 	assert.Equal(t, 1, e.generations(t, c.ID))
 }
 

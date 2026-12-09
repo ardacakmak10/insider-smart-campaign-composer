@@ -108,7 +108,7 @@ func newWorld(t *testing.T, n int) *world {
 	seg := `{"conditions":[{"kind":"attribute","field":"language","op":"eq","value":"tr"}]}`
 	c.Segment = json.RawMessage(seg)
 	body := "Merhaba"
-	c.SMSBody = &body
+	c.EnsureContent("tr").SMSBody = &body
 	c.Status = domain.StatusPendingApproval
 	c, err = w.campaigns.Save(ctx, c, c.Version, domain.StatusDraft, repository.NewEvent{ActorID: w.owner, Type: domain.EventSubmitted}, t0)
 	require.NoError(t, err)

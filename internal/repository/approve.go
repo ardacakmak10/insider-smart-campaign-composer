@@ -21,6 +21,7 @@ type Recipient struct {
 	To         string
 	FirstName  string
 	City       string
+	Language   string
 }
 
 // NewDelivery render edilmis bir gonderim satiridir. Subject yalnizca email'de doludur.
@@ -60,7 +61,7 @@ func (e *EmptyAudienceError) Unwrap() error { return ErrEmptyAudience }
 
 // recipientsSQL audienceSQL ile ayni params kalibini kullanir: $1 as_of, $2 yerel tarih.
 const recipientsSQL = `WITH params AS (SELECT $1::timestamptz AS as_of, $2::date AS as_of_date)
-SELECT c.id, c.phone, c.email, c.first_name, c.city, c.sms_consent, c.email_consent
+SELECT c.id, c.phone, c.email, c.first_name, c.city, c.language, c.sms_consent, c.email_consent
   FROM customers c
  WHERE `
 
@@ -74,17 +75,17 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 	var recips []Recipient
 	for rows.Next() {
 		var id int64
-		var phone, email, first, city string
+		var phone, email, first, city, lang string
 		var smsOK, emailOK bool
-		if err := rows.Scan(&id, &phone, &email, &first, &city, &smsOK, &emailOK); err != nil {
+		if err := rows.Scan(&id, &phone, &email, &first, &city, &lang, &smsOK, &emailOK); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		if smsOK && slices.Contains(in.Channels, domain.ChannelSMS) {
-			recips = append(recips, Recipient{CustomerID: id, Channel: domain.ChannelSMS, To: phone, FirstName: first, City: city})
+			recips = append(recips, Recipient{CustomerID: id, Channel: domain.ChannelSMS, To: phone, FirstName: first, City: city, Language: lang})
 		}
 		if emailOK && slices.Contains(in.Channels, domain.ChannelEmail) {
-			recips = append(recips, Recipient{CustomerID: id, Channel: domain.ChannelEmail, To: email, FirstName: first, City: city})
+			recips = append(recips, Recipient{CustomerID: id, Channel: domain.ChannelEmail, To: email, FirstName: first, City: city, Language: lang})
 		}
 	}
 	rows.Close()

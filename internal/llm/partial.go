@@ -12,42 +12,66 @@ import (
 // Yarim kalmis bir kacis dizisi ya da UTF-8 karakteri metne eklenmez; boylece
 // her cagrinin sonucu nihai metnin onekidir. String olmayan ve ic ice degerler
 // atlanir. Bozuk girdide o ana kadar cozulebilen doner; panik yoktur.
-func PartialStrings(prefix string) map[string]string {
+func PartialStrings(prefix string) map[string]string { return partialObject(prefix, 0) }
+
+// PartialNested PartialStrings gibidir ama bir duzey ic ice nesneye girer ve
+// alanlari "dis.ic" yoluyla doner: {"tr":{"sms_body":"Mer -> tr.sms_body (D66).
+func PartialNested(prefix string) map[string]string { return partialObject(prefix, 1) }
+
+func partialObject(prefix string, depth int) map[string]string {
 	out := map[string]string{}
 	p := &partial{s: prefix}
 	p.ws()
-	if !p.eat('{') {
-		return out
+	if p.eat('{') {
+		p.object(out, "", depth)
 	}
+	return out
+}
+
+// object '{' sonrasini okur ve string alanlari out'a path+anahtar olarak yazar;
+// depth > 0 ise ic ice nesnelere de girer. Nesne kapandiysa true doner.
+func (p *partial) object(out map[string]string, path string, depth int) bool {
 	for {
 		p.ws()
-		if p.done() || p.peek() == '}' {
-			return out
+		if p.done() {
+			return false
+		}
+		if p.peek() == '}' {
+			p.i++
+			return true
 		}
 		key, complete := p.str()
 		if !complete {
-			return out
+			return false
 		}
 		p.ws()
 		if !p.eat(':') {
-			return out
+			return false
 		}
 		p.ws()
 		if p.done() {
-			return out
+			return false
 		}
-		if p.peek() == '"' {
+		switch {
+		case p.peek() == '"':
 			val, complete := p.str()
-			out[key] = val
+			out[path+key] = val
 			if !complete {
-				return out
+				return false
 			}
-		} else if !p.skip() {
-			return out
+		case p.peek() == '{' && depth > 0:
+			p.i++
+			if !p.object(out, path+key+".", depth-1) {
+				return false
+			}
+		default:
+			if !p.skip() {
+				return false
+			}
 		}
 		p.ws()
 		if !p.eat(',') {
-			return out
+			return p.eat('}')
 		}
 	}
 }

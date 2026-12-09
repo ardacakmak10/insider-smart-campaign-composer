@@ -5,7 +5,7 @@ import { ApiError } from '../api/client'
 import AudienceBox from '../components/campaign/AudienceBox.vue'
 import BriefBox from '../components/campaign/BriefBox.vue'
 import ChannelPicker from '../components/campaign/ChannelPicker.vue'
-import ContentEditor, { type ContentField, type ContentValues } from '../components/campaign/ContentEditor.vue'
+import ContentEditor from '../components/campaign/ContentEditor.vue'
 import EventLog from '../components/campaign/EventLog.vue'
 import SegmentPanel from '../components/campaign/SegmentPanel.vue'
 import SendDashboard from '../components/campaign/SendDashboard.vue'
@@ -15,7 +15,7 @@ import { errorText, t } from '../i18n'
 import { canEdit } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
-import { type EditFields, missingContent, useComposerStore } from '../stores/composer'
+import { type ContentPath, type EditFields, fieldValue, languages, missingContent, parsePath, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
 import { useDashboardStore } from '../stores/dashboard'
 
@@ -30,7 +30,8 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const loadFailed = ref(false)
 // Kullanicinin kaydetmedigi degisiklikler; kaydedilince bosalir.
-const edits = reactive<Partial<ContentValues> & { name?: string }>({})
+// Icerik anahtarlari dil onekli yoldur: tr.sms_body (D66).
+const edits = reactive<Partial<Record<ContentPath, string>> & { name?: string }>({})
 
 const c = computed(() => composer.campaign)
 const user = computed(() => auth.user)
@@ -41,7 +42,7 @@ const editable = computed(
 const unmapped = computed(() => c.value?.unmapped ?? [])
 const hasSegment = computed(() => c.value?.segment != null)
 const dirty = computed(() => Object.keys(edits).length > 0)
-const hasContent = computed(() => !!c.value && (c.value.sms_body !== null || c.value.email_subject !== null || c.value.email_body !== null))
+const hasContent = computed(() => !!c.value && !!c.value.contents?.length)
 const sendStates = ['approved', 'scheduled', 'sending', 'paused', 'stopped', 'completed']
 // Durdurma ya da tamamlanma zamani son ilgili olaydan okunur.
 const endedAt = computed(() => {
@@ -50,10 +51,18 @@ const endedAt = computed(() => {
   return [...events.value].reverse().find((e) => e.type === st)?.created_at ?? null
 })
 
-const values = computed<ContentValues>(() => {
-  const out = { ...composer.live }
-  if (!streaming.value) for (const [k, v] of Object.entries(edits)) if (k !== 'name') out[k as ContentField] = v as string
+const values = computed<Partial<Record<string, string | null>>>(() => {
+  const out: Partial<Record<string, string | null>> = { ...composer.live }
+  if (!streaming.value) for (const [k, v] of Object.entries(edits)) if (k !== 'name') out[k] = v as string
   return out
+})
+
+// Kitleden dusen dilin kaydedilmemis duzenlemesi atilir; kalsa her kayit 422 alirdi.
+watch(() => (c.value ? languages(c.value) : []), (langs) => {
+  for (const k of Object.keys(edits)) {
+    const p = parsePath(k)
+    if (p && !langs.includes(p[0])) delete edits[k as ContentPath]
+  }
 })
 
 // Brief kutusundaki metin; kampanya yuklenince ya da degisince ondan okunur.
@@ -114,7 +123,13 @@ async function run(fn: () => Promise<unknown>) {
 // render_too_long ve audience_empty'de hangi alan ya da kanal oldugu eklenir.
 function describe(e: unknown): string {
   if (e instanceof ApiError && e.code === 'render_too_long') {
-    const parts = Object.entries(e.fields).map(([f, v]) => `${t(`composer.content.${f}`)}: ${v}`)
+    // Alan yolu dil onekli gelir (tr.sms_body); iki dilde etikete dil de eklenir.
+    const many = !!c.value && languages(c.value).length > 1
+    const parts = Object.entries(e.fields).map(([f, v]) => {
+      const [lang, field] = f.includes('.') ? f.split('.') : ['', f]
+      const label = t(`composer.content.${field}`)
+      return `${many && lang ? `${label} (${t(`composer.content.languages.${lang}`)})` : label}: ${v}`
+    })
     return parts.length ? `${errorText(e)} (${parts.join(', ')})` : errorText(e)
   }
   if (e instanceof ApiError && e.code === 'audience_empty') {
@@ -220,10 +235,13 @@ function autosave() {
 
 // edit, kayitli degerden farkli olani duzenleme sayar; ayni degere donen alan
 // duzenlemeden cikar (degismeyen kayit onay bekleyen kampanyayi taslaga cekmesin).
-function edit(field: ContentField | 'name', value: string) {
-  const stored = c.value?.[field] ?? ''
-  if (value === stored) delete edits[field]
-  else edits[field] = value
+function edit(field: string, value: string) {
+  const p = parsePath(field)
+  if (field !== 'name' && !p) return
+  const key = field as ContentPath | 'name'
+  const stored = (c.value && (p ? fieldValue(c.value, p[0], p[1]) : c.value.name)) ?? ''
+  if (value === stored) delete edits[key]
+  else edits[key] = value
 }
 
 const start = (scheduledAt?: string) => run(() => composer.start(scheduledAt))
@@ -344,6 +362,8 @@ onMounted(async () => {
           </p>
           <ContentEditor
             :channels="c.channels"
+            :languages="languages(c)"
+            :counts="c.audience?.channels ?? null"
             :values="values"
             :max="c.placeholder_max"
             :readonly="!editable || streaming || busy"

@@ -146,6 +146,16 @@ V=$(field "$r" version)
 # Tek hesap: yazan kisi kendi kampanyasini onaylar (D64).
 r=$(api "$AYSE" POST "/campaigns/$CID/approve" "{\"version\":$V}")
 case "$r" in *'"status":"approved"'*200) pass "ayse kendi kampanyasini onayladi (200)" ;; *) fail "onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
+# Dile gore icerik (D66): en dilli alicinin SMS'i en satirinin metniyle yazilir. Metin
+# placeholder'la basladigi icin ilk placeholder'a kadarki kisim karsilastirilir.
+set -- $(sql "SELECT count(*), count(*) FILTER (WHERE left(d.rendered_body, length(split_part(en.sms_body, '{{', 1))) = split_part(en.sms_body, '{{', 1)),
+                     bool_and(split_part(en.sms_body, '{{', 1) <> split_part(trc.sms_body, '{{', 1))
+              FROM deliveries d JOIN customers cu ON cu.id = d.customer_id
+              JOIN campaign_contents en ON en.campaign_id = d.campaign_id AND en.language = 'en' AND en.variant = 'A'
+              JOIN campaign_contents trc ON trc.campaign_id = d.campaign_id AND trc.language = 'tr' AND trc.variant = 'A'
+              WHERE d.campaign_id = $CID AND d.channel = 'sms' AND cu.language = 'en'" | tr '|' ' ')
+[ "${1:-0}" -gt 0 ] && [ "$1" = "${2:-}" ] && [ "${3:-}" = t ] \
+  && pass "en dilli $1 alici SMS'i ingilizce metinle aldi" || fail "dile gore icerik: en=${1:-0} eslesen=${2:-} farkli=${3:-}"
 # --- gonderim (plan 06) ---
 # Seed'in onay bekleyen iki kampanyasi da ayse'nin: ilki gonderilip biter,
 # ikincisi zamanlanip hemen durdurulur.

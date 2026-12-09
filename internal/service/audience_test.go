@@ -43,9 +43,24 @@ func TestAudienceService_OnlySelectedChannels(t *testing.T) {
 	assert.Positive(t, sms.ExcludedNoConsent)
 	assert.Equal(t, 300, sms.Eligible+sms.ExcludedNoConsent, "seed'deki herkes 18 yasindan buyuk")
 
+	assert.Equal(t, []string{"tr", "en"}, aud.Languages, "seed has tr and en speakers")
+	assert.Equal(t, sms.Eligible, sms.ByLanguage["tr"]+sms.ByLanguage["en"])
+
 	aud, err = svc.Count(context.Background(), v, []string{"email", "sms"})
 	require.NoError(t, err)
 	assert.Len(t, aud.Channels, 2)
+
+	en, errs := segment.Parse([]byte(`{"conditions":[{"kind":"attribute","field":"language","op":"eq","value":"en"}]}`))
+	require.Empty(t, errs)
+	aud, err = svc.Count(context.Background(), en, []string{"sms"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"en"}, aud.Languages)
+
+	none, errs := segment.Parse([]byte(`{"conditions":[{"kind":"attribute","field":"age","op":"gte","value":99}]}`))
+	require.Empty(t, errs)
+	aud, err = svc.Count(context.Background(), none, []string{"sms"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"tr"}, aud.Languages, "empty audience needs tr")
 
 	for _, chans := range [][]string{{"fax"}, {"sms", "fax"}, {}, nil} {
 		_, err = svc.Count(context.Background(), v, chans)

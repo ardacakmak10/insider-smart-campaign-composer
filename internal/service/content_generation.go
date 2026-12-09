@@ -21,7 +21,7 @@ const (
 )
 
 // ContentEvent icerik uretimi sirasinda istemciye giden olaydir.
-//   - field: Field alaninin o ana kadarki metni (Text).
+//   - field: Field alaninin o ana kadarki metni (Text). Field dil oneklidir: tr.sms_body (D66).
 //   - retrying: ikinci deneme basliyor; Code "invalid" ya da "max_tokens".
 //     Istemci alanlari bosaltir, yeni field olaylari bastan gelir.
 //   - done: Valid ve gecersizse Errors. Version, kampanya kaydedildikten
@@ -41,17 +41,20 @@ type ContentEvent struct {
 }
 
 // ContentInput icerik uretiminin girdisidir. Lengths limit kontrolu icindir (D20).
+// Languages metnin yazilacagi dillerdir; bos ise tr (D66).
 type ContentInput struct {
 	Brief              string
 	SegmentDescription string
 	Channels           []string
+	Languages          []string
 	Lengths            content.Lengths
 }
 
 // ContentOutcome icerik uretiminin sonucudur. Errors doluysa icerik gecersiz
 // olarak kaydedilir ve editor duzeltir (D16). Attempts her durumda doludur.
+// Contents dil basina metinlerdir; Errors'un yollari dil oneklidir.
 type ContentOutcome struct {
-	Content  content.Content
+	Contents map[string]content.Content
 	Errors   []content.FieldError
 	Attempts []llm.Attempt
 }
@@ -78,8 +81,12 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 		return out, err
 	}
 
+	langs := in.Languages
+	if len(langs) == 0 {
+		langs = []string{domain.LanguageTR}
+	}
 	req := llm.ContentRequest{
-		Brief: in.Brief, SegmentDescription: in.SegmentDescription, Channels: in.Channels,
+		Brief: in.Brief, SegmentDescription: in.SegmentDescription, Channels: in.Channels, Languages: langs,
 		Lengths: in.Lengths, MaxTokens: contentMaxTokens,
 	}
 	retried, repaired := false, false
@@ -112,11 +119,12 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 			continue
 		}
 
-		c, errs := content.Parse([]byte(resp.Raw), in.Channels)
+		// Bir dilin hatasi tum ciktiyi gecersiz sayar; onarim butun dilleri yeniden ister (D16).
+		cs, errs := content.ParseLangs([]byte(resp.Raw), in.Channels, langs)
 		if len(errs) == 0 {
-			errs = content.Validate(c, in.Channels, in.Lengths)
+			errs = content.ValidateLangs(cs, in.Channels, langs, in.Lengths)
 		}
-		out.Content = c
+		out.Contents = cs
 		if len(errs) == 0 {
 			att.ValidationStatus = llm.StatusValid
 			out.Attempts = append(out.Attempts, att)
@@ -133,7 +141,7 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 			return out, nil
 		}
 		repaired = true
-		req.Repair = &llm.Repair{PreviousOutput: resp.Raw, Errors: contentErrorLines(errs)}
+		req.Repair = &llm.Repair{PreviousOutput: resp.Raw, Errors: contentErrorLines(errs, langs)}
 		emit(ContentEvent{Type: EventRetrying, Code: "invalid"})
 	}
 }
@@ -143,19 +151,38 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 func (g *ContentGenerator) call(ctx context.Context, req llm.ContentRequest, n int, emit func(ContentEvent)) (llm.Attempt, llm.Response, error) {
 	att := newAttempt(g.client, llm.KindContent, n, llm.ContentPromptVersion, map[string]any{
 		"brief": req.Brief, "segment_description": req.SegmentDescription, "channels": req.Channels,
+		"languages":  req.Languages,
 		"lengths":    map[string]int{"first_name": req.Lengths.FirstName, "city": req.Lengths.City},
 		"max_tokens": req.MaxTokens, "repair": req.Repair != nil,
 	})
-	fields := content.Fields(req.Channels)
+	// Izlenen yollar: tek dilde duz anahtar (sms_body), cok dilde ic ice (tr.sms_body).
+	// Olayin alani her zaman dil oneklidir.
+	single := len(req.Languages) == 1
+	type watched struct{ key, path string }
+	var fields []watched
+	for _, lang := range req.Languages {
+		for _, f := range content.Fields(req.Channels) {
+			key := lang + "." + f
+			if single {
+				key = f
+			}
+			fields = append(fields, watched{key: key, path: lang + "." + f})
+		}
+	}
 	sent := map[string]string{}
 	var buf strings.Builder
 	onText := func(chunk string) {
 		buf.WriteString(chunk)
-		partial := llm.PartialStrings(buf.String())
+		var partial map[string]string
+		if single {
+			partial = llm.PartialStrings(buf.String())
+		} else {
+			partial = llm.PartialNested(buf.String())
+		}
 		for _, f := range fields {
-			if v, ok := partial[f]; ok && v != sent[f] {
-				sent[f] = v
-				emit(ContentEvent{Type: EventField, Field: f, Text: v})
+			if v, ok := partial[f.key]; ok && v != sent[f.path] {
+				sent[f.path] = v
+				emit(ContentEvent{Type: EventField, Field: f.path, Text: v})
 			}
 		}
 	}
@@ -185,10 +212,16 @@ func validateChannels(channels []string) error {
 	return nil
 }
 
-func contentErrorLines(errs []content.FieldError) []string {
+// contentErrorLines onarim mesajinin hata satirlaridir. Tek dilde cikti duz
+// oldugu icin yol dil onekisiz yazilir (sms_body), cok dilde onekli (en.sms_body).
+func contentErrorLines(errs []content.FieldError, langs []string) []string {
 	out := make([]string, len(errs))
 	for i, e := range errs {
-		out[i] = e.Field + ": " + e.Message
+		field := e.Field
+		if len(langs) == 1 {
+			field = strings.TrimPrefix(field, langs[0]+".")
+		}
+		out[i] = field + ": " + e.Message
 	}
 	return out
 }

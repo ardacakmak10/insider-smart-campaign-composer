@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
@@ -114,8 +115,8 @@ func TestFlow_DemoBriefs(t *testing.T) {
 		cj := a.ready(t, ayse, "normal", "sms", "email")
 		assert.False(t, isNull(cj.Segment))
 		assert.True(t, isNull(cj.ContentErrors))
-		assert.NotNil(t, cj.SMSBody)
-		assert.NotNil(t, cj.EmailBody)
+		assert.NotNil(t, trJSON(cj).SMSBody)
+		assert.NotNil(t, trJSON(cj).EmailBody)
 	})
 
 	t.Run("vip", func(t *testing.T) {
@@ -182,11 +183,32 @@ func TestFlow_ChannelRules(t *testing.T) {
 	_, evs, _ := a.streamContent(t, ayse, sms)
 	for _, ev := range evs {
 		if ev.Event == "field" {
-			assert.Equal(t, "sms_body", ev.Data["field"])
+			assert.Contains(t, []any{"tr.sms_body", "en.sms_body"}, ev.Data["field"], "only the selected channel, in every audience language")
 		}
 	}
 	got := decodeCampaign(t, a.call(t, ayse, http.MethodGet, path(sms.ID, ""), nil))
-	assert.Nil(t, got.EmailBody)
+	assert.Nil(t, trJSON(got).EmailBody)
+}
+
+// Dile gore icerik (D66): demo kitlesinde tr ve en var; iki dilin metni de yazilir,
+// PATCH bir dilin metnini degistirir.
+func TestCampaignJSON_HasContentsAndLanguages(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.ready(t, ayse, "normal", "sms")
+	require.NotNil(t, cj.Audience)
+	assert.Equal(t, []string{"tr", "en"}, cj.Audience.Languages)
+	sms := cj.Audience.Channels["sms"]
+	assert.Equal(t, sms.Eligible, sms.ByLanguage["tr"]+sms.ByLanguage["en"])
+	require.Len(t, cj.Contents, 2)
+	assert.Equal(t, "tr", cj.Contents[0].Language)
+	assert.Equal(t, "en", cj.Contents[1].Language)
+	assert.True(t, strings.HasPrefix(*cj.Contents[1].SMSBody, "Hi "))
+
+	got := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version,
+		"contents": []map[string]any{{"language": "en", "sms_body": "Hello {{first_name}}"}}}))
+	assert.Equal(t, "Hello {{first_name}}", *got.Contents[1].SMSBody)
+	assert.Equal(t, *cj.Contents[0].SMSBody, *got.Contents[0].SMSBody)
 }
 
 func TestFlow_Staleness(t *testing.T) {
@@ -243,7 +265,7 @@ func TestFlow_ApprovedContentLocked(t *testing.T) {
 	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
 	cj := a.submitted(t, ayse)
 	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
-	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "sms_body": "degisti"}), 409, "invalid_state")
+	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "contents": []map[string]any{{"language": "tr", "sms_body": "degisti"}}}), 409, "invalid_state")
 	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/segment"), ver(cj)), 409, "invalid_state")
 }
 
@@ -273,7 +295,7 @@ func TestFlow_DecideNeedsTheReviewedVersion(t *testing.T) {
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/approve"), map[string]any{}), 422, "validation_error")
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/reject"), map[string]string{"reason": "r"}), 422, "validation_error")
 
-	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(reviewed.ID, ""), map[string]any{"version": reviewed.Version, "sms_body": "yeni metin"}))
+	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(reviewed.ID, ""), map[string]any{"version": reviewed.Version, "contents": []map[string]any{{"language": "tr", "sms_body": "yeni metin"}}}))
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(reviewed)), 409, "version_conflict")
 	assert.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code)

@@ -272,10 +272,69 @@ func TestClient_ModeAndModel(t *testing.T) {
 	}
 }
 
-func keys(m map[string]string) []string {
+func keys[V any](m map[string]V) []string {
 	var out []string
 	for k := range m {
 		out = append(out, k)
 	}
 	return out
+}
+
+func TestStreamContent_TwoLanguages(t *testing.T) {
+	for name, c := range map[string]llm.Client{"demo": fake.Demo(0), "scenario": fake.New(fake.Valid)} {
+		r := llm.ContentRequest{Brief: briefByID(t, "normal"), Channels: both, Languages: []string{"tr", "en"}}
+		resp, err := c.StreamContent(context.Background(), r, func(string) {})
+		require.NoError(t, err, name)
+		var top map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal([]byte(resp.Raw), &top), name)
+		assert.ElementsMatch(t, []string{"tr", "en"}, keys(top), name)
+		cs, errs := content.ParseLangs([]byte(resp.Raw), both, []string{"tr", "en"})
+		require.Empty(t, errs, name)
+		assert.Empty(t, content.ValidateLangs(cs, both, []string{"tr", "en"}, content.Lengths{}), name)
+		assert.True(t, strings.HasPrefix(cs["en"].SMSBody, "Hi "), name)
+		assert.True(t, strings.HasPrefix(cs["tr"].SMSBody, "Merhaba "), name)
+	}
+}
+
+func TestStreamContent_EnglishOnly(t *testing.T) {
+	r := llm.ContentRequest{Brief: briefByID(t, "normal"), Channels: []string{"sms"}, Languages: []string{"en"}}
+	resp, err := fake.Demo(0).StreamContent(context.Background(), r, func(string) {})
+	require.NoError(t, err)
+	var m map[string]string
+	require.NoError(t, json.Unmarshal([]byte(resp.Raw), &m))
+	assert.Equal(t, []string{"sms_body"}, keys(m), "single language stays flat")
+	assert.True(t, strings.HasPrefix(m["sms_body"], "Hi "))
+}
+
+// The request's language slice belongs to the caller; the fake must not write into it.
+func TestStreamContent_DoesNotWriteCallerLanguages(t *testing.T) {
+	backing := []string{"en", "x"}
+	r := llm.ContentRequest{Brief: briefByID(t, "normal"), Channels: []string{"sms"}, Languages: backing[:0]}
+	_, err := fake.Demo(0).StreamContent(context.Background(), r, func(string) {})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"en", "x"}, backing)
+}
+
+// Every scripted content answer has an English text with the same fields.
+func TestScenarios_HaveEnglishContent(t *testing.T) {
+	for _, s := range []fake.Scenario{fake.Valid, fake.OverLimit, fake.Repair} {
+		for _, repair := range []bool{false, true} {
+			r := llm.ContentRequest{Brief: "b", Channels: both, Languages: []string{"en"}}
+			if repair {
+				r.Repair = &llm.Repair{}
+			}
+			c := fake.New(s)
+			if repair {
+				_, _ = c.StreamContent(context.Background(), llm.ContentRequest{Brief: "b", Channels: both}, func(string) {})
+			}
+			resp, err := c.StreamContent(context.Background(), r, func(string) {})
+			require.NoError(t, err)
+			var m map[string]string
+			require.NoError(t, json.Unmarshal([]byte(resp.Raw), &m))
+			for _, f := range content.Fields(both) {
+				assert.NotEmpty(t, m[f], "%s %s", s, f)
+				assert.False(t, strings.HasPrefix(m[f], "Merhaba"), "%s %s is English", s, f)
+			}
+		}
+	}
 }

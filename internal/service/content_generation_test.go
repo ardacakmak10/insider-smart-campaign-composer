@@ -60,10 +60,10 @@ func TestContent_ValidStream(t *testing.T) {
 	assert.Equal(t, []string{"field", "done"}, evs.types())
 	assert.True(t, evs[len(evs)-1].Valid)
 	assert.Empty(t, out.Errors)
-	assert.Equal(t, out.Content.SMSBody, evs.lastText("sms_body"))
-	assert.Equal(t, out.Content.EmailSubject, evs.lastText("email_subject"))
-	assert.Equal(t, out.Content.EmailBody, evs.lastText("email_body"))
-	assert.NotEmpty(t, out.Content.EmailBody)
+	assert.Equal(t, out.Contents["tr"].SMSBody, evs.lastText("tr.sms_body"))
+	assert.Equal(t, out.Contents["tr"].EmailSubject, evs.lastText("tr.email_subject"))
+	assert.Equal(t, out.Contents["tr"].EmailBody, evs.lastText("tr.email_body"))
+	assert.NotEmpty(t, out.Contents["tr"].EmailBody)
 
 	// A field event is sent only when the field's text changed.
 	seen := map[string]string{}
@@ -89,10 +89,10 @@ func TestContent_OnlySelectedChannelFields(t *testing.T) {
 	require.NoError(t, err)
 	for _, ev := range evs {
 		if ev.Type == "field" {
-			assert.Equal(t, "sms_body", ev.Field)
+			assert.Equal(t, "tr.sms_body", ev.Field)
 		}
 	}
-	assert.Empty(t, out.Content.EmailBody)
+	assert.Empty(t, out.Contents["tr"].EmailBody)
 }
 
 func TestContent_RepairEmitsRetrying(t *testing.T) {
@@ -105,7 +105,7 @@ func TestContent_RepairEmitsRetrying(t *testing.T) {
 	require.NotNil(t, c.content[1].Repair)
 	assert.Contains(t, c.content[1].Repair.Errors[0], "sms_body: ")
 	assert.Equal(t, []string{llm.StatusInvalid, llm.StatusValid}, statuses(out.Attempts))
-	assert.NotContains(t, out.Content.SMSBody, "vip_level")
+	assert.NotContains(t, out.Contents["tr"].SMSBody, "vip_level")
 }
 
 func TestContent_OverLimitTwice_SavedWithErrors(t *testing.T) {
@@ -117,9 +117,9 @@ func TestContent_OverLimitTwice_SavedWithErrors(t *testing.T) {
 	assert.Equal(t, "done", last.Type)
 	assert.False(t, last.Valid)
 	require.Len(t, last.Errors, 1)
-	assert.Equal(t, content.FieldError{Field: "sms_body", Code: content.CodeTooLong}, content.FieldError{Field: last.Errors[0].Field, Code: last.Errors[0].Code})
+	assert.Equal(t, content.FieldError{Field: "tr.sms_body", Code: content.CodeTooLong}, content.FieldError{Field: last.Errors[0].Field, Code: last.Errors[0].Code})
 	assert.Equal(t, last.Errors, out.Errors)
-	assert.NotEmpty(t, out.Content.SMSBody, "the last attempt is kept for the editor to fix")
+	assert.NotEmpty(t, out.Contents["tr"].SMSBody, "the last attempt is kept for the editor to fix")
 }
 
 func TestContent_RefusalAfterFields(t *testing.T) {
