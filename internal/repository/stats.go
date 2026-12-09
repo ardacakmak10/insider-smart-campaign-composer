@@ -41,7 +41,9 @@ type Stats struct {
 	// Counts deliveries durumu -> satir sayisi; olmayan durum anahtar olarak yer almaz.
 	Counts map[string]int
 	// Retrying attempts > 0 olan pending satirlardir.
-	Retrying     int
+	Retrying int
+	// ByVariant varyant -> durum -> satir sayisi (D67).
+	ByVariant    map[string]map[string]int
 	Channels     []ChannelStats
 	RecentErrors []RecentError
 }
@@ -57,7 +59,7 @@ type statsStore struct{ pool *pgxpool.Pool }
 func NewStatsStore(pool *pgxpool.Pool) StatsStore { return &statsStore{pool: pool} }
 
 func (s *statsStore) Stats(ctx context.Context, campaignID int64, channels []string, now time.Time) (Stats, error) {
-	out := Stats{Counts: map[string]int{}}
+	out := Stats{Counts: map[string]int{}, ByVariant: map[string]map[string]int{}}
 	if err := s.counts(ctx, campaignID, &out); err != nil {
 		return Stats{}, err
 	}
@@ -72,22 +74,26 @@ func (s *statsStore) Stats(ctx context.Context, campaignID int64, channels []str
 }
 
 func (s *statsStore) counts(ctx context.Context, campaignID int64, out *Stats) error {
-	rows, err := s.pool.Query(ctx, `SELECT status, count(*), count(*) FILTER (WHERE attempts > 0)
-		FROM deliveries WHERE campaign_id = $1 GROUP BY status`, campaignID)
+	rows, err := s.pool.Query(ctx, `SELECT variant, status, count(*), count(*) FILTER (WHERE attempts > 0)
+		FROM deliveries WHERE campaign_id = $1 GROUP BY variant, status`, campaignID)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var status string
+		var variant, status string
 		var n, retried int
-		if err := rows.Scan(&status, &n, &retried); err != nil {
+		if err := rows.Scan(&variant, &status, &n, &retried); err != nil {
 			return err
 		}
-		out.Counts[status] = n
+		out.Counts[status] += n
 		if status == "pending" {
-			out.Retrying = retried
+			out.Retrying += retried
 		}
+		if out.ByVariant[variant] == nil {
+			out.ByVariant[variant] = map[string]int{}
+		}
+		out.ByVariant[variant][status] = n
 	}
 	return rows.Err()
 }

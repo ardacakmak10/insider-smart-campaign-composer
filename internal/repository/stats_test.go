@@ -98,3 +98,21 @@ func TestStats_RecentErrorsNewestFirst(t *testing.T) {
 	assert.True(t, e.At.Equal(t0.Add(time.Second)))
 	assert.Equal(t, "http_400", st.RecentErrors[1].Code)
 }
+
+// Varyant x durum sayimi (D67).
+func TestStats_ByVariant(t *testing.T) {
+	pool := migratedDB(t)
+	_, c := sending(t, pool, 5)
+	setRow(t, pool, c.ID, 0, `status = 'sent', sent_at = $3`, t0)
+	setRow(t, pool, c.ID, 1, `status = 'failed'`)
+	setRow(t, pool, c.ID, 2, `variant = 'B', status = 'sent', sent_at = $3`, t0)
+	setRow(t, pool, c.ID, 3, `variant = 'B'`)
+
+	st, err := repository.NewStatsStore(pool).Stats(context.Background(), c.ID, []string{"sms"}, t0)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]map[string]int{
+		"A": {"sent": 1, "failed": 1, "pending": 1},
+		"B": {"sent": 1, "pending": 1},
+	}, st.ByVariant)
+	assert.Equal(t, map[string]int{"sent": 2, "failed": 1, "pending": 2}, st.Counts)
+}

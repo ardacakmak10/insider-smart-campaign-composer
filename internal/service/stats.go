@@ -42,6 +42,14 @@ func (s *StatsService) Get(ctx context.Context, id int64) (domain.CampaignStats,
 		InFlight: st.Counts["in_flight"], Failed: st.Counts["failed"],
 		SkippedNoConsent: st.Counts["skipped_no_consent"], Cancelled: st.Counts["cancelled"],
 		Channels: make([]domain.ChannelStats, 0, len(st.Channels)), RecentErrors: make([]domain.RecentError, 0, len(st.RecentErrors)),
+		ByVariant: []domain.VariantStats{},
+	}
+	if c.ABTest {
+		for _, v := range c.Variants() {
+			n := st.ByVariant[v]
+			out.ByVariant = append(out.ByVariant, domain.VariantStats{Variant: v, Sent: n["sent"], Failed: n["failed"],
+				Queued: n["pending"] + n["in_flight"]})
+		}
 	}
 	if out.EndedAt == nil {
 		out.EndedAt = c.StoppedAt

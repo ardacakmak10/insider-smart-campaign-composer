@@ -116,3 +116,35 @@ func TestStats_AverageUsesFractionalElapsed(t *testing.T) {
 	require.NoError(t, err)
 	assert.InDelta(t, 2.0, got.Channels[0].AvgPerSec, 1e-9, "3 sent over 1.5 s")
 }
+
+// A/B acikken varyant tablosu A, B sirasiyla gelir; Queued gonderilmemis (pending + in_flight) satirlardir (D67).
+func TestStats_ByVariant(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.started(t)
+	c = e.setState(t, c, func(c *domain.Campaign) { c.ABTest = true })
+	ctx := context.Background()
+	_, err := e.pool.Exec(ctx, `UPDATE deliveries SET variant = 'B' WHERE campaign_id = $1 AND id IN (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 2)`, c.ID)
+	require.NoError(t, err)
+	_, err = e.pool.Exec(ctx, `UPDATE deliveries SET status = 'failed' WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 AND variant = 'B' ORDER BY id LIMIT 1)`, c.ID)
+	require.NoError(t, err)
+	var total int
+	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM deliveries WHERE campaign_id = $1`, c.ID).Scan(&total))
+
+	st, err := e.stats().Get(ctx, c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []domain.VariantStats{
+		{Variant: "A", Queued: total - 2},
+		{Variant: "B", Failed: 1, Queued: 1},
+	}, st.ByVariant)
+}
+
+func TestStats_ByVariantEmptyWhenABOff(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.started(t)
+	st, err := e.stats().Get(context.Background(), c.ID)
+	require.NoError(t, err)
+	assert.NotNil(t, st.ByVariant)
+	assert.Empty(t, st.ByVariant)
+}
