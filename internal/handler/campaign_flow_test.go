@@ -300,3 +300,27 @@ func TestFlow_DecideNeedsTheReviewedVersion(t *testing.T) {
 	assertError(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(reviewed)), 409, "version_conflict")
 	assert.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code)
 }
+
+// A/B (D67): PATCH ab_test'i ve contents[].variant'i okur; bilinmeyen varyant 422.
+func TestPatch_ContentVariant(t *testing.T) {
+	a := newApp(t, fake.Demo(0), 0)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.ready(t, ayse, "normal", "sms")
+
+	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version,
+		"contents": []map[string]any{{"language": "tr", "variant": "B", "sms_body": "B"}}}), 422, "validation_error")
+	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "ab_test": true,
+		"contents": []map[string]any{{"language": "tr", "variant": "X", "sms_body": "B"}}}), 422, "validation_error")
+
+	got := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "ab_test": true,
+		"contents": []map[string]any{{"language": "tr", "variant": "B", "sms_body": "Son {{first_name}}"}}}))
+	assert.True(t, got.ABTest)
+	var b *contentJSON
+	for i := range got.Contents {
+		if got.Contents[i].Language == "tr" && got.Contents[i].Variant == "B" {
+			b = &got.Contents[i]
+		}
+	}
+	require.NotNil(t, b)
+	assert.Equal(t, "Son {{first_name}}", *b.SMSBody)
+}

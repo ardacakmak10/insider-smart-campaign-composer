@@ -146,8 +146,10 @@ func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
 		Name     *string   `json:"name"`
 		Brief    *string   `json:"brief"`
 		Channels *[]string `json:"channels"`
+		ABTest   *bool     `json:"ab_test"`
 		Contents []struct {
 			Language     string  `json:"language"`
+			Variant      string  `json:"variant"`
 			SMSBody      *string `json:"sms_body"`
 			EmailSubject *string `json:"email_subject"`
 			EmailBody    *string `json:"email_body"`
@@ -161,7 +163,7 @@ func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
 			map[string]string{"version": "zorunlu"})
 		return
 	}
-	ei := service.EditInput{Version: *in.Version, Name: in.Name, Brief: in.Brief}
+	ei := service.EditInput{Version: *in.Version, Name: in.Name, Brief: in.Brief, ABTest: in.ABTest}
 	for _, ce := range in.Contents {
 		ei.Contents = append(ei.Contents, service.ContentEdit(ce))
 	}

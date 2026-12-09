@@ -121,11 +121,13 @@ type campaignJSON struct {
 	Contents       []contentJSON   `json:"contents"`
 	ContentErrors  json.RawMessage `json:"content_errors"`
 	ContentStale   bool            `json:"content_stale"`
+	ABTest         bool            `json:"ab_test"`
 	PlaceholderMax map[string]int  `json:"placeholder_max"`
 }
 
 type contentJSON struct {
 	Language  string  `json:"language"`
+	Variant   string  `json:"variant"`
 	SMSBody   *string `json:"sms_body"`
 	EmailBody *string `json:"email_body"`
 }
