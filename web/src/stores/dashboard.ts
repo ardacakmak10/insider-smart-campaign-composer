@@ -41,6 +41,16 @@ export interface CampaignStats {
   cancelled: number
   channels: ChannelStats[]
   recent_errors: RecentError[]
+  // by_variant A/B acikken varyant basina sayimdir; kapaliyken bos (D67).
+  by_variant?: VariantStats[]
+}
+
+export interface VariantStats {
+  variant: 'A' | 'B'
+  sent: number
+  failed: number
+  // queued henuz sonuclanmamis (bekleyen ya da yolda) satirlardir.
+  queued: number
 }
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'

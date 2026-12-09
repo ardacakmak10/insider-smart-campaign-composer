@@ -122,3 +122,36 @@ it('shows no language tabs for a single language', () => {
   const w = editor('a')
   expect(w.find('[data-test="lang-tr"]').exists()).toBe(false)
 })
+
+// --- A/B (D67) ---
+function abEditor(ab: boolean, errors: { field: string; code: string; message: string }[] | null = null) {
+  return mount(ContentEditor, {
+    props: {
+      channels: ['sms'], languages: ['tr'], counts: null, ab,
+      values: { 'tr.sms_body': 'A metni', 'tr.B.sms_body': 'B metni' },
+      max: { first_name: 18, city: 10 }, readonly: false, errors,
+    },
+  })
+}
+
+it('shows variant tabs only when A/B is on', () => {
+  expect(abEditor(false).find('[data-test="variant-B"]').exists()).toBe(false)
+  expect(abEditor(true).get('[data-test="variant-B"]').text()).toBe(tr.composer.content.variant.replace('{v}', 'B'))
+})
+
+it('edits the B text under the B path', async () => {
+  const w = abEditor(true)
+  await w.get('[data-test="variant-B"]').trigger('click')
+  const f = w.get('textarea[data-test="field-sms_body"]')
+  expect((f.element as HTMLTextAreaElement).value).toBe('B metni')
+  await f.setValue('Yeni B')
+  expect(w.emitted('update:field')?.[0]).toEqual(['tr.B.sms_body', 'Yeni B'])
+})
+
+it('emits the toggle and marks the variant that has an error', async () => {
+  const w = abEditor(true, [{ field: 'tr.B.sms_body', code: 'too_long', message: 'm' }])
+  expect(w.get('[data-test="variant-B"]').attributes('data-error')).toBe('true')
+  expect(w.get('[data-test="variant-A"]').attributes('data-error')).toBeUndefined()
+  await w.get('input[data-test="ab-toggle"]').setValue(false)
+  expect(w.emitted('update:ab')?.[0]).toEqual([false])
+})

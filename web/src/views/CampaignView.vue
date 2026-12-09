@@ -30,8 +30,9 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const loadFailed = ref(false)
 // Kullanicinin kaydetmedigi degisiklikler; kaydedilince bosalir.
-// Icerik anahtarlari dil onekli yoldur: tr.sms_body (D66).
-const edits = reactive<Partial<Record<ContentPath, string>> & { name?: string }>({})
+// Icerik anahtarlari slot onekli yoldur: tr.sms_body (D66), tr.B.sms_body (D67).
+// ab_test A/B anahtaridir; diger duzenlemeler gibi kaydedilir.
+const edits = reactive<Partial<Record<ContentPath, string>> & { name?: string; ab_test?: boolean }>({})
 
 const c = computed(() => composer.campaign)
 const user = computed(() => auth.user)
@@ -53,9 +54,21 @@ const endedAt = computed(() => {
 
 const values = computed<Partial<Record<string, string | null>>>(() => {
   const out: Partial<Record<string, string | null>> = { ...composer.live }
-  if (!streaming.value) for (const [k, v] of Object.entries(edits)) if (k !== 'name') out[k] = v as string
+  if (!streaming.value) for (const [k, v] of Object.entries(edits)) if (parsePath(k)) out[k] = v as string
   return out
 })
+
+// ab ekrandaki A/B durumudur: kaydedilmemis anahtar kayitliyi gecer.
+const ab = computed(() => edits.ab_test ?? c.value?.ab_test ?? false)
+
+// setAB A/B anahtarini duzenleme sayar; kapatinca kaydedilmemis B duzenlemeleri atilir.
+// Taslakta hemen, onay bekleyende butonla kaydedilir (autosave yalnizca taslakta calisir).
+function setAB(on: boolean) {
+  if (on === (c.value?.ab_test ?? false)) delete edits.ab_test
+  else edits.ab_test = on
+  if (!on) for (const k of Object.keys(edits)) if (parsePath(k)?.[2] === 'B') delete edits[k as ContentPath]
+  autosave()
+}
 
 // Kitleden dusen dilin kaydedilmemis duzenlemesi atilir; kalsa her kayit 422 alirdi.
 watch(() => (c.value ? languages(c.value) : []), (langs) => {
@@ -123,12 +136,14 @@ async function run(fn: () => Promise<unknown>) {
 // render_too_long ve audience_empty'de hangi alan ya da kanal oldugu eklenir.
 function describe(e: unknown): string {
   if (e instanceof ApiError && e.code === 'render_too_long') {
-    // Alan yolu dil onekli gelir (tr.sms_body); iki dilde etikete dil de eklenir.
+    // Alan yolu slot onekli gelir (tr.sms_body, tr.B.sms_body); iki dilde etikete dil,
+    // B'de varyant eklenir: "SMS metni (English, B)".
     const many = !!c.value && languages(c.value).length > 1
     const parts = Object.entries(e.fields).map(([f, v]) => {
-      const [lang, field] = f.includes('.') ? f.split('.') : ['', f]
-      const label = t(`composer.content.${field}`)
-      return `${many && lang ? `${label} (${t(`composer.content.languages.${lang}`)})` : label}: ${v}`
+      const p = parsePath(f)
+      const label = t(`composer.content.${p ? p[1] : f}`)
+      const notes = [many && p ? t(`composer.content.languages.${p[0]}`) : '', p?.[2] === 'B' ? 'B' : ''].filter(Boolean)
+      return `${notes.length ? `${label} (${notes.join(', ')})` : label}: ${v}`
     })
     return parts.length ? `${errorText(e)} (${parts.join(', ')})` : errorText(e)
   }
@@ -239,7 +254,7 @@ function edit(field: string, value: string) {
   const p = parsePath(field)
   if (field !== 'name' && !p) return
   const key = field as ContentPath | 'name'
-  const stored = (c.value && (p ? fieldValue(c.value, p[0], p[1]) : c.value.name)) ?? ''
+  const stored = (c.value && (p ? fieldValue(c.value, p[0], p[1], p[2]) : c.value.name)) ?? ''
   if (value === stored) delete edits[key]
   else edits[key] = value
 }
@@ -365,10 +380,12 @@ onMounted(async () => {
             :languages="languages(c)"
             :counts="c.audience?.channels ?? null"
             :values="values"
+            :ab="ab"
             :max="c.placeholder_max"
             :readonly="!editable || streaming || busy"
             :errors="streaming ? null : c.content_errors"
             @update:field="edit"
+            @update:ab="setAB"
             @commit="autosave"
           />
         </section>

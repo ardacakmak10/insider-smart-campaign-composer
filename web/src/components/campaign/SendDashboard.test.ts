@@ -99,3 +99,17 @@ it('says connecting before the first summary of a stream', () => {
   const w = mountWith(stats(), 'connecting')
   expect(w.get('[data-test="connection"]').text()).toBe(tr.dashboard.connection.connecting)
 })
+
+// --- A/B (D67) ---
+it('shows the variant table only when by_variant has rows', () => {
+  expect(mountWith(stats()).find('[data-test="variant-table"]').exists()).toBe(false)
+  expect(mountWith(stats({ by_variant: [] })).find('[data-test="variant-table"]').exists()).toBe(false)
+  const w = mountWith(stats({ by_variant: [
+    { variant: 'A', sent: 41, failed: 2, queued: 7 },
+    { variant: 'B', sent: 39, failed: 3, queued: 8 },
+  ] }))
+  const rows = w.findAll('[data-test="variant-row"]')
+  expect(rows).toHaveLength(2)
+  expect(rows[1]?.text()).toContain('39')
+  expect(w.get('[data-test="variant-table"]').text()).toContain(tr.dashboard.variants.noWinner)
+})
