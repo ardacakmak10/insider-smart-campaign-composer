@@ -749,3 +749,18 @@ it('names the variant of a too long field', async () => {
   await flushPromises()
   expect(w.get('[role="alert"]').text()).toContain(`${tr.composer.content.sms_body} (B): 170/160`)
 })
+
+// Final review, Important 1: an unsaved A/B toggle with an empty B blocks Onayla before any request.
+it('blocks Onayla on a pending campaign when A/B is switched on and B is empty', async () => {
+  const w = await setup(ayse, { status: 'pending_approval' })
+  await w.get('input[data-test="ab-toggle"]').setValue(true)
+  await flushPromises()
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notGenerated)
+  await w.get('[data-test="variant-B"]').trigger('click')
+  const b = w.get('textarea[data-test="field-sms_body"]')
+  ;(b.element as HTMLTextAreaElement).value = 'Son {{first_name}}'
+  await b.trigger('input')
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
+  expect(methodCalls(w)).toEqual([])
+})

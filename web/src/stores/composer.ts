@@ -54,10 +54,16 @@ export const fieldValue = (c: CampaignView, lang: Language, f: ContentField, v: 
   contentRow(c, lang, v)?.[f] ?? null
 
 // missingContent kitlenin bir dilinde (A/B'de her varyantta) secili kanallarin zorunlu metni bossa true doner.
-export function missingContent(c: CampaignView): boolean {
+// edits verilirse kaydedilmemis durum sayilir: ab_test anahtari ve yola gore metinler kayitliyi gecer.
+export function missingContent(c: CampaignView, edits: Partial<Record<string, unknown>> = {}): boolean {
   const required: ContentField[] = c.channels.flatMap((ch) =>
     ch === 'sms' ? ['sms_body' as const] : ['email_subject' as const, 'email_body' as const])
-  return languages(c).some((lang) => variants(c).some((v) => required.some((f) => !fieldValue(c, lang, f, v))))
+  const eff = typeof edits.ab_test === 'boolean' ? { ...c, ab_test: edits.ab_test } : c
+  const value = (lang: Language, f: ContentField, v: Variant) => {
+    const e = edits[`${slot(lang, v)}.${f}`]
+    return typeof e === 'string' ? e : fieldValue(c, lang, f, v)
+  }
+  return languages(c).some((lang) => variants(eff).some((v) => required.some((f) => !value(lang, f, v))))
 }
 
 // storedValue bir duzenleme anahtarinin kayitli degeridir.

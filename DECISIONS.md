@@ -949,7 +949,9 @@ mock-provider (healthz) → worker
   satırlarını alır (kitleden düşen dilin ve kapalı B'nin satırı girmez); snapshot `ab_test`'i de
   taşır. Onay olayının payload'u A/B açıkken `variants: {"A": n, "B": n}` içerir.
 - **Panel:** `stats.by_variant` A/B kapalıyken boş dizi. "Bekliyor" henüz sonuçlanmamış
-  (bekleyen ya da yolda) satırlardır; ana karttaki "Kuyrukta" ile aynı.
+  (bekleyen ya da yolda, yeniden denenecekler dahil) satırlardır: tablonun üç sütunu varyantın
+  satırlarını toplar. Bu, spec'teki "üstteki `queued` tanımıyla aynı" ifadesinden bilerek
+  sapmadır (üstteki `queued` yeniden denenecekleri ayrı sayar).
 - **Arayüz:** Anahtar diğer düzenlemeler gibi kaydedilir: taslakta hemen, onay bekleyen ya da
   reddedilen kampanyada **Onayla** ile (tek tıkla taslağa dönüp ret gerekçesini silmesin).
 - **Tetikleyen:** Plan 15.

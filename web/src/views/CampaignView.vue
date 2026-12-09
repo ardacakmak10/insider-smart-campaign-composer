@@ -96,7 +96,8 @@ const sendBlock = computed<string | null>(() => {
   if (briefChanged.value) return t('composer.send.briefChanged')
   if (busy.value || streaming.value) return composer.step === 'sending' ? t('composer.send.sending') : t('composer.send.busy')
   if (unmapped.value.length > 0) return t('composer.submit.unmapped', { n: unmapped.value.length })
-  if (!hasSegment.value || missingContent(cp)) return t('composer.send.notGenerated')
+  // Kaydedilmemis A/B anahtari ve metinler de sayilir: bos B'yle Onayla kaydetmeye gitmesin.
+  if (!hasSegment.value || missingContent(cp, edits)) return t('composer.send.notGenerated')
   if (!dirty.value && cp.content_errors?.length) return t('composer.submit.invalid')
   if (cp.content_stale) return t('composer.send.stale')
   return null
