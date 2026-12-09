@@ -42,8 +42,11 @@ const model = "mock"
 type entry struct {
 	JSON   json.RawMessage `json:"json"`
 	JSONEN json.RawMessage `json:"json_en"`
-	Raw    *string         `json:"raw"`
-	Stop   string          `json:"stop"`
+	// JSONB ve JSONENB A/B testindeki B metinleridir; yoksa A metni kullanilir (D67).
+	JSONB   json.RawMessage `json:"json_b"`
+	JSONENB json.RawMessage `json:"json_en_b"`
+	Raw     *string         `json:"raw"`
+	Stop    string          `json:"stop"`
 }
 
 type script struct {
@@ -160,31 +163,55 @@ func text(e entry, cr *llm.ContentRequest) string {
 		_ = json.Compact(&b, e.JSON)
 		return b.String()
 	}
+	// Tek dilde dil nesnesi koktur; cok dilde cikti dil anahtarli ic ice nesnedir (D66).
 	if len(cr.Languages) <= 1 {
 		lang := "tr"
 		if len(cr.Languages) == 1 {
 			lang = cr.Languages[0]
 		}
-		return fields(e, cr.Channels, lang)
+		return langObject(e, cr, lang)
 	}
-	// Cok dilde cikti dil anahtarli ic ice nesnedir (D66).
 	var b strings.Builder
 	b.WriteByte('{')
 	for i, lang := range cr.Languages {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		b.WriteString(quote(lang) + ":" + fields(e, cr.Channels, lang))
+		b.WriteString(quote(lang) + ":" + langObject(e, cr, lang))
 	}
 	b.WriteByte('}')
 	return b.String()
 }
 
-// fields secili kanallarin alanlarini lang dilindeki metinden duz bir nesne olarak yazar.
-func fields(e entry, channels []string, lang string) string {
+// langObject bir dilin nesnesidir: tek varyantta alanlar, A/B'de {"A":{...},"B":{...}} (D67).
+func langObject(e entry, cr *llm.ContentRequest, lang string) string {
+	if len(cr.Variants) <= 1 {
+		return fields(e, cr.Channels, lang, "A")
+	}
+	var b strings.Builder
+	b.WriteByte('{')
+	for i, v := range cr.Variants {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(quote(v) + ":" + fields(e, cr.Channels, lang, v))
+	}
+	b.WriteByte('}')
+	return b.String()
+}
+
+// fields secili kanallarin alanlarini lang dilinin variant metninden duz bir nesne olarak yazar.
+func fields(e entry, channels []string, lang, variant string) string {
 	src := e.JSON
 	if lang == "en" && e.JSONEN != nil {
 		src = e.JSONEN
+	}
+	if variant == "B" {
+		if lang == "en" && e.JSONENB != nil {
+			src = e.JSONENB
+		} else if lang != "en" && e.JSONB != nil {
+			src = e.JSONB
+		}
 	}
 	var all map[string]string
 	_ = json.Unmarshal(src, &all)

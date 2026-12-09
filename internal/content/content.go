@@ -131,30 +131,9 @@ func ParseLangs(raw []byte, channels, langs []string) (map[string]Content, []Fie
 		out[langs[0]] = c
 		return out, PrefixErrors(langs[0], errs)
 	}
-	var top map[string]json.RawMessage
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if err := dec.Decode(&top); err != nil || top == nil || dec.More() {
-		return out, []FieldError{{Field: "", Code: CodeInvalidJSON, Message: "output is not a json object"}}
-	}
-	var errs []FieldError
-	keys := make([]string, 0, len(top))
-	for k := range top {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		if !slices.Contains(langs, k) {
-			errs = append(errs, FieldError{Field: quoteField(k), Code: CodeUnknownField, Message: "language is not allowed"})
-		}
-	}
-	for _, lang := range langs {
-		v, ok := top[lang]
-		if !ok {
-			for _, f := range Fields(channels) {
-				errs = append(errs, FieldError{Field: lang + "." + f, Code: CodeRequired, Message: lang + "." + f + " is required"})
-			}
-			continue
-		}
+	errs := parseKeyed(raw, langs, "language", func(lang string) []FieldError {
+		return requiredAll(lang, channels)
+	}, func(lang string, v json.RawMessage) []FieldError {
 		c, ferrs := Parse(v, channels)
 		out[lang] = c
 		for i := range ferrs {
@@ -164,9 +143,101 @@ func ParseLangs(raw []byte, channels, langs []string) (map[string]Content, []Fie
 			}
 			ferrs[i].Field = lang + "." + ferrs[i].Field
 		}
-		errs = append(errs, ferrs...)
-	}
+		return ferrs
+	})
 	return out, errs
+}
+
+// ParseSlots ParseLangs'in A/B halidir (D67). Tek varyantta ParseLangs'tir. Iki
+// varyantta her dil nesnesi (tek dilde kok) {"A": {...}, "B": {...}} seklindedir.
+// Sonucun anahtarlari ve hata yollari slot bicimindedir: A icin dil (tr.sms_body),
+// B icin dil.B (tr.B.sms_body); JSON'daki A yolda gorunmez.
+func ParseSlots(raw []byte, channels, langs, variants []string) (map[string]Content, []FieldError) {
+	if len(variants) <= 1 {
+		return ParseLangs(raw, channels, langs)
+	}
+	out := map[string]Content{}
+	perLang := func(lang string, v []byte, root bool) []FieldError {
+		cs, errs := ParseLangs(v, channels, variants)
+		for vr, c := range cs {
+			out[slotKey(lang, vr)] = c
+		}
+		for i, e := range errs {
+			head, rest, _ := strings.Cut(e.Field, ".")
+			switch {
+			case e.Field == "" && root:
+			case e.Field == "":
+				errs[i].Field = lang
+			case slices.Contains(variants, head):
+				errs[i].Field = slotKey(lang, head)
+				if rest != "" {
+					errs[i].Field += "." + rest
+				}
+			default:
+				errs[i].Field = lang + "." + e.Field
+			}
+		}
+		return errs
+	}
+	if len(langs) == 1 {
+		return out, perLang(langs[0], raw, true)
+	}
+	errs := parseKeyed(raw, langs, "language", func(lang string) []FieldError {
+		var errs []FieldError
+		for _, vr := range variants {
+			errs = append(errs, requiredAll(slotKey(lang, vr), channels)...)
+		}
+		return errs
+	}, func(lang string, v json.RawMessage) []FieldError { return perLang(lang, v, false) })
+	return out, errs
+}
+
+// slotKey domain.Slot'un aynisidir (content domain'i import etmez).
+func slotKey(lang, variant string) string {
+	if variant == "B" {
+		return lang + ".B"
+	}
+	return lang
+}
+
+// requiredAll on ekin altindaki her secili alan icin required hatasi doner.
+func requiredAll(prefix string, channels []string) []FieldError {
+	var errs []FieldError
+	for _, f := range Fields(channels) {
+		errs = append(errs, FieldError{Field: prefix + "." + f, Code: CodeRequired, Message: prefix + "." + f + " is required"})
+	}
+	return errs
+}
+
+// parseKeyed anahtarli bir ust nesneyi okur: fazladan anahtar hatadir (sirali),
+// eksik anahtar icin missing, var olan icin one cagrilir. Ust duzeyde gecersiz
+// JSON'un yolu bostur. what hata mesajindaki anahtar turudur.
+func parseKeyed(raw []byte, keys []string, what string, missing func(string) []FieldError, one func(string, json.RawMessage) []FieldError) []FieldError {
+	var top map[string]json.RawMessage
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&top); err != nil || top == nil || dec.More() {
+		return []FieldError{{Field: "", Code: CodeInvalidJSON, Message: "output is not a json object"}}
+	}
+	var errs []FieldError
+	got := make([]string, 0, len(top))
+	for k := range top {
+		got = append(got, k)
+	}
+	slices.Sort(got)
+	for _, k := range got {
+		if !slices.Contains(keys, k) {
+			errs = append(errs, FieldError{Field: quoteField(k), Code: CodeUnknownField, Message: what + " is not allowed"})
+		}
+	}
+	for _, k := range keys {
+		v, ok := top[k]
+		if !ok {
+			errs = append(errs, missing(k)...)
+			continue
+		}
+		errs = append(errs, one(k, v)...)
+	}
+	return errs
 }
 
 // ValidateLangs her dilin icerigini Validate ile kontrol eder; eksik dil bos

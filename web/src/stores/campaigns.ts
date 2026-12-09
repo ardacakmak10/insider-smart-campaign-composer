@@ -28,10 +28,11 @@ export interface FieldError {
 }
 
 export type Language = 'tr' | 'en'
+export type Variant = 'A' | 'B'
 
 export interface Content {
   language: Language
-  variant: string
+  variant: Variant
   sms_body: string | null
   email_subject: string | null
   email_body: string | null
@@ -57,6 +58,7 @@ export interface Campaign {
   // Hata alan yollari dil onekli: tr.sms_body.
   content_errors: FieldError[] | null
   content_stale: boolean
+  ab_test?: boolean
   status: Status
   submitted_at: string | null
   approved_by: number | null

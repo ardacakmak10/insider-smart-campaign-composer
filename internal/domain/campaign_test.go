@@ -96,3 +96,21 @@ func TestRequiredLanguages(t *testing.T) {
 	assert.Equal(t, []string{"en"}, domain.RequiredLanguages(&domain.Audience{Languages: []string{"en"}}))
 	assert.Equal(t, []string{"tr", "en"}, domain.RequiredLanguages(&domain.Audience{Languages: []string{"tr", "en"}}))
 }
+
+func TestSlots(t *testing.T) {
+	assert.Equal(t, []string{"tr"}, domain.Slots([]string{"tr"}, false))
+	assert.Equal(t, []string{"tr", "tr.B", "en", "en.B"}, domain.Slots([]string{"tr", "en"}, true))
+	assert.Equal(t, "en", domain.Slot("en", domain.VariantA))
+	assert.Equal(t, "en.B", domain.Slot("en", domain.VariantB))
+	assert.Equal(t, []string{"A"}, domain.Campaign{}.Variants())
+	assert.Equal(t, []string{"A", "B"}, domain.Campaign{ABTest: true}.Variants())
+}
+
+func TestCampaign_ContentAt(t *testing.T) {
+	var c domain.Campaign
+	c.EnsureContentAt("tr", domain.VariantB).SMSBody = str("b")
+	assert.Nil(t, c.ContentFor("tr"))
+	assert.Equal(t, "b", *c.ContentAt("tr", domain.VariantB).SMSBody)
+	c.EnsureContent("tr").SMSBody = str("a")
+	assert.Equal(t, "a", *c.ContentAt("tr", domain.VariantA).SMSBody)
+}

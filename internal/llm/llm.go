@@ -56,9 +56,11 @@ type ContentRequest struct {
 	SegmentDescription string
 	Channels           []string
 	Languages          []string
-	Lengths            content.Lengths
-	MaxTokens          int
-	Repair             *Repair
+	// Variants A/B testinde ["A","B"]; bos ya da tek eleman tek varyanttir (D67).
+	Variants  []string
+	Lengths   content.Lengths
+	MaxTokens int
+	Repair    *Repair
 }
 
 // Response tek bir cagrinin ham sonucudur. Model cevaptaki gercek modeldir.

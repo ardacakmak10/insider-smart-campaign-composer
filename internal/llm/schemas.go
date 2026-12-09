@@ -35,9 +35,19 @@ func SegmentSchema() json.RawMessage { return slices.Clone(segmentSchema) }
 // ContentSchema secili kanallarin ve dillerin icerik semasidir (D32, D66).
 // Tek dilde (ya da dil yoksa) kanal semasinin kendisidir; cok dilde her dil
 // anahtari ayni kanal semasini tasir ve hepsi zorunludur. Kanal listesi bos
-// olamaz ve yalnizca "sms" ve "email" icerebilir; diller "tr" ve "en".
-func ContentSchema(channels, langs []string) (json.RawMessage, error) {
+// olamaz ve yalnizca "sms" ve "email" icerebilir; diller "tr" ve "en". Iki
+// varyantta (D67) her dilin (tek dilde kokun) semasi {"A": ..., "B": ...} olur.
+func ContentSchema(channels, langs []string, variants ...string) (json.RawMessage, error) {
 	one, err := channelSchema(channels)
+	if err == nil && len(variants) > 1 {
+		props := map[string]json.RawMessage{}
+		for _, v := range variants {
+			props[v] = one
+		}
+		one, err = json.Marshal(map[string]any{
+			"type": "object", "additionalProperties": false, "required": variants, "properties": props,
+		})
+	}
 	if err != nil || len(langs) <= 1 {
 		return one, err
 	}

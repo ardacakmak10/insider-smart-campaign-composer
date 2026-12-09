@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log/slog"
 	"slices"
 	"strings"
@@ -58,12 +60,16 @@ type EditInput struct {
 	Name     *string
 	Brief    *string
 	Channels []string
+	// ABTest A/B testini acar ya da kapatir; kapatmak B satirlarini siler (D67).
+	ABTest   *bool
 	Contents []ContentEdit
 }
 
-// ContentEdit bir dilin metin duzenlemesidir; nil alan degismez (D66).
+// ContentEdit bir dil x varyantin metin duzenlemesidir; nil alan degismez (D66).
+// Variant bossa A'dir (D67).
 type ContentEdit struct {
 	Language     string
+	Variant      string
 	SMSBody      *string
 	EmailSubject *string
 	EmailBody    *string
@@ -169,11 +175,30 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 		}
 	}
 
+	if in.ABTest != nil && *in.ABTest != c.ABTest {
+		c.ABTest = *in.ABTest
+		fields = append(fields, "ab_test")
+		if !c.ABTest {
+			c.Contents = slices.DeleteFunc(c.Contents, func(ct domain.Content) bool { return ct.Variant == domain.VariantB })
+			contentTouched = true
+		}
+	}
+
 	for _, e := range in.Contents {
 		if !slices.Contains(domain.RequiredLanguages(c.Audience), e.Language) {
 			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"contents": "bu dil kitlede yok"}}
 		}
-		row := c.EnsureContent(e.Language)
+		variant := e.Variant
+		if variant == "" {
+			variant = domain.VariantA
+		}
+		if variant != domain.VariantA && variant != domain.VariantB {
+			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"contents": "gecersiz varyant"}}
+		}
+		if variant == domain.VariantB && !c.ABTest {
+			return domain.Campaign{}, &ValidationError{Fields: map[string]string{"contents": "A/B testi kapali"}}
+		}
+		row := c.EnsureContentAt(e.Language, variant)
 		for _, f := range []struct {
 			name string
 			val  *string
@@ -185,7 +210,7 @@ func (s *CampaignService) Edit(ctx context.Context, u domain.User, id int64, in 
 			if f.val == nil {
 				continue
 			}
-			path := e.Language + "." + f.name
+			path := domain.Slot(e.Language, variant) + "." + f.name
 			if !slices.Contains(content.Fields(c.Channels), f.name) {
 				return domain.Campaign{}, &ValidationError{Fields: map[string]string{path: "bu kanal secili degil"}}
 			}
@@ -414,8 +439,9 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 	}
 	out, err := s.store.Approve(ctx, repository.ApproveInput{
 		ID: c.ID, Actor: u.ID, Version: c.Version, At: at, Channels: c.Channels,
-		Audience: s.aud.CompileAt(v, at),
-		Render:   renderer(c),
+		Audience:  s.aud.CompileAt(v, at),
+		Render:    renderer(c),
+		Languages: domain.RequiredLanguages(c.Audience), Variants: c.Variants(),
 	})
 	var empty *repository.EmptyAudienceError
 	if errors.As(err, &empty) {
@@ -429,13 +455,16 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 //
 // Her alici kendi dilinin metnini alir. Kampanyada o dil gerekmiyorsa ya da
 // metni yoksa ilk gereken dilin metni kullanilir; bos metin yazilmaz. Yedek
-// metin, kullanilan metnin dilindedir (D66).
+// metin, kullanilan metnin dilindedir (D66). A/B acikken alicinin varyanti
+// variantFor'dur (D67).
 func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDelivery, error) {
 	required := domain.RequiredLanguages(c.Audience)
 	texts := map[string]content.Content{}
 	for _, lang := range required {
-		if ct := c.ContentFor(lang); ct != nil {
-			texts[lang] = contentOf(ct)
+		for _, v := range c.Variants() {
+			if ct := c.ContentAt(lang, v); ct != nil {
+				texts[domain.Slot(lang, v)] = contentOf(ct)
+			}
 		}
 	}
 	return func(r repository.Recipient) (repository.NewDelivery, error) {
@@ -443,21 +472,41 @@ func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDeliv
 		if _, ok := texts[lang]; !ok {
 			lang = required[0]
 		}
-		ct := texts[lang]
+		variant := domain.VariantA
+		if c.ABTest {
+			variant = variantFor(c.ID, r.CustomerID)
+		}
+		slot := domain.Slot(lang, variant)
+		ct := texts[slot]
 		v := content.Values{FirstName: r.FirstName, City: r.City, Language: lang}
-		d := repository.NewDelivery{CustomerID: r.CustomerID, Channel: r.Channel, To: r.To}
+		d := repository.NewDelivery{CustomerID: r.CustomerID, Channel: r.Channel, To: r.To, Variant: variant}
 		if r.Channel == domain.ChannelEmail {
 			subject := content.Render(ct.EmailSubject, v)
-			if err := checkLimit(lang+"."+content.FieldEmailSubject, subject, content.MaxSubject); err != nil {
+			if err := checkLimit(slot+"."+content.FieldEmailSubject, subject, content.MaxSubject); err != nil {
 				return d, err
 			}
 			d.Subject = &subject
 			d.Body = content.Render(ct.EmailBody, v)
-			return d, checkLimit(lang+"."+content.FieldEmailBody, d.Body, content.MaxBody)
+			return d, checkLimit(slot+"."+content.FieldEmailBody, d.Body, content.MaxBody)
 		}
 		d.Body = content.Render(ct.SMSBody, v)
-		return d, checkLimit(lang+"."+content.FieldSMSBody, d.Body, content.MaxSMS)
+		return d, checkLimit(slot+"."+content.FieldSMSBody, d.Body, content.MaxSMS)
 	}
+}
+
+// variantFor A/B bolmesidir: kampanya ve musteri no'sunun FNV-1a ozetinin son biti
+// (0 -> A, 1 -> B). Kanal ve dilden bagimsizdir; yeniden onayda ayni sonucu verir.
+// Toplama yerine ozet: her kampanyada farkli bir karisim cikar (D67).
+func variantFor(campaignID, customerID int64) string {
+	var b [16]byte
+	binary.BigEndian.PutUint64(b[:8], uint64(campaignID))
+	binary.BigEndian.PutUint64(b[8:], uint64(customerID))
+	h := fnv.New64a()
+	_, _ = h.Write(b[:])
+	if h.Sum64()&1 == 0 {
+		return domain.VariantA
+	}
+	return domain.VariantB
 }
 
 func checkLimit(field, text string, limit int) error {
@@ -555,12 +604,20 @@ func (s *CampaignService) revalidateContent(ctx context.Context, c *domain.Campa
 			return err
 		}
 	}
-	langs := domain.RequiredLanguages(c.Audience)
+	// Satiri hic olmayan B kontrol edilmez: eksikligini tamlik kontrolu soyler (D67).
 	cs := map[string]content.Content{}
-	for _, lang := range langs {
-		cs[lang] = contentOf(c.ContentFor(lang))
+	var slots []string
+	for _, lang := range domain.RequiredLanguages(c.Audience) {
+		for _, v := range c.Variants() {
+			ct := c.ContentAt(lang, v)
+			if ct == nil && v == domain.VariantB {
+				continue
+			}
+			slots = append(slots, domain.Slot(lang, v))
+			cs[domain.Slot(lang, v)] = contentOf(ct)
+		}
 	}
-	return setContentErrors(c, content.ValidateLangs(cs, c.Channels, langs, l))
+	return setContentErrors(c, content.ValidateLangs(cs, c.Channels, slots, l))
 }
 
 func setContentErrors(c *domain.Campaign, errs []content.FieldError) error {
@@ -615,16 +672,18 @@ func contentField(ct *domain.Content, f string) **string {
 	}
 }
 
-// contentComplete gereken her dilde secili kanallarin tum icerik alanlari dolu mu soyler.
+// contentComplete gereken her dil x varyantta secili kanallarin tum icerik alanlari dolu mu soyler.
 func contentComplete(c domain.Campaign) bool {
 	for _, lang := range domain.RequiredLanguages(c.Audience) {
-		ct := c.ContentFor(lang)
-		if ct == nil {
-			return false
-		}
-		for _, f := range content.Fields(c.Channels) {
-			if p := *contentField(ct, f); p == nil || *p == "" {
+		for _, v := range c.Variants() {
+			ct := c.ContentAt(lang, v)
+			if ct == nil {
 				return false
+			}
+			for _, f := range content.Fields(c.Channels) {
+				if p := *contentField(ct, f); p == nil || *p == "" {
+					return false
+				}
 			}
 		}
 	}

@@ -31,6 +31,8 @@ type NewDelivery struct {
 	To         string
 	Subject    *string
 	Body       string
+	// Variant alicinin aldigi varyanttir; bossa A (D67).
+	Variant string
 }
 
 // ApproveInput onay ve satir olusturma icin gerekenlerdir.
@@ -46,6 +48,10 @@ type ApproveInput struct {
 	// Render her izinli alici icin bir kez cagrilir; hata donerse tx geri alinir.
 	// Render kurali service'tedir (content.Render); repository yalnizca yazar.
 	Render func(Recipient) (NewDelivery, error)
+	// Languages ve Variants gonderimde kullanilan icerik satirlaridir; snapshot
+	// yalnizca bunlari alir (D67).
+	Languages []string
+	Variants  []string
 }
 
 // ErrEmptyAudience secili bir kanalda izinli alici olmadiginda doner.
@@ -66,11 +72,11 @@ SELECT c.id, c.phone, c.email, c.first_name, c.city, c.language, c.sms_consent, 
  WHERE `
 
 // insertDeliveries kitleyi okur, her secili kanal icin izinli alicilari render
-// eder ve satirlari CopyFrom ile yazar. Kanal basina satir sayisini doner.
-func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[string]int, error) {
+// eder ve satirlari CopyFrom ile yazar. Kanal basina ve varyant basina satir sayisini doner.
+func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[string]int, map[string]int, error) {
 	rows, err := tx.Query(ctx, recipientsSQL+in.Audience.Where+` ORDER BY c.id`, in.Audience.Args...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var recips []Recipient
 	for rows.Next() {
@@ -79,7 +85,7 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 		var smsOK, emailOK bool
 		if err := rows.Scan(&id, &phone, &email, &first, &city, &lang, &smsOK, &emailOK); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		if smsOK && slices.Contains(in.Channels, domain.ChannelSMS) {
 			recips = append(recips, Recipient{CustomerID: id, Channel: domain.ChannelSMS, To: phone, FirstName: first, City: city, Language: lang})
@@ -90,10 +96,13 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
-	counts := map[string]int{}
+	counts, variants := map[string]int{}, map[string]int{}
+	for _, v := range in.Variants {
+		variants[v] = 0
+	}
 	for _, ch := range in.Channels {
 		counts[ch] = 0
 	}
@@ -101,20 +110,24 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 	for _, r := range recips {
 		d, err := in.Render(r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if d.Variant == "" {
+			d.Variant = domain.VariantA
 		}
 		counts[d.Channel]++
-		out = append(out, []any{in.ID, d.CustomerID, d.Channel, d.To, d.Subject, d.Body,
+		variants[d.Variant]++
+		out = append(out, []any{in.ID, d.CustomerID, d.Channel, d.To, d.Subject, d.Body, d.Variant,
 			domain.DeliveryPending, in.At, in.At, in.At})
 	}
 	for _, ch := range domain.Channels() {
 		if n, ok := counts[ch]; ok && n == 0 {
-			return nil, &EmptyAudienceError{Channel: ch}
+			return nil, nil, &EmptyAudienceError{Channel: ch}
 		}
 	}
 	_, err = tx.CopyFrom(ctx, pgx.Identifier{"deliveries"},
-		[]string{"campaign_id", "customer_id", "channel", "recipient", "rendered_subject", "rendered_body",
+		[]string{"campaign_id", "customer_id", "channel", "recipient", "rendered_subject", "rendered_body", "variant",
 			"status", "next_attempt_at", "created_at", "updated_at"},
 		pgx.CopyFromRows(out))
-	return counts, err
+	return counts, variants, err
 }

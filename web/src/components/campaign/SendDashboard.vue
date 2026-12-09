@@ -135,6 +135,29 @@ const duration = computed(() => {
       </svg>
     </div>
 
+    <div v-if="stats.by_variant?.length" class="flex flex-col gap-2" data-test="variant-table">
+      <h3 class="text-sm font-semibold text-slate-700">{{ t('dashboard.variants.title') }}</h3>
+      <table class="w-full text-sm tabular-nums">
+        <thead class="text-left text-xs text-slate-500">
+          <tr>
+            <th class="py-1 font-medium">{{ t('dashboard.variants.variant') }}</th>
+            <th class="py-1 text-right font-medium">{{ t('dashboard.variants.sent') }}</th>
+            <th class="py-1 text-right font-medium">{{ t('dashboard.variants.failed') }}</th>
+            <th class="py-1 text-right font-medium">{{ t('dashboard.variants.queued') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr v-for="v in stats.by_variant" :key="v.variant" data-test="variant-row">
+            <td class="py-1.5 font-medium">{{ v.variant }}</td>
+            <td class="py-1.5 text-right text-emerald-700">{{ v.sent }}</td>
+            <td class="py-1.5 text-right text-rose-700">{{ v.failed }}</td>
+            <td class="py-1.5 text-right">{{ v.queued }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="text-xs text-slate-500">{{ t('dashboard.variants.noWinner') }}</p>
+    </div>
+
     <div class="flex flex-col gap-2">
       <h3 class="text-sm font-semibold text-slate-700">{{ t('dashboard.errorsTitle') }}</h3>
       <p v-if="stats.recent_errors.length === 0" class="text-sm text-slate-500">{{ t('dashboard.noErrors') }}</p>

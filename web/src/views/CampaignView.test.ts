@@ -707,3 +707,60 @@ it('keeps the live regions on the page before they have text', async () => {
   expect(w.find('[data-test="generate-live"]').attributes('aria-live')).toBe('polite')
   expect(w.find('[data-test="submit-live"]').attributes('aria-live')).toBe('polite')
 })
+
+// --- A/B (D67) ---
+const abContents = [...trRow({ sms_body: 'Merhaba' }), { language: 'tr', variant: 'B', sms_body: 'Son', email_subject: null, email_body: null }]
+
+it('autosaves the A/B toggle on a draft', async () => {
+  const w = await setup(ayse, {}, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4, ab_test: true } }),
+  })
+  await w.get('input[data-test="ab-toggle"]').setValue(true)
+  await flushPromises()
+  const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, ab_test: true })
+})
+
+// Review Focus 5: on a pending campaign the toggle waits for the button.
+it('does not save the A/B toggle of a pending campaign until Onayla', async () => {
+  const w = await setup(ayse, { status: 'pending_approval', ab_test: true, contents: abContents }, {
+    'PATCH /api/campaigns/5': () => json(200, { campaign: { ...base, version: 4 } }),
+    'POST /api/campaigns/5/submit': () => json(200, { campaign: { ...base, version: 5, status: 'pending_approval' } }),
+    'POST /api/campaigns/5/approve': () => json(200, { campaign: { ...base, version: 6, status: 'approved' } }),
+  })
+  await w.get('[data-test="variant-B"]').trigger('click')
+  const b = w.get('textarea[data-test="field-sms_body"]')
+  ;(b.element as HTMLTextAreaElement).value = 'Yeni B'
+  await b.trigger('input')
+  await w.get('input[data-test="ab-toggle"]').setValue(false)
+  await flushPromises()
+  expect(methodCalls(w)).toEqual([])
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  const patch = w.fn.mock.calls.find(([, i]) => i?.method === 'PATCH')
+  expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ version: 3, ab_test: false })
+})
+
+it('names the variant of a too long field', async () => {
+  const w = await setup(ayse, { status: 'pending_approval', ab_test: true, contents: abContents }, {
+    'POST /api/campaigns/5/approve': () => json(422, { error: { code: 'render_too_long', message: 'x', fields: { 'tr.B.sms_body': '170/160' } } }),
+  })
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[role="alert"]').text()).toContain(`${tr.composer.content.sms_body} (B): 170/160`)
+})
+
+// Final review, Important 1: an unsaved A/B toggle with an empty B blocks Onayla before any request.
+it('blocks Onayla on a pending campaign when A/B is switched on and B is empty', async () => {
+  const w = await setup(ayse, { status: 'pending_approval' })
+  await w.get('input[data-test="ab-toggle"]').setValue(true)
+  await flushPromises()
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
+  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notGenerated)
+  await w.get('[data-test="variant-B"]').trigger('click')
+  const b = w.get('textarea[data-test="field-sms_body"]')
+  ;(b.element as HTMLTextAreaElement).value = 'Son {{first_name}}'
+  await b.trigger('input')
+  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
+  expect(methodCalls(w)).toEqual([])
+})

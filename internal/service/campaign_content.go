@@ -13,9 +13,9 @@ import (
 // once PrepareContent'i cagirir; hata normal JSON hata olarak doner. Ancak
 // ondan sonra SSE akisini acip Run'i cagirir.
 type ContentJob struct {
-	s       *CampaignService
-	user    domain.User
-	orig    domain.Campaign
+	s    *CampaignService
+	user domain.User
+	orig domain.Campaign
 	// fresh, orig'in yeniden sayilmis kitlesiyle kopyasidir: dil karisimi son sayimdan
 	// beri degistiyse uretim guncel dilleri yazar ve kitleyi kaydeder.
 	fresh   domain.Campaign
@@ -62,7 +62,7 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 	var done *ContentEvent
 	out, genErr := s.con.Stream(ctx, ContentInput{
 		Brief: orig.Brief, SegmentDescription: j.fresh.SegmentDescription, Channels: orig.Channels,
-		Languages: langs, Lengths: j.lengths,
+		Languages: langs, Variants: j.fresh.Variants(), Lengths: j.lengths,
 	}, func(ev ContentEvent) {
 		if ev.Type == EventDone {
 			done = &ev
@@ -78,16 +78,18 @@ func (j *ContentJob) Run(ctx context.Context, emit func(ContentEvent)) error {
 		return genErr // error olayini generator gonderdi
 	}
 
-	// Uretim gereken butun dilleri birlikte yazar; artik gerekmeyen dilin satiri silinir (D66).
+	// Uretim gereken butun dil x varyantlari birlikte yazar; artik gerekmeyen satir silinir (D66, D67).
 	c := j.fresh
 	c.Contents = nil
 	for _, lang := range langs {
-		row := domain.Content{Language: lang, Variant: domain.VariantA}
-		for _, f := range content.Fields(c.Channels) {
-			v := fieldOf(out.Contents[lang], f)
-			*contentField(&row, f) = &v
+		for _, variant := range c.Variants() {
+			row := domain.Content{Language: lang, Variant: variant}
+			for _, f := range content.Fields(c.Channels) {
+				v := fieldOf(out.Contents[domain.Slot(lang, variant)], f)
+				*contentField(&row, f) = &v
+			}
+			c.Contents = append(c.Contents, row)
 		}
-		c.Contents = append(c.Contents, row)
 	}
 	c.ContentStale = false
 	errs := out.Errors

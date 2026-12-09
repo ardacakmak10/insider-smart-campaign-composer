@@ -156,6 +156,36 @@ set -- $(sql "SELECT count(*), count(*) FILTER (WHERE left(d.rendered_body, leng
               WHERE d.campaign_id = $CID AND d.channel = 'sms' AND cu.language = 'en'" | tr '|' ' ')
 [ "${1:-0}" -gt 0 ] && [ "$1" = "${2:-}" ] && [ "${3:-}" = t ] \
   && pass "en dilli $1 alici SMS'i ingilizce metinle aldi" || fail "dile gore icerik: en=${1:-0} eslesen=${2:-} farkli=${3:-}"
+# A/B (D67): ayni brief'le ikinci kampanya, A/B acik. Iki varyant da satirlara dusmeli ve
+# B satirinin SMS'i B metniyle (ilk placeholder'a kadar) baslamali.
+r=$(api "$AYSE" POST /campaigns "$body")
+AB=$(field "$r" id); V=$(field "$r" version)
+r=$(api "$AYSE" POST "/campaigns/$AB/segment" "{\"version\":$V}")
+V=$(field "$r" version)
+r=$(api "$AYSE" PATCH "/campaigns/$AB" "{\"version\":$V,\"ab_test\":true}")
+V=$(field "$r" version)
+case "$r" in *'"ab_test":true'*200) pass "A/B testi acildi (PATCH)" ;; *) fail "A/B ac: $(printf '%s' "$r" | tail -c 200)" ;; esac
+SSE=$(mktemp)
+curl -s -N -b "$AYSE" -H 'Content-Type: application/json' -X POST --data "{\"version\":$V}" \
+  -o "$SSE" -m 60 "$BASE/api/campaigns/$AB/content"
+V=$(grep -A1 '^event: done' "$SSE" | grep -o '"version":[0-9]*' | cut -d: -f2)
+rm -f "$SSE"
+r=$(api "$AYSE" POST "/campaigns/$AB/submit" "{\"version\":$V}")
+V=$(field "$r" version)
+r=$(api "$AYSE" POST "/campaigns/$AB/approve" "{\"version\":$V}")
+case "$r" in *'"status":"approved"'*200) pass "A/B kampanyasi onaylandi" ;; *) fail "A/B onay: $(printf '%s' "$r" | tail -c 200)" ;; esac
+set -- $(sql "SELECT count(DISTINCT d.variant),
+                     count(*) FILTER (WHERE d.variant = 'B' AND cu.language = 'tr'),
+                     count(*) FILTER (WHERE d.variant = 'B' AND cu.language = 'tr'
+                       AND left(d.rendered_body, length(split_part(b.sms_body, '{{', 1))) = split_part(b.sms_body, '{{', 1)),
+                     bool_and(split_part(b.sms_body, '{{', 1) <> split_part(a.sms_body, '{{', 1))
+              FROM deliveries d JOIN customers cu ON cu.id = d.customer_id
+              JOIN campaign_contents a ON a.campaign_id = d.campaign_id AND a.language = 'tr' AND a.variant = 'A'
+              JOIN campaign_contents b ON b.campaign_id = d.campaign_id AND b.language = 'tr' AND b.variant = 'B'
+              WHERE d.campaign_id = $AB AND d.channel = 'sms'" | tr '|' ' ')
+[ "${1:-0}" = 2 ] && [ "${2:-0}" -gt 0 ] && [ "$2" = "${3:-}" ] && [ "${4:-}" = t ] \
+  && pass "iki varyant da gitti; $2 B alicisi B metnini aldi" || fail "A/B: varyant=${1:-0} B=${2:-0} eslesen=${3:-} farkli=${4:-}"
+
 # --- gonderim (plan 06) ---
 # Seed'in onay bekleyen iki kampanyasi da ayse'nin: ilki gonderilip biter,
 # ikincisi zamanlanip hemen durdurulur.

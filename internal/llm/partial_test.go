@@ -95,3 +95,9 @@ func TestPartialNested_Prefixes(t *testing.T) {
 	}
 	assert.Empty(t, llm.PartialStrings(final), "the flat parser skips nested objects")
 }
+
+func TestPartialDeep(t *testing.T) {
+	assert.Equal(t, map[string]string{"tr.B.sms_body": "Mer"}, llm.PartialDeep(`{"tr":{"B":{"sms_body":"Mer`, 2))
+	assert.Equal(t, map[string]string{"A.sms_body": "x", "B.sms_body": ""}, llm.PartialDeep(`{"A":{"sms_body":"x"},"B":{"sms_body":"`, 2))
+	assert.Equal(t, llm.PartialNested(`{"tr":{"sms_body":"Mer`), llm.PartialDeep(`{"tr":{"sms_body":"Mer`, 1))
+}

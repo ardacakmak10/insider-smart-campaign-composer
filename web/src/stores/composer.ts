@@ -5,7 +5,7 @@ import { reactive, ref } from 'vue'
 import { ApiError, apiFetch } from '../api/client'
 import { postSSE } from '../api/sse'
 import { errorText } from '../i18n'
-import type { CampaignEvent, CampaignView, Channel, Content, Language } from './campaigns'
+import type { CampaignEvent, CampaignView, Channel, Content, Language, Variant } from './campaigns'
 
 export type StreamState = 'idle' | 'streaming' | 'retrying' | 'done' | 'error'
 export type GenerateStep = 'idle' | 'saving' | 'segment' | 'content' | 'sending'
@@ -13,64 +13,82 @@ export type GenerateResult = 'ready' | 'unmapped' | 'content_invalid' | 'stream_
 
 type ContentField = 'sms_body' | 'email_subject' | 'email_body'
 const contentFields: ContentField[] = ['sms_body', 'email_subject', 'email_body']
-// ContentPath dil onekli alan yoludur: tr.sms_body (D66).
-export type ContentPath = `${Language}.${ContentField}`
+// ContentPath slot onekli alan yoludur: A icin tr.sms_body (D66), B icin tr.B.sms_body (D67).
+export type ContentPath = `${Language}.${ContentField}` | `${Language}.B.${ContentField}`
 
 export type EditFields = {
   name?: string
   brief?: string
   channels?: Channel[]
+  ab_test?: boolean
 } & Partial<Record<ContentPath, string>>
 
 const allLanguages: Language[] = ['tr', 'en']
 
-// parsePath alan yolunu dil ve alana ayirir; icerik yolu degilse null.
-export function parsePath(k: string): [Language, ContentField] | null {
-  const [lang, f, extra] = k.split('.')
-  if (extra !== undefined || !allLanguages.includes(lang as Language) || !contentFields.includes(f as ContentField)) return null
-  return [lang as Language, f as ContentField]
+// slot bir dil x varyantin yol onekidir: tr ya da tr.B.
+export const slot = (lang: Language, v: Variant): string => (v === 'B' ? `${lang}.B` : lang)
+
+// parsePath alan yolunu dil, alan ve varyanta ayirir; icerik yolu degilse null.
+export function parsePath(k: string): [Language, ContentField, Variant] | null {
+  const parts = k.split('.')
+  const [lang, f, variant]: [string, string, Variant] =
+    parts.length === 3 && parts[1] === 'B' ? [parts[0]!, parts[2]!, 'B'] : parts.length === 2 ? [parts[0]!, parts[1]!, 'A'] : ['', '', 'A']
+  if (!allLanguages.includes(lang as Language) || !contentFields.includes(f as ContentField)) return null
+  return [lang as Language, f as ContentField, variant]
 }
 
 // languages kampanyanin icerik yazilacak dilleridir; kitle dil soylemiyorsa tr.
 export const languages = (c: CampaignView): Language[] =>
   c.audience?.languages?.length ? c.audience.languages : ['tr']
 
-// contentRow kampanyanin bir dildeki icerik satirini doner (D66).
-export function contentRow(c: CampaignView, lang: Language): Content | undefined {
-  return c.contents?.find((r) => r.language === lang && r.variant === 'A')
+// variants kampanyanin gonderilen varyantlaridir (D67).
+export const variants = (c: CampaignView): Variant[] => (c.ab_test ? ['A', 'B'] : ['A'])
+
+// contentRow kampanyanin bir dil x varyanttaki icerik satirini doner (D66, D67).
+export function contentRow(c: CampaignView, lang: Language, v: Variant = 'A'): Content | undefined {
+  return c.contents?.find((r) => r.language === lang && r.variant === v)
 }
 
 // fieldValue kayitli icerik alaninin degeridir; satir yoksa null.
-export const fieldValue = (c: CampaignView, lang: Language, f: ContentField): string | null => contentRow(c, lang)?.[f] ?? null
+export const fieldValue = (c: CampaignView, lang: Language, f: ContentField, v: Variant = 'A'): string | null =>
+  contentRow(c, lang, v)?.[f] ?? null
 
-// missingContent kitlenin dillerinden birinde secili kanallarin zorunlu metni bossa true doner.
-export function missingContent(c: CampaignView): boolean {
+// missingContent kitlenin bir dilinde (A/B'de her varyantta) secili kanallarin zorunlu metni bossa true doner.
+// edits verilirse kaydedilmemis durum sayilir: ab_test anahtari ve yola gore metinler kayitliyi gecer.
+export function missingContent(c: CampaignView, edits: Partial<Record<string, unknown>> = {}): boolean {
   const required: ContentField[] = c.channels.flatMap((ch) =>
     ch === 'sms' ? ['sms_body' as const] : ['email_subject' as const, 'email_body' as const])
-  return languages(c).some((lang) => required.some((f) => !fieldValue(c, lang, f)))
+  const eff = typeof edits.ab_test === 'boolean' ? { ...c, ab_test: edits.ab_test } : c
+  const value = (lang: Language, f: ContentField, v: Variant) => {
+    const e = edits[`${slot(lang, v)}.${f}`]
+    return typeof e === 'string' ? e : fieldValue(c, lang, f, v)
+  }
+  return languages(c).some((lang) => variants(eff).some((v) => required.some((f) => !value(lang, f, v))))
 }
 
 // storedValue bir duzenleme anahtarinin kayitli degeridir.
 function storedValue(c: CampaignView, k: string): unknown {
   const p = parsePath(k)
-  return p ? fieldValue(c, p[0], p[1]) : c[k as keyof CampaignView]
+  return p ? fieldValue(c, p[0], p[1], p[2]) : c[k as keyof CampaignView]
 }
 
-// patchBody icerik yollarini sunucunun bekledigi, dil basina bir satirlik contents dizisine cevirir.
+// patchBody icerik yollarini sunucunun bekledigi, dil x varyant basina bir satirlik
+// contents dizisine cevirir; B satiri variant tasir.
 function patchBody(version: number, fields: EditFields): object {
   const out: Record<string, unknown> = { version }
-  const rows = new Map<Language, Record<string, string>>()
+  const rows = new Map<string, Record<string, string>>()
   for (const [k, v] of Object.entries(fields)) {
     const p = parsePath(k)
     if (!p) {
       out[k] = v
       continue
     }
-    const row = rows.get(p[0]) ?? {}
+    const key = slot(p[0], p[2])
+    const row = rows.get(key) ?? (p[2] === 'B' ? { language: p[0], variant: 'B' } : { language: p[0] })
     row[p[1]] = v as string
-    rows.set(p[0], row)
+    rows.set(key, row)
   }
-  if (rows.size) out.contents = [...rows].map(([language, row]) => ({ language, ...row }))
+  if (rows.size) out.contents = [...rows.values()]
   return out
 }
 
@@ -91,7 +109,9 @@ export const useComposerStore = defineStore('composer', () => {
   // fillLive live'i kampanyanin kayitli icerigiyle yeniden kurar.
   function fillLive(c: CampaignView) {
     for (const k of Object.keys(live)) delete live[k as ContentPath]
-    for (const lang of languages(c)) for (const f of contentFields) live[`${lang}.${f}`] = fieldValue(c, lang, f)
+    for (const lang of languages(c)) {
+      for (const v of variants(c)) for (const f of contentFields) live[`${slot(lang, v)}.${f}` as ContentPath] = fieldValue(c, lang, f, v)
+    }
   }
 
   function current(): CampaignView {
@@ -155,11 +175,12 @@ export const useComposerStore = defineStore('composer', () => {
       await postSSE(`/campaigns/${c.id}/content`, { version: c.version }, (event, data) => {
         if (!stillHere()) return
         const d = (data ?? {}) as Record<string, unknown>
-        // Alan yolu dil onekli gelir: tr.sms_body. Kitlede olmayan dil yok sayilir.
+        // Alan yolu slot onekli gelir: tr.sms_body, tr.B.sms_body. Kitlede olmayan dil
+        // ve kapali varyant yok sayilir.
         const path = typeof d.field === 'string' ? parsePath(d.field) : null
-        if (event === 'field' && path && languages(c).includes(path[0])) {
+        if (event === 'field' && path && languages(c).includes(path[0]) && variants(c).includes(path[2])) {
           stream.value = 'streaming'
-          live[`${path[0]}.${path[1]}`] = typeof d.text === 'string' ? d.text : ''
+          live[`${slot(path[0], path[2])}.${path[1]}` as ContentPath] = typeof d.text === 'string' ? d.text : ''
         } else if (event === 'retrying') {
           stream.value = 'retrying'
           for (const k of Object.keys(live)) live[k as ContentPath] = null

@@ -47,12 +47,14 @@ type ContentInput struct {
 	SegmentDescription string
 	Channels           []string
 	Languages          []string
-	Lengths            content.Lengths
+	// Variants A/B testinde ["A","B"]; bos ise tek varyant (D67).
+	Variants []string
+	Lengths  content.Lengths
 }
 
 // ContentOutcome icerik uretiminin sonucudur. Errors doluysa icerik gecersiz
 // olarak kaydedilir ve editor duzeltir (D16). Attempts her durumda doludur.
-// Contents dil basina metinlerdir; Errors'un yollari dil oneklidir.
+// Contents slot (tr, tr.B) basina metinlerdir; Errors'un yollari slot oneklidir.
 type ContentOutcome struct {
 	Contents map[string]content.Content
 	Errors   []content.FieldError
@@ -87,7 +89,7 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 	}
 	req := llm.ContentRequest{
 		Brief: in.Brief, SegmentDescription: in.SegmentDescription, Channels: in.Channels, Languages: langs,
-		Lengths: in.Lengths, MaxTokens: contentMaxTokens,
+		Variants: in.Variants, Lengths: in.Lengths, MaxTokens: contentMaxTokens,
 	}
 	retried, repaired := false, false
 	fail := func(err error) (ContentOutcome, error) {
@@ -120,9 +122,9 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 		}
 
 		// Bir dilin hatasi tum ciktiyi gecersiz sayar; onarim butun dilleri yeniden ister (D16).
-		cs, errs := content.ParseLangs([]byte(resp.Raw), in.Channels, langs)
+		cs, errs := content.ParseSlots([]byte(resp.Raw), in.Channels, langs, in.Variants)
 		if len(errs) == 0 {
-			errs = content.ValidateLangs(cs, in.Channels, langs, in.Lengths)
+			errs = content.ValidateLangs(cs, in.Channels, domain.Slots(langs, len(in.Variants) > 1), in.Lengths)
 		}
 		out.Contents = cs
 		if len(errs) == 0 {
@@ -141,7 +143,7 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 			return out, nil
 		}
 		repaired = true
-		req.Repair = &llm.Repair{PreviousOutput: resp.Raw, Errors: contentErrorLines(errs, langs)}
+		req.Repair = &llm.Repair{PreviousOutput: resp.Raw, Errors: contentErrorLines(errs, langs, len(in.Variants) > 1)}
 		emit(ContentEvent{Type: EventRetrying, Code: "invalid"})
 	}
 }
@@ -151,33 +153,40 @@ func (g *ContentGenerator) Stream(ctx context.Context, in ContentInput, emit fun
 func (g *ContentGenerator) call(ctx context.Context, req llm.ContentRequest, n int, emit func(ContentEvent)) (llm.Attempt, llm.Response, error) {
 	att := newAttempt(g.client, llm.KindContent, n, llm.ContentPromptVersion, map[string]any{
 		"brief": req.Brief, "segment_description": req.SegmentDescription, "channels": req.Channels,
-		"languages":  req.Languages,
+		"languages": req.Languages, "variants": req.Variants,
 		"lengths":    map[string]int{"first_name": req.Lengths.FirstName, "city": req.Lengths.City},
 		"max_tokens": req.MaxTokens, "repair": req.Repair != nil,
 	})
-	// Izlenen yollar: tek dilde duz anahtar (sms_body), cok dilde ic ice (tr.sms_body).
-	// Olayin alani her zaman dil oneklidir.
-	single := len(req.Languages) == 1
+	// Izlenen yollar ciktinin JSON yoludur: tek dilde duz (sms_body), cok dilde
+	// ic ice (tr.sms_body), A/B'de bir duzey daha (A.sms_body, tr.B.sms_body).
+	// Olayin alani her zaman slot yoludur (tr.sms_body, tr.B.sms_body).
+	ab := len(req.Variants) > 1
 	type watched struct{ key, path string }
 	var fields []watched
 	for _, lang := range req.Languages {
-		for _, f := range content.Fields(req.Channels) {
-			key := lang + "." + f
-			if single {
-				key = f
+		for _, v := range variantsOr(req.Variants) {
+			for _, f := range content.Fields(req.Channels) {
+				fields = append(fields, watched{key: jsonPath(req.Languages, ab, lang, v) + f,
+					path: domain.Slot(lang, v) + "." + f})
 			}
-			fields = append(fields, watched{key: key, path: lang + "." + f})
 		}
+	}
+	depth := 0
+	if len(req.Languages) > 1 {
+		depth++
+	}
+	if ab {
+		depth++
 	}
 	sent := map[string]string{}
 	var buf strings.Builder
 	onText := func(chunk string) {
 		buf.WriteString(chunk)
 		var partial map[string]string
-		if single {
+		if depth == 0 {
 			partial = llm.PartialStrings(buf.String())
 		} else {
-			partial = llm.PartialNested(buf.String())
+			partial = llm.PartialDeep(buf.String(), depth)
 		}
 		for _, f := range fields {
 			if v, ok := partial[f.key]; ok && v != sent[f.path] {
@@ -212,16 +221,48 @@ func validateChannels(channels []string) error {
 	return nil
 }
 
-// contentErrorLines onarim mesajinin hata satirlaridir. Tek dilde cikti duz
-// oldugu icin yol dil onekisiz yazilir (sms_body), cok dilde onekli (en.sms_body).
-func contentErrorLines(errs []content.FieldError, langs []string) []string {
+// contentErrorLines onarim mesajinin hata satirlaridir; yol ciktinin JSON yoludur.
+// Tek dilde cikti duz oldugu icin yol dil onekisiz yazilir (sms_body), cok dilde
+// onekli (en.sms_body); A/B'de varyant da yazilir (A.sms_body, en.B.sms_body).
+func contentErrorLines(errs []content.FieldError, langs []string, ab bool) []string {
 	out := make([]string, len(errs))
 	for i, e := range errs {
-		field := e.Field
-		if len(langs) == 1 {
-			field = strings.TrimPrefix(field, langs[0]+".")
-		}
-		out[i] = field + ": " + e.Message
+		out[i] = repairPath(e.Field, langs, ab) + ": " + e.Message
 	}
 	return out
+}
+
+// repairPath slot yolunu ciktinin JSON yoluna cevirir: tr.B.sms_body -> B.sms_body
+// (tek dil), tr.sms_body -> tr.A.sms_body (iki dil, A/B). Eslesmeyen yol aynen kalir.
+func repairPath(field string, langs []string, ab bool) string {
+	for _, lang := range langs {
+		// B once denenir: "tr.B.x" "tr" slotuyla da baslar.
+		for _, v := range []string{domain.VariantB, domain.VariantA} {
+			slot := domain.Slot(lang, v)
+			if (v == domain.VariantB && !ab) || (field != slot && !strings.HasPrefix(field, slot+".")) {
+				continue
+			}
+			return strings.TrimSuffix(jsonPath(langs, ab, lang, v)+strings.TrimPrefix(strings.TrimPrefix(field, slot), "."), ".")
+		}
+	}
+	return field
+}
+
+// jsonPath bir dil x varyantin ciktidaki JSON on ekidir ("" , "tr.", "A.", "tr.B.").
+func jsonPath(langs []string, ab bool, lang, variant string) string {
+	p := ""
+	if len(langs) > 1 {
+		p = lang + "."
+	}
+	if ab {
+		p += variant + "."
+	}
+	return p
+}
+
+func variantsOr(vs []string) []string {
+	if len(vs) == 0 {
+		return []string{domain.VariantA}
+	}
+	return vs
 }

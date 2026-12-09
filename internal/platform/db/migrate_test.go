@@ -295,3 +295,42 @@ func TestMigration0006_CopiesContent(t *testing.T) {
 	assert.JSONEq(t, `[{"field":"sms_body","code":"too_long","message":"m"},{"field":"","code":"invalid_json","message":"m"}]`, errs)
 	assert.JSONEq(t, `{"segment":{"mode":"all"},"channels":["sms"],"sms_body":"Onayli sms","email_subject":null,"email_body":null,"audience":null}`, snap)
 }
+
+// TestMigration0007_DefaultsVariantA: mevcut kampanyalar A/B kapali, gonderim
+// satirlari A varyantli olur; down B icerik satirlarini siler (D67).
+func TestMigration0007_DefaultsVariantA(t *testing.T) {
+	ctx := context.Background()
+	url, pool := dbtest.New(t)
+
+	source, err := iofs.New(migrations.FS, ".")
+	require.NoError(t, err)
+	m, err := migrate.NewWithSourceInstance("iofs", source, "pgx5://"+strings.TrimPrefix(url, "postgres://"))
+	require.NoError(t, err)
+	defer m.Close()
+	require.NoError(t, m.Migrate(6))
+
+	var userID, id int64
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO users (email, name, password_hash, roles, created_at)
+		 VALUES ('a@demo', 'A', 'x', '{editor}', '2026-12-03T09:00:00Z') RETURNING id`).Scan(&userID))
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO campaigns (created_by, created_at, updated_at, channels, status)
+		 VALUES ($1, '2026-12-03T09:00:00Z', '2026-12-03T09:00:00Z', '{sms}', 'draft') RETURNING id`, userID).Scan(&id))
+
+	require.NoError(t, m.Migrate(7))
+
+	var ab bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT ab_test FROM campaigns WHERE id = $1`, id).Scan(&ab))
+	assert.False(t, ab)
+	var def string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT column_default FROM information_schema.columns
+		WHERE table_name = 'deliveries' AND column_name = 'variant'`).Scan(&def))
+	assert.Contains(t, def, "'A'")
+	_, err = pool.Exec(ctx, `INSERT INTO campaign_contents (campaign_id, language, variant, sms_body) VALUES ($1, 'tr', 'A', 'a'), ($1, 'tr', 'B', 'b')`, id)
+	require.NoError(t, err)
+
+	require.NoError(t, m.Migrate(6))
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM campaign_contents WHERE campaign_id = $1`, id).Scan(&n))
+	assert.Equal(t, 1, n, "down B satirlarini siler")
+}

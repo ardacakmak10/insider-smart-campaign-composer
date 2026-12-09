@@ -134,6 +134,14 @@
       "skipped": "İzin yok",
       "cancelled": "İptal",
       "duration": "Toplam süre"
+    },
+    "variants": {
+      "title": "Varyantlar",
+      "variant": "Varyant",
+      "sent": "Gönderildi",
+      "failed": "Başarısız",
+      "queued": "Bekliyor",
+      "noWinner": "Kazanan seçimi yok: sağlayıcı açılma/tıklama verisi vermiyor."
     }
   },
   "status": {
@@ -232,7 +240,9 @@
       "languages": {
         "tr": "Türkçe",
         "en": "English"
-      }
+      },
+      "abToggle": "A/B testi",
+      "variant": "Varyant {v}"
     },
     "submit": {
       "unmapped": "{n} anlaşılmayan kriter var",

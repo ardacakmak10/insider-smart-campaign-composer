@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { useComposerStore } from './composer'
+import { missingContent, parsePath, useComposerStore } from './composer'
 import { t } from '../i18n'
 
 function json(status: number, body: unknown): Response {
@@ -394,4 +394,49 @@ it('patches one language as a contents row', async () => {
   fn.mockResolvedValueOnce(json(200, { campaign: { ...twoLang, version: 4 } }))
   await s.patch({ 'en.sms_body': 'Hello', name: 'x' })
   expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 3, name: 'x', contents: [{ language: 'en', sms_body: 'Hello' }] })
+})
+
+// --- A/B (D67) ---
+const abRows = [
+  { language: 'tr', variant: 'A', sms_body: 'A metni', email_subject: null, email_body: null },
+  { language: 'tr', variant: 'B', sms_body: 'B metni', email_subject: null, email_body: null },
+]
+
+it('patches a B edit as a variant row and sends ab_test', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, version: 4 } }))
+  await s.patch({ ab_test: true, 'tr.B.sms_body': 'Son', 'tr.sms_body': 'Ilk' })
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 3, ab_test: true, contents: [
+    { language: 'tr', variant: 'B', sms_body: 'Son' },
+    { language: 'tr', sms_body: 'Ilk' },
+  ] })
+})
+
+it('fills live with the B row and takes streamed B fields', async () => {
+  const fn = vi.fn()
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, ab_test: true, contents: abRows } }))
+  vi.stubGlobal('fetch', fn)
+  const s = useComposerStore()
+  await s.load(5)
+  expect(s.live['tr.B.sms_body']).toBe('B metni')
+  const seen: (string | null)[] = []
+  fn.mockImplementationOnce(async () => sse([['field', { field: 'tr.B.sms_body', text: 'Yeni B' }], ['error', { code: 'llm_timeout' }]]))
+  s.$subscribe(() => seen.push(s.live['tr.B.sms_body'] ?? null), { flush: 'sync' })
+  await s.generateContent()
+  expect(seen).toContain('Yeni B')
+})
+
+it('counts a missing B as missing content only when A/B is on', () => {
+  const c = { ...base, audience: null, contents: [abRows[0]] } as never
+  expect(missingContent(c)).toBe(false)
+  expect(missingContent({ ...(c as object), ab_test: true } as never)).toBe(true)
+  expect(missingContent({ ...base, ab_test: true, contents: abRows } as never)).toBe(false)
+})
+
+it('parses B paths', () => {
+  expect(parsePath('tr.B.sms_body')).toEqual(['tr', 'sms_body', 'B'])
+  expect(parsePath('en.sms_body')).toEqual(['en', 'sms_body', 'A'])
+  expect(parsePath('tr.A.sms_body')).toBeNull()
+  expect(parsePath('ab_test')).toBeNull()
 })

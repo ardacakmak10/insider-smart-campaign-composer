@@ -18,6 +18,10 @@ func PartialStrings(prefix string) map[string]string { return partialObject(pref
 // alanlari "dis.ic" yoluyla doner: {"tr":{"sms_body":"Mer -> tr.sms_body (D66).
 func PartialNested(prefix string) map[string]string { return partialObject(prefix, 1) }
 
+// PartialDeep PartialNested'in depth duzey ic ice halidir: A/B ciktisinda
+// {"tr":{"B":{"sms_body":"Mer -> tr.B.sms_body (D67).
+func PartialDeep(prefix string, depth int) map[string]string { return partialObject(prefix, depth) }
+
 func partialObject(prefix string, depth int) map[string]string {
 	out := map[string]string{}
 	p := &partial{s: prefix}

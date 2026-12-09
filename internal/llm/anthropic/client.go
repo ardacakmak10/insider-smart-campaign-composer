@@ -65,7 +65,7 @@ func (c *Client) GenerateSegment(ctx context.Context, r llm.SegmentRequest) (llm
 }
 
 func (c *Client) StreamContent(ctx context.Context, r llm.ContentRequest, onText func(string)) (llm.Response, error) {
-	raw, err := llm.ContentSchema(r.Channels, r.Languages)
+	raw, err := llm.ContentSchema(r.Channels, r.Languages, r.Variants...)
 	if err != nil {
 		return llm.Response{}, err
 	}

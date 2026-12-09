@@ -20,6 +20,17 @@ type CampaignStats struct {
 	Cancelled        int            `json:"cancelled"`
 	Channels         []ChannelStats `json:"channels"`
 	RecentErrors     []RecentError  `json:"recent_errors"`
+	// ByVariant A/B acikken varyant basina sayimdir; kapaliyken bos dizi (D67).
+	ByVariant []VariantStats `json:"by_variant"`
+}
+
+// VariantStats bir varyantin gonderim sayimidir. Queued henuz sonuclanmamis
+// (pending ya da in_flight) satirlardir.
+type VariantStats struct {
+	Variant string `json:"variant"`
+	Sent    int    `json:"sent"`
+	Failed  int    `json:"failed"`
+	Queued  int    `json:"queued"`
 }
 
 // ChannelStats bir kanalin son 60 sn'lik gonderimi ve 429 durumudur.
