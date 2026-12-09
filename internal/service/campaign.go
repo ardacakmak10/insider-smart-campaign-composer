@@ -414,8 +414,9 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 	}
 	out, err := s.store.Approve(ctx, repository.ApproveInput{
 		ID: c.ID, Actor: u.ID, Version: c.Version, At: at, Channels: c.Channels,
-		Audience: s.aud.CompileAt(v, at),
-		Render:   renderer(c),
+		Audience:  s.aud.CompileAt(v, at),
+		Render:    renderer(c),
+		Languages: domain.RequiredLanguages(c.Audience), Variants: c.Variants(),
 	})
 	var empty *repository.EmptyAudienceError
 	if errors.As(err, &empty) {

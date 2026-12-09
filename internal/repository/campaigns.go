@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -78,7 +79,7 @@ type queryRower interface {
 
 const campaignColumns = `c.id, c.name, c.created_by, u.name, c.created_at, c.updated_at, c.version,
 	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, ` + contentsJSON + `,
-	c.content_errors, c.content_stale, c.status, c.submitted_at,
+	c.content_errors, c.content_stale, c.ab_test, c.status, c.submitted_at,
 	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason, c.scheduled_at, c.started_at, c.stopped_at, c.completed_at`
 
 // contentsJSON kampanyanin icerik satirlarini dil sirasiyla (tr, en) ve varyantla
@@ -90,13 +91,18 @@ const contentsJSON = `coalesce((SELECT jsonb_agg(jsonb_build_object(
 		ORDER BY array_position(ARRAY['tr', 'en'], cc.language), cc.variant)
 	FROM campaign_contents cc WHERE cc.campaign_id = c.id), '[]'::jsonb)`
 
+// usedContentsJSON contentsJSON'un onaydaki halidir: yalnizca gonderimde kullanilan
+// dil ($5) x varyant ($6) satirlari (D67).
+var usedContentsJSON = strings.Replace(contentsJSON, "WHERE cc.campaign_id = c.id",
+	"WHERE cc.campaign_id = c.id AND cc.language = ANY($5) AND cc.variant = ANY($6)", 1)
+
 const campaignFrom = ` FROM campaigns c JOIN users u ON u.id = c.created_by`
 
 func scanCampaign(row pgx.Row) (domain.Campaign, error) {
 	var c domain.Campaign
 	var segment, unmapped, audience, contents, contentErrors []byte
 	err := row.Scan(&c.ID, &c.Name, &c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.Version,
-		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &contents, &contentErrors, &c.ContentStale, &c.Status, &c.SubmittedAt,
+		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &contents, &contentErrors, &c.ContentStale, &c.ABTest, &c.Status, &c.SubmittedAt,
 		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason, &c.ScheduledAt, &c.StartedAt, &c.StoppedAt, &c.CompletedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Campaign{}, ErrNotFound
@@ -237,11 +243,11 @@ func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersi
 			audience = $10, content_errors = $11,
 			content_stale = $12, status = $13, submitted_at = $14, approved_by = $15, approved_at = $16,
 			approved_snapshot = CASE WHEN $15::bigint IS NULL THEN NULL ELSE approved_snapshot END,
-			rejected_by = $17, rejection_reason = $18, version = version + 1, updated_at = $19
+			rejected_by = $17, rejection_reason = $18, ab_test = $20, version = version + 1, updated_at = $19
 			WHERE id = $1 AND version = $2 AND status = $3`,
 			c.ID, expectVersion, expectStatus, c.Name, c.Channels, c.Brief, jsonParam(c.Segment), string(unmapped),
 			c.SegmentDescription, audience, jsonParam(c.ContentErrors),
-			c.ContentStale, c.Status, c.SubmittedAt, c.ApprovedBy, c.ApprovedAt, c.RejectedBy, c.RejectionReason, at)
+			c.ContentStale, c.Status, c.SubmittedAt, c.ApprovedBy, c.ApprovedAt, c.RejectedBy, c.RejectionReason, at, c.ABTest)
 		if err != nil {
 			return err
 		}
@@ -297,19 +303,24 @@ func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Ca
 		tag, err := tx.Exec(ctx, `UPDATE campaigns c SET status = 'approved', approved_by = $2, approved_at = $3,
 			approved_snapshot = jsonb_build_object(
 				'segment', segment, 'segment_description', segment_description,
-				'channels', to_jsonb(channels), 'contents', `+contentsJSON+`, 'audience', audience),
-			version = version + 1, updated_at = $3 `+approveWhere, in.ID, in.Actor, in.At, in.Version)
+				'channels', to_jsonb(channels), 'contents', `+usedContentsJSON+`, 'audience', audience,
+				'ab_test', ab_test),
+			version = version + 1, updated_at = $3 `+approveWhere, in.ID, in.Actor, in.At, in.Version, in.Languages, in.Variants)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return ErrConflict
 		}
-		counts, err := insertDeliveries(ctx, tx, in)
+		counts, variants, err := insertDeliveries(ctx, tx, in)
 		if err != nil {
 			return err
 		}
-		ev := NewEvent{ActorID: in.Actor, Type: domain.EventApproved, Payload: map[string]any{"deliveries": counts}}
+		payload := map[string]any{"deliveries": counts}
+		if len(in.Variants) > 1 {
+			payload["variants"] = variants
+		}
+		ev := NewEvent{ActorID: in.Actor, Type: domain.EventApproved, Payload: payload}
 		if err := insertEvent(ctx, tx, in.ID, ev, in.At); err != nil {
 			return err
 		}

@@ -49,7 +49,8 @@ func plainRender(r repository.Recipient) (repository.NewDelivery, error) {
 func approveInput(t *testing.T, c domain.Campaign, actor int64, at time.Time) repository.ApproveInput {
 	t.Helper()
 	return repository.ApproveInput{ID: c.ID, Actor: actor, Version: c.Version, At: at,
-		Channels: c.Channels, Audience: trQuery(t, at), Render: plainRender}
+		Channels: c.Channels, Audience: trQuery(t, at), Render: plainRender,
+		Languages: []string{domain.LanguageTR}, Variants: []string{domain.VariantA}}
 }
 
 type deliveryRow struct {
@@ -258,4 +259,67 @@ func TestApprove_SnapshotStillWritten(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &snap))
 	assert.Equal(t, []any{map[string]any{"language": "tr", "variant": "A", "sms_body": "Merhaba", "email_subject": nil, "email_body": nil}}, snap["contents"])
 	assert.NotContains(t, snap, "sms_body")
+}
+
+// Snapshot yalnizca gonderimde kullanilan dil x varyant satirlarini ve ab_test'i alir (D67).
+func TestApprove_SnapshotOnlyUsedRows(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	owner := insertUser(t, pool, "ayse@demo", "editor")
+	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	addCustomer(t, pool, "Ali", "Ankara", true, true)
+	store, c := newCampaign(t, pool, owner, "sms")
+	c.EnsureContentAt("tr", domain.VariantB).SMSBody = sp("B metni")
+	c.EnsureContent("en").SMSBody = sp("Hi")
+	c = pending(t, store, c)
+	require.Len(t, c.Contents, 3)
+
+	_, err := store.Approve(ctx, approveInput(t, c, approver, t0.Add(2*time.Hour)))
+	require.NoError(t, err)
+	var raw []byte
+	require.NoError(t, pool.QueryRow(ctx, `SELECT approved_snapshot FROM campaigns WHERE id = $1`, c.ID).Scan(&raw))
+	var snap map[string]any
+	require.NoError(t, json.Unmarshal(raw, &snap))
+	assert.Equal(t, []any{map[string]any{"language": "tr", "variant": "A", "sms_body": "Merhaba", "email_subject": nil, "email_body": nil}}, snap["contents"])
+	assert.Equal(t, false, snap["ab_test"])
+}
+
+// Render'in sectigi varyant satira yazilir; A/B acikken olay varyant sayimini tasir (D67).
+func TestApprove_WritesDeliveryVariant(t *testing.T) {
+	ctx := context.Background()
+	pool := migratedDB(t)
+	owner := insertUser(t, pool, "ayse@demo", "editor")
+	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	a := addCustomer(t, pool, "Ali", "Ankara", true, false)
+	addCustomer(t, pool, "Veli", "Ankara", true, false)
+	store, c := newCampaign(t, pool, owner, "sms")
+	c.ABTest = true
+	c.EnsureContentAt("tr", domain.VariantB).SMSBody = sp("B metni")
+	c = pending(t, store, c)
+	assert.True(t, c.ABTest)
+
+	in := approveInput(t, c, approver, t0.Add(2*time.Hour))
+	in.Variants = []string{domain.VariantA, domain.VariantB}
+	in.Render = func(r repository.Recipient) (repository.NewDelivery, error) {
+		d, err := plainRender(r)
+		if r.CustomerID == a {
+			d.Variant = domain.VariantB
+		}
+		return d, err
+	}
+	_, err := store.Approve(ctx, in)
+	require.NoError(t, err)
+
+	var variant string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT variant FROM deliveries WHERE campaign_id = $1 AND customer_id = $2`, c.ID, a).Scan(&variant))
+	assert.Equal(t, "B", variant)
+	var payload string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT payload::text FROM campaign_events WHERE campaign_id = $1 AND type = 'approved'`, c.ID).Scan(&payload))
+	assert.JSONEq(t, `{"deliveries":{"sms":2},"variants":{"A":1,"B":1}}`, payload)
+	var raw []byte
+	require.NoError(t, pool.QueryRow(ctx, `SELECT approved_snapshot FROM campaigns WHERE id = $1`, c.ID).Scan(&raw))
+	var snap map[string]any
+	require.NoError(t, json.Unmarshal(raw, &snap))
+	assert.Len(t, snap["contents"], 2)
+	assert.Equal(t, true, snap["ab_test"])
 }

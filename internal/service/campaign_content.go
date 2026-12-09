@@ -13,9 +13,9 @@ import (
 // once PrepareContent'i cagirir; hata normal JSON hata olarak doner. Ancak
 // ondan sonra SSE akisini acip Run'i cagirir.
 type ContentJob struct {
-	s       *CampaignService
-	user    domain.User
-	orig    domain.Campaign
+	s    *CampaignService
+	user domain.User
+	orig domain.Campaign
 	// fresh, orig'in yeniden sayilmis kitlesiyle kopyasidir: dil karisimi son sayimdan
 	// beri degistiyse uretim guncel dilleri yazar ve kitleyi kaydeder.
 	fresh   domain.Campaign

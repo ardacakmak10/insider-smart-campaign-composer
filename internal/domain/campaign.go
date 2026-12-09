@@ -71,16 +71,18 @@ type Campaign struct {
 	Contents           []Content       `json:"contents"`
 	ContentErrors      json.RawMessage `json:"content_errors"`
 	ContentStale       bool            `json:"content_stale"`
-	Status             string          `json:"status"`
-	SubmittedAt        *time.Time      `json:"submitted_at"`
-	ApprovedBy         *int64          `json:"approved_by"`
-	ApprovedAt         *time.Time      `json:"approved_at"`
-	RejectedBy         *int64          `json:"rejected_by"`
-	RejectionReason    *string         `json:"rejection_reason"`
-	ScheduledAt        *time.Time      `json:"scheduled_at"`
-	StartedAt          *time.Time      `json:"started_at"`
-	StoppedAt          *time.Time      `json:"stopped_at"`
-	CompletedAt        *time.Time      `json:"completed_at"`
+	// ABTest A/B testi acik mi; aciksa her dilde B satiri da gerekir (D67).
+	ABTest          bool       `json:"ab_test"`
+	Status          string     `json:"status"`
+	SubmittedAt     *time.Time `json:"submitted_at"`
+	ApprovedBy      *int64     `json:"approved_by"`
+	ApprovedAt      *time.Time `json:"approved_at"`
+	RejectedBy      *int64     `json:"rejected_by"`
+	RejectionReason *string    `json:"rejection_reason"`
+	ScheduledAt     *time.Time `json:"scheduled_at"`
+	StartedAt       *time.Time `json:"started_at"`
+	StoppedAt       *time.Time `json:"stopped_at"`
+	CompletedAt     *time.Time `json:"completed_at"`
 	// Progress yalnizca listede ve gonderimi baslamis kampanyalarda doludur.
 	Progress *Progress `json:"progress,omitempty"`
 }
@@ -100,8 +102,40 @@ const (
 
 func Languages() []string { return []string{LanguageTR, LanguageEN} }
 
-// VariantA tek varyanttir; A/B varyantlari ayni tabloya B satiri ekler.
-const VariantA = "A"
+// Varyantlar (D67). A/B kapaliyken yalnizca A vardir.
+const (
+	VariantA = "A"
+	VariantB = "B"
+)
+
+// Slot bir dil x varyant icerik satirinin anahtaridir: A icin dil ("tr"), B icin
+// "tr.B". Alan yolu slot + "." + alan olur (tr.sms_body, tr.B.sms_body) (D67).
+func Slot(lang, variant string) string {
+	if variant == VariantB {
+		return lang + "." + VariantB
+	}
+	return lang
+}
+
+// Slots dil sirasiyla, her dilin A'si sonra (ab ise) B'si olmak uzere slotlari doner.
+func Slots(langs []string, ab bool) []string {
+	var out []string
+	for _, l := range langs {
+		out = append(out, l)
+		if ab {
+			out = append(out, Slot(l, VariantB))
+		}
+	}
+	return out
+}
+
+// Variants kampanyanin gonderilen varyantlaridir.
+func (c Campaign) Variants() []string {
+	if c.ABTest {
+		return []string{VariantA, VariantB}
+	}
+	return []string{VariantA}
+}
 
 // Content bir dilin metinleridir (campaign_contents satiri). Secili olmayan
 // kanalin alanlari nil'dir (D32).
@@ -114,9 +148,12 @@ type Content struct {
 }
 
 // ContentFor dilin A satirini doner; yoksa nil. Donen isaretci c.Contents'in icini gosterir.
-func (c Campaign) ContentFor(lang string) *Content {
+func (c Campaign) ContentFor(lang string) *Content { return c.ContentAt(lang, VariantA) }
+
+// ContentAt dilin verilen varyantli satirini doner; yoksa nil.
+func (c Campaign) ContentAt(lang, variant string) *Content {
 	for i := range c.Contents {
-		if c.Contents[i].Language == lang && c.Contents[i].Variant == VariantA {
+		if c.Contents[i].Language == lang && c.Contents[i].Variant == variant {
 			return &c.Contents[i]
 		}
 	}
@@ -124,11 +161,14 @@ func (c Campaign) ContentFor(lang string) *Content {
 }
 
 // EnsureContent dilin A satirini doner; yoksa bos bir satir ekler.
-func (c *Campaign) EnsureContent(lang string) *Content {
-	if ct := c.ContentFor(lang); ct != nil {
+func (c *Campaign) EnsureContent(lang string) *Content { return c.EnsureContentAt(lang, VariantA) }
+
+// EnsureContentAt dilin verilen varyantli satirini doner; yoksa bos bir satir ekler.
+func (c *Campaign) EnsureContentAt(lang, variant string) *Content {
+	if ct := c.ContentAt(lang, variant); ct != nil {
 		return ct
 	}
-	c.Contents = append(c.Contents, Content{Language: lang, Variant: VariantA})
+	c.Contents = append(c.Contents, Content{Language: lang, Variant: variant})
 	return &c.Contents[len(c.Contents)-1]
 }
 
