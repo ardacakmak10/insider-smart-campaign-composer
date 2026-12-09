@@ -288,6 +288,8 @@ Yetki iki ayrı sorudur: kullanıcının **rolü** var mı, kampanyanın **sahib
   lideri kendi kampanyasına bakıyorsa onay butonları pasif görünür ve "Kendi kampanyanızı
   onaylayamazsınız" yazar. Asıl kontrol backend'dedir.
 
+> D64 ile değişti: sahiplik kontrolü kalktı; onay, ret ve başlatma için approver rolü yeterlidir.
+
 ## D22. Gönderimi durdurma
 > D65 ile değişti: gönderim önce duraklatılır; iptal duraklatılmış kampanyadan yapılır.
 
@@ -326,6 +328,8 @@ Yetki iki ayrı sorudur: kullanıcının **rolü** var mı, kampanyanın **sahib
   görünmüyor ve daha çok route ile durum yönetimi gerektiriyor.
 - `docs/design/02-list-review-dashboard.html`: kampanya listesi, approver inceleme ekranı, canlı
   dashboard ve bitiş özeti.
+
+> D63/D64 ile değişti: ekran tek sütundur ve ayrı bir onaylayıcı ekranı yoktur. Mockup'lar ilk tasarımdır.
 
 ## D26. "Sepete ekleyip alışveriş yapmayan" anlamı
 - İki okuma mümkün:
@@ -403,6 +407,8 @@ mock-provider (healthz) → worker
   - Segment çağrısı kanaldan habersizdir; kanal değişince LLM çağrılmaz, yalnızca sayılar
     yeniden hesaplanır.
 
+> D66/D67 ile değişti: içerik şeması dile ve A/B'ye göre kodda kurulur.
+
 ## D33. Çoklu rol ve takım lideri hesabı
 - **Sorun:** Tek değerli `role` alanıyla approver kampanya oluşturamıyordu. Bu durumda
   "kimse kendi kampanyasını onaylayamaz" kuralı API üzerinden hiç oluşamaz; kural yalnızca
@@ -414,6 +420,8 @@ mock-provider (healthz) → worker
   olduğu yazar.
 - **Sonuç:** Yetki iki ayrı soru olarak kontrol edilir: rol (ne yapabilir) ve sahiplik (kimin
   kampanyası). Negatif test durumu gerçek API çağrılarıyla kurar.
+
+> D64 ile değişti: seed'de yalnızca `ayse@demo` (editör + onaylayıcı) vardır.
 
 ## D34. Gerçek Claude API kullanılmıyor
 - **Karar:** Geliştirme ve testler mock LLM ile yapılır. Case'e göre gerçek API isteğe bağlı.
@@ -649,6 +657,8 @@ mock-provider (healthz) → worker
   Eski seed'li bir veritabanında VIP kitlesi boş kalır; `make reseed` veriyi tazeler.
 - **Tetikleyen:** Plan 05 (proje notu: plan 02 son incelemesi, Minor 2).
 
+> D64 ile değişti: iki demo kampanya da `ayse@demo`'nundur.
+
 ## D53. Onay ve ret incelenen sürüme bağlıdır
 - **Kural:** `POST /api/campaigns/{id}/approve` gövdesi `{version}`, `/reject` gövdesi
   `{version, reason}` taşır. Kampanya o sürümde değilse karar reddedilir: `409
@@ -686,6 +696,8 @@ mock-provider (healthz) → worker
 - **Yetki:** Başlatma onayla aynı kuraldır: approver ve sahip değil (D2, D21). Durdurma: sahip
   ya da herhangi bir approver (D22).
 - **Tetikleyen:** Plan 06.
+
+> D64 ile değişti: başlatma için approver rolü yeterlidir; sahiplik kontrolü yoktur.
 
 ## D56. Token bucket: `golang.org/x/time/rate`
 - **Alternatifler:** Elle yazılmış token bucket; Postgres'te sayaç.
@@ -762,6 +774,8 @@ mock-provider (healthz) → worker
   içinde, API key'siz). Smoke CI'da çalışmaz; nginx ya da compose değişince yerelde çalıştırılır.
 - **Tetikleyen:** Plan 08.
 
+> D64 ile değişti: dört göz kuralı kalktı; başlatma için approver rolü ve `approved` durumu yeterlidir.
+
 ## D61. Plan 07 ve 08 incelemelerinden ertelenen düzeltmeler
 - **Zamanlama sırası:** `scheduled_at` kontrolü yetki, kayıt ve durum kontrolünden sonra yapılır;
   editör ya da olmayan kampanya geçmiş saatle de 403/404 alır. `"scheduled_at": null` alanın hiç
@@ -802,6 +816,8 @@ mock-provider (healthz) → worker
 - **Kalanlar:** `/content/confirm` ucu sunucuda kalır ama ekranda kullanılmaz.
 - **Tetikleyen:** Plan 09; kullanıcı ürünü fazla tıklamalı buldu.
 
+> D63 ile değişti: tek buton Generate ve gönder olarak ikiye ayrıldı.
+
 ## D63. Generate ve Onaya gönder ayrı; Tailwind ile sade arayüz
 - **İstek:** Kullanıcı üretmek ile göndermeyi ayırmak istedi: brief'in yanında **Generate** (ad,
   kitle, içerik), sonuç beğenilirse alttaki **Onaya gönder**. Arayüz de "sade ve ferah" bir
@@ -828,6 +844,8 @@ mock-provider (healthz) → worker
 - **Önizleme:** İçerik kartında yalnızca izinli iki placeholder örnek değerle gösterilir (D20);
   bilinmeyen placeholder olduğu gibi görünür.
 - **Tetikleyen:** Plan 10; kullanıcı arayüzü beğenmedi ve gönderimin üretimden ayrılmasını istedi.
+
+> D64 ile değişti: alttaki buton **Onayla**'dır; onaya göndermeyi ve onayı art arda yapar.
 
 ## D64. Tek hesap: kampanyayı yazan onaylar ve başlatır
 - **İstek:** Kullanıcı tüm işlemlerin tek hesaptan yapılmasını istedi. Case'in akışı da böyle:

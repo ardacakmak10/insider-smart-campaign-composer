@@ -4,8 +4,6 @@ Pazarlamacının doğal dilde yazdığı bir kampanya brief'inden Claude ile hed
 SMS / e-posta içeriği üreten; pazarlamacının onayından sonra kampanyayı kuyruk üzerinden bir mesaj
 sağlayıcısına gönderen ve gönderimi canlı bir dashboard'da izleten uygulama.
 
-> Bu README proje ilerledikçe doldurulur. Gönderim ve canlı dashboard sonraki planlarda eklenecek.
-
 ## Kurulum
 
 Gereken tek şey Docker (Docker Desktop veya Docker Engine + Compose v2).
@@ -32,8 +30,6 @@ yalnızca örnek brief'ler çözülür; liste `GET /api/config` yanıtındaki `d
 İlk açılışta `seed` servisi tek bir demo hesabı ve yaklaşık 5.000 müşteri (davranış olaylarıyla)
 yazar. Şifresi `demo1234`'tür (`.env`'de `SEED_DEMO_PASSWORD` ile değiştirilebilir). Giriş
 ekranında hesaba tıklamak e-posta alanını doldurur. Tüm akış bu hesapla yapılır (D64).
-Daha önce kurulmuş bir veritabanında Ayşe yalnızca editördür ve seed var olan kullanıcılara
-dokunmaz; bu sürüme geçince bir kez `make reseed` çalıştırın.
 
 | Hesap | Rol | Ne için |
 |---|---|---|
@@ -71,7 +67,8 @@ kontrol eder ve siler. Sorgu dizesine konan kişisel verinin hiçbir loga düşm
 
 Ayrıntılar tasarım dokümanında:
 [docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md](docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md)
-(bölüm 5: mimari diyagramı). Kararların gerekçeleri [DECISIONS.md](DECISIONS.md) içinde.
+(bölüm 5: mimari diyagramı). Bu ilk tasarımdır; sonraki değişiklikler (tek hesap D64, duraklatma
+D65, dile göre içerik D66, A/B D67) ve kararların gerekçeleri [DECISIONS.md](DECISIONS.md) içinde.
 
 - **web:** nginx; Vue arayüzünü sunar ve `/api/` isteklerini api'ye iletir (tek origin).
 - **api:** Go (`scc api`); HTTP API.
@@ -80,6 +77,7 @@ Ayrıntılar tasarım dokümanında:
 - **mock-provider:** SMS ve e-posta sağlayıcısının sahte hali; hata, 429 ve kayıp cevap oranları
   `MOCK_*` ayarlarıyla değişir (`.env.example`).
 - **migrate:** Go (`scc migrate`); veritabanı migration'larını uygular ve çıkar.
+- **seed:** Go (`scc seed`); demo hesabını, müşterileri ve iki demo kampanyayı yazar ve çıkar.
 - **db:** Postgres 16.
 
 Servislerin `/healthz`, `/readyz` ve `/metrics` uçları yalnızca compose ağı içinden erişilebilir.
@@ -178,7 +176,8 @@ docker compose down -v && docker compose up -d --build
 
 <!-- Bu bölüm silinmez. Yeni sınırlamalar ilgili özellik yazıldıkça eklenir. -->
 
-- Bonuslardan CI, zamanlanmış gönderim, dile göre içerik ve A/B varyantları yapıldı (D44, D66, D67).
+- Bonusların hepsi yapıldı (CI ve zamanlanmış gönderim D60, dile göre içerik D66, A/B D67); sınırları
+  aşağıda.
 - A/B testinde kazanan seçimi yoktur: mock sağlayıcı açılma ya da tıklama verisi vermediği için
   panel yalnızca varyant başına gönderildi / başarısız / bekliyor sayılarını gösterir. Bölme
   yaklaşık yarı yarıyadır, oran seçilemez (D67).

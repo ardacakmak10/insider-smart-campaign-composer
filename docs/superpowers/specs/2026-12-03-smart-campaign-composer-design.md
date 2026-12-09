@@ -2,6 +2,8 @@
 
 - **Tarih:** 2026-12-03
 - **Durum:** Onaylandı (2026-12-03)
+- **Not:** Bu ilk tasarımdır. Sonraki değişiklikler (tek hesap ve dört göz kuralının kalkması D64,
+  duraklatma D65, dile göre içerik D66, A/B D67) `DECISIONS.md`'de ve sonraki spec'lerdedir.
 - **İlgili dokümanlar:** [`docs/CASE.md`](../../CASE.md) (case özeti ve proje kuralları),
   [`DECISIONS.md`](../../../DECISIONS.md) (kararların gerekçeleri; bu dokümanda `Dn` olarak anılır),
   [`docs/design/`](../../design/) (UI mockup'ları)
