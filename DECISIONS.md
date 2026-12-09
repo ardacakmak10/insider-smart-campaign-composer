@@ -538,6 +538,7 @@ mock-provider (healthz) → worker
   README'de sınırlama olarak yazılır.
 
 > D66 ile değişti: dile göre içerik yapıldı.
+> D67 ile değişti: A/B varyantları yapıldı (kazanan seçimi olmadan).
 
 ## D45. AI geliştirme yapılandırması: yalnızca işe yarayanlar
 - Case maili `.claude/` yapılandırmasını zorunlu tutmuyor; "kullanıyorsan" diyor ve yalnızca
@@ -920,3 +921,35 @@ mock-provider (healthz) → worker
 - **Reddedilenler:** Kampanya tablosuna `_en` sütunları (A/B gelince sütunlar katlanır), dili elle
   seçmek, çeviri butonu, raporlarda dil kırılımı.
 - **Tetikleyen:** Plan 14.
+
+## D67. A/B varyantları: bölme ve gönderme
+- **Kapsam:** Pazarlamacı içerik kartında **A/B testi**'ni açar; her gerekli dilde A ve B metni
+  olur, kitle ikiye bölünür, canlı panel varyant başına gönderildi / başarısız / bekliyor
+  sayılarını gösterir. **Kazanan seçimi yok:** mock sağlayıcı yalnızca gönderildi/başarısız
+  döner, açılma ya da tıklama verisi yok. Kullanıcının seçimi (9 Aralık): "bölme ve gönderme".
+- **Reddedilenler:** Sahte açılma/tıklama üretip "B daha iyi" demek (uydurma metrik), test
+  grubuna gönderip kazananı kalana göndermek (metrik ister, en büyük iş), oran seçimi, ikiden
+  fazla varyant, B'yi tek başına yeniden üretme.
+- **Veri:** `campaigns.ab_test` (bayrak ayrı sütun: A/B açık ama B boş durumu ancak böyle
+  ifade edilir) ve `deliveries.variant` (varsayılan `A`), migration `0007`. Kapatınca B satırları
+  silinir; açmak içeriği eskitmez, B yoksa içerik eksik sayılır ve onaya gönderilemez.
+- **Slot ve alan yolu:** İçerik bir slot anahtarıyla tutulur: A için dil (`tr`), B için `tr.B`.
+  Alan yolu `tr.sms_body` / `tr.B.sms_body`; A'nın yolu D66'daki gibi kaldığı için eski
+  kampanyalar ve hata kayıtları değişmez. PATCH `ab_test` ve `contents[].variant` okur;
+  bilinmeyen varyant ve A/B kapalıyken B `422`.
+- **LLM:** Tek istek A ve B'yi birlikte yazar. Çıktı her dil nesnesinin (tek dilde kökün) içinde
+  `{"A": {...}, "B": {...}}`; şema kodda kurulur, prompt `content-v4` (aynı teklif ve ton, farklı
+  açı ve açılış). Doğrulama dil × varyant başına; onarım D16'daki gibi tek çağrı ve bütün çıktı.
+  Mock LLM B için ayrı metin döner.
+- **Bölme:** Onayda, render sırasında: kampanya ve müşteri no'sunun FNV-1a özetinin son biti
+  (0 → A, 1 → B). Toplama (`(müşteri + kampanya) % 2`) her kampanyada aynı iki grubu üretirdi.
+  Kanal ve dilden bağımsız: aynı müşteri iki kanalda aynı varyantı alır; yeniden onayda aynı
+  sonuç. Tam %50 tutturmaz; küçük bir dilde tek varyant gidebilir.
+- **Onay kaydı:** `approved_snapshot.contents` yalnızca gönderimde kullanılan dil × varyant
+  satırlarını alır (kitleden düşen dilin ve kapalı B'nin satırı girmez); snapshot `ab_test`'i de
+  taşır. Onay olayının payload'u A/B açıkken `variants: {"A": n, "B": n}` içerir.
+- **Panel:** `stats.by_variant` A/B kapalıyken boş dizi. "Bekliyor" henüz sonuçlanmamış
+  (bekleyen ya da yolda) satırlardır; ana karttaki "Kuyrukta" ile aynı.
+- **Arayüz:** Anahtar diğer düzenlemeler gibi kaydedilir: taslakta hemen, onay bekleyen ya da
+  reddedilen kampanyada **Onayla** ile (tek tıkla taslağa dönüp ret gerekçesini silmesin).
+- **Tetikleyen:** Plan 15.

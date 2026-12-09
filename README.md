@@ -107,7 +107,9 @@ altında tıklanabilir olarak listelenirler.
    Kitlede İngilizce konuşan müşteri varsa kitle kartı dil kırılımını yazar (ör. "Türkçe 379 ·
    İngilizce 33") ve içerik kartında dil sekmeleri çıkar ("Türkçe · 379", "English · 33"). Claude
    iki dili aynı istekte, aynı tonla yazar; her dil kendi sınırıyla kontrol edilir ve onayda her
-   alıcı kendi dilindeki metni alır (D66).
+   alıcı kendi dilindeki metni alır (D66). İçerik kartındaki **A/B testi**'ni açıp **Generate**'e
+   basarsanız Claude her dilde iki farklı açıdan metin yazar (A ve B sekmeleri); onayda kitle
+   ikiye bölünür ve canlı panel varyant başına sayıları gösterir (D67).
 5. **Onayla.** Alttaki **Onayla**'ya basın; kampanya onaylanır, içerik kilitlenir ve aynı
    ekranda gönderim paneli açılır. Geçmişte "onaya gönderdi" ve "onayladı" satırları görünür.
    Buton onaylanamayan durumda pasiftir ve nedenini yanında yazar (ör. "Brief değişti;
@@ -176,7 +178,10 @@ docker compose down -v && docker compose up -d --build
 
 <!-- Bu bölüm silinmez. Yeni sınırlamalar ilgili özellik yazıldıkça eklenir. -->
 
-- Bonuslardan CI, zamanlanmış gönderim ve dile göre içerik yapıldı; A/B varyantları yapılmadı (D44, D66).
+- Bonuslardan CI, zamanlanmış gönderim, dile göre içerik ve A/B varyantları yapıldı (D44, D66, D67).
+- A/B testinde kazanan seçimi yoktur: mock sağlayıcı açılma ya da tıklama verisi vermediği için
+  panel yalnızca varyant başına gönderildi / başarısız / bekliyor sayılarını gösterir. Bölme
+  yaklaşık yarı yarıyadır, oran seçilemez (D67).
 - Dile göre içerik yalnızca Türkçe ve İngilizce destekler; canlı panel ve gönderim istatistikleri dil
   kırılımı göstermez (D66).
 - Dile göre içerikten önce oluşturulan kampanyalar segment yeniden üretilene kadar yalnızca Türkçe
