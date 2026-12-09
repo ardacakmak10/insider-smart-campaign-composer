@@ -183,3 +183,37 @@ func fieldsOf(errs []content.FieldError) []string {
 	}
 	return out
 }
+
+func TestParseSlots_SingleLanguageAB(t *testing.T) {
+	raw := `{"A":{"sms_body":"x"},"B":{"sms_body":"y"}}`
+	got, errs := content.ParseSlots([]byte(raw), []string{"sms"}, []string{"tr"}, []string{"A", "B"})
+	assert.Empty(t, errs)
+	assert.Equal(t, map[string]content.Content{"tr": {SMSBody: "x"}, "tr.B": {SMSBody: "y"}}, got)
+
+	_, errs = content.ParseSlots([]byte(`nope`), []string{"sms"}, []string{"tr"}, []string{"A", "B"})
+	assert.Equal(t, []string{""}, fieldsOf(errs), "top-level json error has no path")
+
+	got, errs = content.ParseSlots([]byte(`{"sms_body":"x"}`), []string{"sms"}, []string{"tr"}, []string{"A"})
+	assert.Empty(t, errs, "one variant keeps the plan 14 shape")
+	assert.Equal(t, map[string]content.Content{"tr": {SMSBody: "x"}}, got)
+}
+
+func TestParseSlots_TwoLanguagesAB(t *testing.T) {
+	raw := `{"tr":{"A":{"sms_body":"a"},"B":{"sms_body":"b"}},"en":{"A":{"sms_body":"c"},"B":{"sms_body":1}}}`
+	got, errs := content.ParseSlots([]byte(raw), []string{"sms"}, []string{"tr", "en"}, []string{"A", "B"})
+	assert.Equal(t, []string{"en.B.sms_body"}, fieldsOf(errs))
+	assert.Equal(t, "a", got["tr"].SMSBody)
+	assert.Equal(t, "b", got["tr.B"].SMSBody)
+	assert.Equal(t, "c", got["en"].SMSBody)
+
+	raw = `{"tr":{"A":{"sms_body":"a"},"B":"b"},"de":{}}`
+	_, errs = content.ParseSlots([]byte(raw), []string{"sms"}, []string{"tr", "en"}, []string{"A", "B"})
+	assert.Equal(t, []string{"de", "tr.B", "en.sms_body", "en.B.sms_body"}, fieldsOf(errs))
+}
+
+func TestParseSlots_MissingVariant(t *testing.T) {
+	raw := `{"A":{"sms_body":"a"}}`
+	_, errs := content.ParseSlots([]byte(raw), []string{"sms"}, []string{"en"}, []string{"A", "B"})
+	assert.Equal(t, []string{"en.B.sms_body"}, fieldsOf(errs))
+	assert.Equal(t, content.CodeRequired, errs[0].Code)
+}

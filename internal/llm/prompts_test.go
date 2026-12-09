@@ -143,14 +143,14 @@ func TestContentSystemPrompt_States(t *testing.T) {
 func TestPrompts_DoNotChangeWithoutVersionBump(t *testing.T) {
 	sum := func(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:8]) }
 	assert.Equal(t, "segment-v2", llm.SegmentPromptVersion)
-	assert.Equal(t, "content-v3", llm.ContentPromptVersion)
+	assert.Equal(t, "content-v4", llm.ContentPromptVersion)
 	assert.Equal(t, segmentPromptHash, sum(llm.SegmentSystemPrompt()), "segment prompt changed: bump SegmentPromptVersion")
 	assert.Equal(t, contentPromptHash, sum(llm.ContentSystemPrompt()), "content prompt changed: bump ContentPromptVersion")
 }
 
 const (
 	segmentPromptHash = "2464ab5b0f3f1030"
-	contentPromptHash = "410959e61c98d410"
+	contentPromptHash = "7848e6a890cbd9e7"
 )
 
 // The user message escapes < and > (D17). Without this note the model may copy
@@ -160,4 +160,17 @@ func TestSystemPrompts_ExplainEscapedAngleBrackets(t *testing.T) {
 		assert.Contains(t, p, "&lt; and &gt; in the user message stand for < and >", name)
 		assert.Contains(t, p, "Never write &lt; or &gt; in your output", name)
 	}
+}
+
+func TestContentUserMessage_Variants(t *testing.T) {
+	msg := llm.ContentUserMessage(llm.ContentRequest{Brief: "b", Channels: []string{"sms"}, Languages: []string{"tr"}, Variants: []string{"A", "B"}})
+	assert.Contains(t, msg, `{"A": {...}, "B": {...}}`)
+	msg = llm.ContentUserMessage(llm.ContentRequest{Brief: "b", Channels: []string{"sms"}, Languages: []string{"tr", "en"}, Variants: []string{"A", "B"}})
+	assert.Contains(t, msg, `{"tr": {"A": {...}, "B": {...}}, "en": {"A": {...}, "B": {...}}}`)
+	msg = llm.ContentUserMessage(llm.ContentRequest{Brief: "b", Channels: []string{"sms"}, Languages: []string{"tr"}})
+	assert.NotContains(t, msg, "variant")
+}
+
+func TestContentSystemPrompt_Variants(t *testing.T) {
+	assert.Contains(t, llm.ContentSystemPrompt(), "variants A and B")
 }

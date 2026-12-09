@@ -338,3 +338,19 @@ func TestScenarios_HaveEnglishContent(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamContent_ABReturnsBText(t *testing.T) {
+	for name, c := range map[string]llm.Client{"demo": fake.Demo(0), "scenario": fake.New(fake.Valid)} {
+		langs, variants := []string{"tr", "en"}, []string{"A", "B"}
+		r := llm.ContentRequest{Brief: briefByID(t, "normal"), Channels: both, Languages: langs, Variants: variants}
+		resp, err := c.StreamContent(context.Background(), r, func(string) {})
+		require.NoError(t, err, name)
+		cs, errs := content.ParseSlots([]byte(resp.Raw), both, langs, variants)
+		require.Empty(t, errs, name)
+		slots := []string{"tr", "tr.B", "en", "en.B"}
+		assert.Empty(t, content.ValidateLangs(cs, both, slots, content.Lengths{}), name)
+		assert.NotEqual(t, strings.Fields(cs["tr"].SMSBody)[0], strings.Fields(cs["tr.B"].SMSBody)[0], name)
+		assert.NotEqual(t, strings.Fields(cs["en"].SMSBody)[0], strings.Fields(cs["en.B"].SMSBody)[0], name)
+		assert.NotEqual(t, cs["tr"].EmailSubject, cs["tr.B"].EmailSubject, name)
+	}
+}

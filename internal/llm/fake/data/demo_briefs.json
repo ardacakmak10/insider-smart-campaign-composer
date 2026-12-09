@@ -46,6 +46,16 @@
           "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
           "email_subject": "{{first_name}}, 30% off your cart",
           "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
+        },
+        "json_b": {
+          "sms_body": "Son şans {{first_name}}! Sepetindeki ürünlere %30 indirim yalnızca bugün geçerli.",
+          "email_subject": "Son şans: sepetine %30 indirim",
+          "email_body": "{{first_name}}, acele et!\n\n{{city}} alışverişçilerine özel %30 indirim sepetindeki ürünler için bu gece sona eriyor.\n\nSevgiler"
+        },
+        "json_en_b": {
+          "sms_body": "Last chance {{first_name}}! 30% off the items in your cart ends today.",
+          "email_subject": "Last chance: 30% off your cart",
+          "email_body": "{{first_name}}, hurry!\n\nThe 30% discount for shoppers in {{city}} on the items in your cart ends tonight.\n\nBest wishes"
         }
       }
     ]
@@ -109,6 +119,16 @@
           "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
           "email_subject": "{{first_name}}, 30% off your cart",
           "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
+        },
+        "json_b": {
+          "sms_body": "Son şans {{first_name}}! Sepetindeki ürünlere %30 indirim yalnızca bugün geçerli.",
+          "email_subject": "Son şans: sepetine %30 indirim",
+          "email_body": "{{first_name}}, acele et!\n\n{{city}} alışverişçilerine özel %30 indirim sepetindeki ürünler için bu gece sona eriyor.\n\nSevgiler"
+        },
+        "json_en_b": {
+          "sms_body": "Last chance {{first_name}}! 30% off the items in your cart ends today.",
+          "email_subject": "Last chance: 30% off your cart",
+          "email_body": "{{first_name}}, hurry!\n\nThe 30% discount for shoppers in {{city}} on the items in your cart ends tonight.\n\nBest wishes"
         }
       }
     ]
@@ -139,6 +159,16 @@
           "sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order with 30% off, today only.",
           "email_subject": "{{first_name}}, 30% off your cart",
           "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
+        },
+        "json_b": {
+          "sms_body": "Son şans {{first_name}}! Sepetindeki ürünlere %30 indirim yalnızca bugün geçerli.",
+          "email_subject": "Son şans: sepetine %30 indirim",
+          "email_body": "{{first_name}}, acele et!\n\n{{city}} alışverişçilerine özel %30 indirim sepetindeki ürünler için bu gece sona eriyor.\n\nSevgiler"
+        },
+        "json_en_b": {
+          "sms_body": "Last chance {{first_name}}! 30% off the items in your cart ends today.",
+          "email_subject": "Last chance: 30% off your cart",
+          "email_body": "{{first_name}}, hurry!\n\nThe 30% discount for shoppers in {{city}} on the items in your cart ends tonight.\n\nBest wishes"
         }
       }
     ]
@@ -246,6 +276,16 @@
           "sms_body": "Hi {{first_name}}, your loyalty points are waiting! Use them now in our {{city}} store or online.",
           "email_subject": "{{first_name}}, your loyalty points are ready",
           "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting for you. Today only, shoppers in {{city}} get 30% off to complete their order.\n\nBest wishes"
+        },
+        "json_b": {
+          "sms_body": "Puanların hazır {{first_name}}! {{city}} mağazamızda ya da sitemizde bugün harca.",
+          "email_subject": "Puanlarını bugün harca, {{first_name}}",
+          "email_body": "{{first_name}}, acele et!\n\n{{city}} alışverişçilerine özel %30 indirim sepetindeki ürünler için bu gece sona eriyor.\n\nSevgiler"
+        },
+        "json_en_b": {
+          "sms_body": "Points ready, {{first_name}}! Spend them today in our {{city}} store or online.",
+          "email_subject": "Spend your points today, {{first_name}}",
+          "email_body": "{{first_name}}, hurry!\n\nThe 30% discount for shoppers in {{city}} on the items in your cart ends tonight.\n\nBest wishes"
         }
       }
     ]

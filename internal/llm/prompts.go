@@ -15,7 +15,7 @@ import (
 // Prompt'lar gercek modelle ayarlanmadi (D34).
 const (
 	SegmentPromptVersion = "segment-v2"
-	ContentPromptVersion = "content-v3"
+	ContentPromptVersion = "content-v4"
 )
 
 // EscapeBrief brief'teki < ve > isaretlerini kacislar; boylece brief
@@ -130,6 +130,9 @@ Rules:
   message. Stay well under the limit.
 - The email body is plain text with line breaks. Do not write HTML or Markdown; HTML is escaped when sent.
 - No field may be empty.
+- When the user message asks for variants A and B, write two different messages with the same offer and
+  the same tone but a different angle (for example urgency in one, benefit in the other) and a different
+  opening. B must not be A with a few words swapped.
 `
 
 // ContentSystemPrompt sabit icerik system prompt'udur.
@@ -149,6 +152,7 @@ func ContentUserMessage(r ContentRequest) string {
 	}
 	fmt.Fprintf(&b, "Worst-case placeholder lengths: {{first_name}} %d, {{city}} %d characters.\n", fn, city)
 	writeLanguages(&b, r.Languages)
+	writeVariants(&b, r.Languages, r.Variants)
 	b.WriteString("<brief>" + EscapeBrief(r.Brief) + "</brief>\n")
 	writeRepair(&b, r.Repair)
 	return b.String()
@@ -174,6 +178,28 @@ func writeLanguages(b *strings.Builder, langs []string) {
 	b.WriteString("Write the fields in each of these languages: " + strings.Join(names, ", ") + ".\n")
 	b.WriteString("Output one object per language code: {" + strings.Join(keys, ", ") + "}. ")
 	b.WriteString("Every language has the same fields and the same limits.\n")
+}
+
+// writeVariants A/B testinde iki varyantin ciktidaki yerini soyler (D67).
+func writeVariants(b *strings.Builder, langs, variants []string) {
+	if len(variants) <= 1 {
+		return
+	}
+	var vs []string
+	for _, v := range variants {
+		vs = append(vs, fmt.Sprintf("%q: {...}", v))
+	}
+	pair := "{" + strings.Join(vs, ", ") + "}"
+	b.WriteString("Write two variants, A and B, of every field. ")
+	if len(langs) <= 1 {
+		b.WriteString("Output: " + pair + ".\n")
+		return
+	}
+	var ls []string
+	for _, l := range langs {
+		ls = append(ls, fmt.Sprintf("%q: %s", l, pair))
+	}
+	b.WriteString("Output: {" + strings.Join(ls, ", ") + "}.\n")
 }
 
 func fieldLimit(f string) int {

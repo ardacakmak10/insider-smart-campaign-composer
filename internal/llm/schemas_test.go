@@ -307,3 +307,25 @@ func TestContentSchema_TwoLanguages(t *testing.T) {
 	_, err = llm.ContentSchema([]string{"sms"}, nil)
 	assert.NoError(t, err, "no language means the single tr shape")
 }
+
+func TestContentSchema_AB(t *testing.T) {
+	one, err := llm.ContentSchema([]string{"sms"}, []string{"tr"})
+	require.NoError(t, err)
+	raw, err := llm.ContentSchema([]string{"sms"}, []string{"tr"}, "A", "B")
+	require.NoError(t, err)
+	root := decode(t, raw)
+	assert.Equal(t, []any{"A", "B"}, root["required"])
+	assert.Equal(t, false, root["additionalProperties"])
+	assert.Equal(t, decode(t, one), root["properties"].(node)["B"])
+
+	raw, err = llm.ContentSchema([]string{"sms"}, []string{"tr", "en"}, "A", "B")
+	require.NoError(t, err)
+	root = decode(t, raw)
+	assert.Equal(t, []any{"tr", "en"}, root["required"])
+	en := root["properties"].(node)["en"].(node)
+	assert.Equal(t, []any{"A", "B"}, en["required"])
+
+	same, err := llm.ContentSchema([]string{"sms"}, []string{"tr"}, "A")
+	require.NoError(t, err)
+	assert.JSONEq(t, string(one), string(same), "one variant keeps the plan 14 shape")
+}
