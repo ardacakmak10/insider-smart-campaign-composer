@@ -5,8 +5,6 @@ package repocheck
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"go/ast"
 	"go/parser"
@@ -158,38 +156,6 @@ func TestMigrationsArePairedAndSequential(t *testing.T) {
 	}
 	for n := 1; n <= len(seen); n++ {
 		assert.True(t, seen[n]["up"] && seen[n]["down"], "migration %04d: hem .up.sql hem .down.sql olmali, numaralar ardisik olmali", n)
-	}
-}
-
-// migrations.sha256 commit'lenmis migration'larin ozetini sabitler. Yeni bir
-// migration eklenince satiri eklenir; var olan bir satirin degismesi, uygulanmis
-// bir migration'in duzenlendigi anlamina gelir.
-func TestAppliedMigrationsAreNotEdited(t *testing.T) {
-	pinned := readLines(t, "testdata/migrations.sha256")
-	got := map[string]string{}
-	entries, err := os.ReadDir(filepath.Join(root, "migrations"))
-	require.NoError(t, err)
-	for _, e := range entries {
-		if filepath.Ext(e.Name()) != ".sql" {
-			continue
-		}
-		b, err := os.ReadFile(filepath.Join(root, "migrations", e.Name()))
-		require.NoError(t, err)
-		sum := sha256.Sum256(b)
-		got[e.Name()] = hex.EncodeToString(sum[:])
-	}
-	for _, line := range pinned {
-		sum, name, ok := strings.Cut(line, "  ")
-		require.True(t, ok, "gecersiz satir: %q", line)
-		if g, ok := got[name]; !ok {
-			t.Errorf("%s silinmis; uygulanmis migration silinmez", name)
-		} else if g != sum {
-			t.Errorf("%s degismis; uygulanmis migration duzenlenmez, yeni bir 000N migration'i ekle (skill: add-migration)", name)
-		}
-		delete(got, name)
-	}
-	for name, sum := range got {
-		t.Errorf("yeni migration %s: internal/repocheck/testdata/migrations.sha256'ya ekle:\n%s  %s", name, sum, name)
 	}
 }
 

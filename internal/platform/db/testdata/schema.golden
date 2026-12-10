@@ -1,0 +1,178 @@
+column campaign_contents.campaign_id bigint int8 null=NO default= identity=NO 
+column campaign_contents.language text text null=NO default= identity=NO 
+column campaign_contents.variant text text null=NO default= identity=NO 
+column campaign_contents.sms_body text text null=YES default= identity=NO 
+column campaign_contents.email_subject text text null=YES default= identity=NO 
+column campaign_contents.email_body text text null=YES default= identity=NO 
+column campaign_events.id bigint int8 null=NO default= identity=YES ALWAYS
+column campaign_events.campaign_id bigint int8 null=NO default= identity=NO 
+column campaign_events.actor_id bigint int8 null=YES default= identity=NO 
+column campaign_events.type text text null=NO default= identity=NO 
+column campaign_events.payload jsonb jsonb null=NO default='{}'::jsonb identity=NO 
+column campaign_events.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column campaigns.id bigint int8 null=NO default= identity=YES ALWAYS
+column campaigns.name text text null=NO default=''::text identity=NO 
+column campaigns.created_by bigint int8 null=NO default= identity=NO 
+column campaigns.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column campaigns.updated_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column campaigns.version integer int4 null=NO default=1 identity=NO 
+column campaigns.channels ARRAY _text null=NO default= identity=NO 
+column campaigns.brief text text null=NO default=''::text identity=NO 
+column campaigns.segment jsonb jsonb null=YES default= identity=NO 
+column campaigns.unmapped jsonb jsonb null=NO default='[]'::jsonb identity=NO 
+column campaigns.segment_description text text null=NO default=''::text identity=NO 
+column campaigns.audience jsonb jsonb null=YES default= identity=NO 
+column campaigns.content_errors jsonb jsonb null=YES default= identity=NO 
+column campaigns.content_stale boolean bool null=NO default=false identity=NO 
+column campaigns.status text text null=NO default='draft'::text identity=NO 
+column campaigns.submitted_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column campaigns.scheduled_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column campaigns.approved_by bigint int8 null=YES default= identity=NO 
+column campaigns.approved_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column campaigns.approved_snapshot jsonb jsonb null=YES default= identity=NO 
+column campaigns.rejected_by bigint int8 null=YES default= identity=NO 
+column campaigns.rejection_reason text text null=YES default= identity=NO 
+column campaigns.started_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column campaigns.stopped_by bigint int8 null=YES default= identity=NO 
+column campaigns.stopped_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column campaigns.completed_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column campaigns.ab_test boolean bool null=NO default=false identity=NO 
+column channel_status.channel text text null=NO default= identity=NO 
+column channel_status.paused_until timestamp with time zone timestamptz null=YES default= identity=NO 
+column channel_status.last_429_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column channel_status.last_retry_after_ms bigint int8 null=YES default= identity=NO 
+column channel_status.rescheduled_count bigint int8 null=NO default=0 identity=NO 
+column channel_status.updated_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column customer_events.id bigint int8 null=NO default= identity=YES ALWAYS
+column customer_events.customer_id bigint int8 null=NO default= identity=NO 
+column customer_events.type text text null=NO default= identity=NO 
+column customer_events.occurred_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column customer_events.amount numeric numeric null=YES default= identity=NO 
+column customers.id bigint int8 null=NO default= identity=YES BY DEFAULT
+column customers.first_name text text null=NO default= identity=NO 
+column customers.last_name text text null=NO default= identity=NO 
+column customers.email text text null=NO default= identity=NO 
+column customers.phone text text null=NO default= identity=NO 
+column customers.city text text null=NO default= identity=NO 
+column customers.birth_date date date null=NO default= identity=NO 
+column customers.language text text null=NO default= identity=NO 
+column customers.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column customers.sms_consent boolean bool null=NO default= identity=NO 
+column customers.email_consent boolean bool null=NO default= identity=NO 
+column customers.consent_updated_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column deliveries.id uuid uuid null=NO default=gen_random_uuid() identity=NO 
+column deliveries.campaign_id bigint int8 null=NO default= identity=NO 
+column deliveries.customer_id bigint int8 null=NO default= identity=NO 
+column deliveries.channel text text null=NO default= identity=NO 
+column deliveries.recipient text text null=NO default= identity=NO 
+column deliveries.rendered_subject text text null=YES default= identity=NO 
+column deliveries.rendered_body text text null=NO default= identity=NO 
+column deliveries.status text text null=NO default='pending'::text identity=NO 
+column deliveries.attempts integer int4 null=NO default=0 identity=NO 
+column deliveries.rate_limited_wait_ms bigint int8 null=NO default=0 identity=NO 
+column deliveries.next_attempt_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column deliveries.locked_until timestamp with time zone timestamptz null=YES default= identity=NO 
+column deliveries.claim_id uuid uuid null=YES default= identity=NO 
+column deliveries.last_error_code text text null=YES default= identity=NO 
+column deliveries.last_error text text null=YES default= identity=NO 
+column deliveries.provider_message_id text text null=YES default= identity=NO 
+column deliveries.sent_at timestamp with time zone timestamptz null=YES default= identity=NO 
+column deliveries.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column deliveries.updated_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column deliveries.variant text text null=NO default='A'::text identity=NO 
+column llm_generations.id bigint int8 null=NO default= identity=YES ALWAYS
+column llm_generations.campaign_id bigint int8 null=NO default= identity=NO 
+column llm_generations.kind text text null=NO default= identity=NO 
+column llm_generations.attempt integer int4 null=NO default= identity=NO 
+column llm_generations.llm_mode text text null=NO default= identity=NO 
+column llm_generations.model_requested text text null=NO default= identity=NO 
+column llm_generations.model_actual text text null=NO default= identity=NO 
+column llm_generations.prompt_version text text null=NO default= identity=NO 
+column llm_generations.input jsonb jsonb null=NO default= identity=NO 
+column llm_generations.raw_output text text null=NO default= identity=NO 
+column llm_generations.stop_reason text text null=NO default= identity=NO 
+column llm_generations.validation_status text text null=NO default= identity=NO 
+column llm_generations.validation_errors jsonb jsonb null=YES default= identity=NO 
+column llm_generations.input_tokens integer int4 null=NO default= identity=NO 
+column llm_generations.output_tokens integer int4 null=NO default= identity=NO 
+column llm_generations.latency_ms integer int4 null=NO default= identity=NO 
+column llm_generations.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column sessions.id bigint int8 null=NO default= identity=YES ALWAYS
+column sessions.user_id bigint int8 null=NO default= identity=NO 
+column sessions.token_hash bytea bytea null=NO default= identity=NO 
+column sessions.expires_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column sessions.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+column users.id bigint int8 null=NO default= identity=YES ALWAYS
+column users.email text text null=NO default= identity=NO 
+column users.name text text null=NO default= identity=NO 
+column users.password_hash text text null=NO default= identity=NO 
+column users.created_at timestamp with time zone timestamptz null=NO default= identity=NO 
+constraint campaign_contents campaign_contents_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+constraint campaign_contents campaign_contents_language_check CHECK ((language = ANY (ARRAY['tr'::text, 'en'::text])))
+constraint campaign_contents campaign_contents_pkey PRIMARY KEY (campaign_id, language, variant)
+constraint campaign_contents campaign_contents_variant_check CHECK ((variant = ANY (ARRAY['A'::text, 'B'::text])))
+constraint campaign_events campaign_events_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES users(id)
+constraint campaign_events campaign_events_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+constraint campaign_events campaign_events_pkey PRIMARY KEY (id)
+constraint campaign_events campaign_events_type_check CHECK ((type = ANY (ARRAY['created'::text, 'segment_generated'::text, 'suggestion_accepted'::text, 'content_generated'::text, 'content_confirmed'::text, 'edited'::text, 'submitted'::text, 'approved'::text, 'rejected'::text, 'scheduled'::text, 'started'::text, 'stopped'::text, 'completed'::text, 'paused'::text, 'resumed'::text, 'segment_edited'::text, 'unmapped_dismissed'::text])))
+constraint campaigns campaigns_approved_by_fkey FOREIGN KEY (approved_by) REFERENCES users(id)
+constraint campaigns campaigns_channels_check CHECK (((array_ndims(channels) = 1) AND (cardinality(channels) >= 1) AND (channels <@ ARRAY['sms'::text, 'email'::text])))
+constraint campaigns campaigns_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id)
+constraint campaigns campaigns_pkey PRIMARY KEY (id)
+constraint campaigns campaigns_rejected_by_fkey FOREIGN KEY (rejected_by) REFERENCES users(id)
+constraint campaigns campaigns_status_check CHECK ((status = ANY (ARRAY['draft'::text, 'pending_approval'::text, 'approved'::text, 'rejected'::text, 'scheduled'::text, 'sending'::text, 'stopped'::text, 'completed'::text, 'paused'::text])))
+constraint campaigns campaigns_stopped_by_fkey FOREIGN KEY (stopped_by) REFERENCES users(id)
+constraint channel_status channel_status_channel_check CHECK ((channel = ANY (ARRAY['sms'::text, 'email'::text])))
+constraint channel_status channel_status_pkey PRIMARY KEY (channel)
+constraint customer_events customer_events_check CHECK ((((type = 'purchase'::text) AND (amount IS NOT NULL) AND (amount > (0)::numeric)) OR ((type <> 'purchase'::text) AND (amount IS NULL))))
+constraint customer_events customer_events_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+constraint customer_events customer_events_pkey PRIMARY KEY (id)
+constraint customer_events customer_events_type_check CHECK ((type = ANY (ARRAY['product_view'::text, 'cart_add'::text, 'purchase'::text])))
+constraint customers customers_email_check CHECK ((POSITION(('@'::text) IN (email)) > 1))
+constraint customers customers_language_check CHECK ((language = ANY (ARRAY['tr'::text, 'en'::text])))
+constraint customers customers_phone_check CHECK ((phone ~ '^\+[1-9][0-9]{7,14}$'::text))
+constraint customers customers_pkey PRIMARY KEY (id)
+constraint deliveries deliveries_campaign_id_customer_id_channel_key UNIQUE (campaign_id, customer_id, channel)
+constraint deliveries deliveries_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+constraint deliveries deliveries_channel_check CHECK ((channel = ANY (ARRAY['sms'::text, 'email'::text])))
+constraint deliveries deliveries_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+constraint deliveries deliveries_pkey PRIMARY KEY (id)
+constraint deliveries deliveries_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'in_flight'::text, 'sent'::text, 'failed'::text, 'skipped_no_consent'::text, 'cancelled'::text, 'unknown'::text])))
+constraint deliveries deliveries_variant_check CHECK ((variant = ANY (ARRAY['A'::text, 'B'::text])))
+constraint llm_generations llm_generations_attempt_check CHECK ((attempt >= 1))
+constraint llm_generations llm_generations_campaign_id_fkey FOREIGN KEY (campaign_id) REFERENCES campaigns(id) ON DELETE CASCADE
+constraint llm_generations llm_generations_kind_check CHECK ((kind = ANY (ARRAY['segment'::text, 'content'::text])))
+constraint llm_generations llm_generations_llm_mode_check CHECK ((llm_mode = ANY (ARRAY['mock'::text, 'anthropic'::text])))
+constraint llm_generations llm_generations_pkey PRIMARY KEY (id)
+constraint llm_generations llm_generations_validation_status_check CHECK ((validation_status = ANY (ARRAY['valid'::text, 'invalid'::text, 'refused'::text, 'error'::text])))
+constraint sessions sessions_pkey PRIMARY KEY (id)
+constraint sessions sessions_token_hash_check CHECK ((octet_length(token_hash) = 32))
+constraint sessions sessions_token_hash_key UNIQUE (token_hash)
+constraint sessions sessions_user_id_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+constraint users users_email_check CHECK (((email <> ''::text) AND (email = lower(email))))
+constraint users users_email_key UNIQUE (email)
+constraint users users_password_hash_check CHECK ((password_hash <> ''::text))
+constraint users users_pkey PRIMARY KEY (id)
+index campaign_contents campaign_contents_pkey CREATE UNIQUE INDEX campaign_contents_pkey ON public.campaign_contents USING btree (campaign_id, language, variant)
+index campaign_events campaign_events_campaign_idx CREATE INDEX campaign_events_campaign_idx ON public.campaign_events USING btree (campaign_id, id)
+index campaign_events campaign_events_pkey CREATE UNIQUE INDEX campaign_events_pkey ON public.campaign_events USING btree (id)
+index campaigns campaigns_pkey CREATE UNIQUE INDEX campaigns_pkey ON public.campaigns USING btree (id)
+index campaigns campaigns_status_updated_idx CREATE INDEX campaigns_status_updated_idx ON public.campaigns USING btree (status, updated_at DESC)
+index channel_status channel_status_pkey CREATE UNIQUE INDEX channel_status_pkey ON public.channel_status USING btree (channel)
+index customer_events customer_events_customer_type_time_idx CREATE INDEX customer_events_customer_type_time_idx ON public.customer_events USING btree (customer_id, type, occurred_at)
+index customer_events customer_events_pkey CREATE UNIQUE INDEX customer_events_pkey ON public.customer_events USING btree (id)
+index customers customers_city_idx CREATE INDEX customers_city_idx ON public.customers USING btree (city)
+index customers customers_pkey CREATE UNIQUE INDEX customers_pkey ON public.customers USING btree (id)
+index deliveries deliveries_campaign_id_customer_id_channel_key CREATE UNIQUE INDEX deliveries_campaign_id_customer_id_channel_key ON public.deliveries USING btree (campaign_id, customer_id, channel)
+index deliveries deliveries_campaign_status_idx CREATE INDEX deliveries_campaign_status_idx ON public.deliveries USING btree (campaign_id, status)
+index deliveries deliveries_in_flight_idx CREATE INDEX deliveries_in_flight_idx ON public.deliveries USING btree (channel, locked_until) WHERE (status = 'in_flight'::text)
+index deliveries deliveries_pending_idx CREATE INDEX deliveries_pending_idx ON public.deliveries USING btree (channel, next_attempt_at) WHERE (status = 'pending'::text)
+index deliveries deliveries_pkey CREATE UNIQUE INDEX deliveries_pkey ON public.deliveries USING btree (id)
+index deliveries deliveries_sent_idx CREATE INDEX deliveries_sent_idx ON public.deliveries USING btree (campaign_id, channel, sent_at) WHERE (status = 'sent'::text)
+index llm_generations llm_generations_campaign_idx CREATE INDEX llm_generations_campaign_idx ON public.llm_generations USING btree (campaign_id, id)
+index llm_generations llm_generations_pkey CREATE UNIQUE INDEX llm_generations_pkey ON public.llm_generations USING btree (id)
+index sessions sessions_pkey CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
+index sessions sessions_token_hash_key CREATE UNIQUE INDEX sessions_token_hash_key ON public.sessions USING btree (token_hash)
+index sessions sessions_user_id_idx CREATE INDEX sessions_user_id_idx ON public.sessions USING btree (user_id)
+index users users_email_key CREATE UNIQUE INDEX users_email_key ON public.users USING btree (email)
+index users users_pkey CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id)
