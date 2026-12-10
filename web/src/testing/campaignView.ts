@@ -25,10 +25,10 @@ export function useCampaignViewHooks() {
   })
 }
 
-export const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor', 'approver'] }
-export const can = { id: 3, email: 'can@demo', name: 'Can', roles: ['editor'] }
-export const zeynep = { id: 4, email: 'zeynep@demo', name: 'Zeynep', roles: ['editor', 'approver'] }
-export const mehmet = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
+export const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse' }
+export const can = { id: 3, email: 'can@demo', name: 'Can' }
+export const zeynep = { id: 4, email: 'zeynep@demo', name: 'Zeynep' }
+export const mehmet = { id: 2, email: 'mehmet@demo', name: 'Mehmet' }
 
 // trRow kampanyanin tr icerik satirlarini kurar; tum alanlar bossa satir yoktur.
 export const trRow = (f: { sms_body?: string | null; email_subject?: string | null; email_body?: string | null }) =>

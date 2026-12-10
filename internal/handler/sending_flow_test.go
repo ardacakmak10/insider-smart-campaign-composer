@@ -205,8 +205,8 @@ func TestSendingFlow_StopMidway(t *testing.T) {
 	assert.Equal(t, "stopped", a.statusOf(t, ayse, cj.ID), "a stopped campaign never completes")
 }
 
-// The owner with the approver role approves and starts their own campaign (D64).
-func TestSendingFlow_OwnerApproverStartsOwn(t *testing.T) {
+// The owner approves and starts their own campaign (D64, D79).
+func TestSendingFlow_OwnerStartsOwn(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	zeynep := login(t, a.h, "zeynep@demo")
 	cj := a.approvedVia(t, zeynep, zeynep)

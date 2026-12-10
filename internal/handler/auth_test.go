@@ -30,7 +30,7 @@ import (
 var handlerT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 // newAuthRouter, gercek AuthService ve Postgres ile kurulmus router doner.
-// Kullanicilar: ayse@demo (editor), zeynep@demo (editor, approver); sifre demo1234.
+// Kullanicilar: ayse@demo, zeynep@demo; sifre demo1234. Rol yok (D79).
 func newAuthRouter(t *testing.T, perMin int) http.Handler {
 	t.Helper()
 	url, pool := dbtest.New(t)
@@ -171,7 +171,7 @@ func TestMe_RequiresSession(t *testing.T) {
 	assert.Equal(t, "unauthenticated", decodeError(t, rec).Error.Code)
 }
 
-func TestMe_ReturnsUserWithRoles(t *testing.T) {
+func TestMe_ReturnsUser(t *testing.T) {
 	h := newAuthRouter(t, 10)
 	c := login(t, h, "zeynep@demo")
 	rec := do(t, h, meReq(c))

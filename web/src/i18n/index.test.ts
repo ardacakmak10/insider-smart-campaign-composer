@@ -6,9 +6,7 @@ import tr from './tr.json'
 it('t returns key for missing entries and fills params', () => {
   expect(t('yok.boyle.bir.anahtar')).toBe('yok.boyle.bir.anahtar')
   expect(t('header')).toBe('header') // ara dugum metin degil
-  expect(t('header.user', { name: 'Ayse', roles: 'Editor' })).toBe(
-    tr.header.user.replace('{name}', 'Ayse').replace('{roles}', 'Editor'),
-  )
+  expect(t('send.scheduled', { at: '09:00' })).toBe(tr.send.scheduled.replace('{at}', '09:00'))
 })
 
 it('errorText maps api error codes to Turkish text', () => {

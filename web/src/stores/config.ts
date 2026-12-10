@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { apiFetch } from '../api/client'
 
-import type { Role } from './auth'
 
 export type LLMMode = 'mock' | 'anthropic'
 
@@ -15,7 +14,6 @@ export const DEFAULT_DEMO_PASSWORD = 'demo1234'
 export interface DemoAccount {
   email: string
   name: string
-  roles: Role[]
   purpose: string
 }
 

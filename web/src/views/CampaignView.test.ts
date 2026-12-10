@@ -13,11 +13,11 @@ import { ayse, base, can, later, mehmet, methodCalls, setup, trRow, useCampaignV
 
 useCampaignViewHooks()
 
-// Final review, Important 1: the server refuses approve without the approver role.
-it('blocks Onayla for an owner without the approver role and says why', async () => {
-  const w = await setup({ ...can, id: 1 }, {})
-  expect(w.get('[data-test="submit"]').attributes('disabled')).toBeDefined()
-  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notApprover)
+// D79: Onayla yalnizca kampanyayi yazana gorunur.
+it('shows no Onayla to someone who is not the owner', async () => {
+  const w = await setup(can, {})
+  expect(w.find('[data-test="submit"]').exists()).toBe(false)
+  expect(w.text()).toContain(tr.composer.readonly)
 })
 
 it('tells that approving locks the content', async () => {
@@ -27,9 +27,9 @@ it('tells that approving locks the content', async () => {
 })
 
 it('hides the hint while Onayla is blocked', async () => {
-  const w = await setup({ ...can, id: 1 }, {})
+  const w = await setup(ayse, { status: 'rejected' })
   expect(w.find('[data-test="submit-hint"]').exists()).toBe(false)
-  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.send.notApprover)
+  expect(w.get('[data-test="submit-reason"]').text()).toBe(tr.composer.submit.rejected)
 })
 
 // Plan 11 minor: submit went through, approve failed; the retry sends only approve.
@@ -287,22 +287,22 @@ it('aborts the content stream when leaving the page', async () => {
   expect(signal.aborted).toBe(true)
 })
 
-it('shows start to an approver and the owner, and not to an editor', async () => {
-  const m = await setup(mehmet, { status: 'approved' })
-  expect(m.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
+// D79: gonderimi yalnizca kampanyayi yazan baslatir.
+it('shows start to the owner and not to anyone else', async () => {
+  const a = await setup(ayse, { status: 'approved' })
+  expect(a.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
+  expect(a.find('[data-test="start-reason"]').exists()).toBe(false)
 
-  const z = await setup(zeynep, { created_by: 4, status: 'approved' })
-  expect(z.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
-  expect(z.find('[data-test="start-reason"]').exists()).toBe(false)
-
-  const c = await setup({ ...can, id: 1 }, { status: 'approved' })
-  expect(c.find('[data-test="start"]').exists()).toBe(false)
+  for (const other of [mehmet, zeynep, can]) {
+    const o = await setup(other, { status: 'approved' })
+    expect(o.find('[data-test="start"]').exists()).toBe(false)
+  }
 })
 
 it('asks before starting and sends nothing when cancelled', async () => {
   const confirm = vi.fn((_message?: string) => false)
   autoConfirm(confirm)
-  const w = await setup(mehmet, { status: 'approved' }, {
+  const w = await setup(ayse, { status: 'approved' }, {
     'POST /api/campaigns/5/start': () => json(200, { campaign: { ...base, status: 'sending' } }),
   })
   await w.get('[data-test="start"]').trigger('click')
@@ -415,7 +415,7 @@ it('shows audience_empty with the channel', async () => {
 it('reloads the campaign after a 409 on start', async () => {
   autoConfirm(vi.fn(() => true))
   let gets = 0
-  const w = await setup(mehmet, {}, {
+  const w = await setup(ayse, {}, {
     'GET /api/campaigns/5': () => json(200, { campaign: { ...base, status: gets++ === 0 ? 'approved' : 'sending' } }),
     'POST /api/campaigns/5/start': () => json(409, { error: { code: 'invalid_state', message: 'x' } }),
   })

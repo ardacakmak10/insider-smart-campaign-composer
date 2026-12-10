@@ -4,12 +4,7 @@
   },
   "header": {
     "mockTag": "Mock LLM modu",
-    "user": "{name} · {roles}",
     "logout": "Çıkış"
-  },
-  "roles": {
-    "editor": "Editör",
-    "approver": "Onaylayıcı"
   },
   "login": {
     "title": "Giriş yap",
@@ -67,8 +62,8 @@
     }
   },
   "start": {
-    "notApprover": "Gönderimi başlatmak için onaylayıcı rolü gerekir.",
-    "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir."
+    "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir.",
+    "notOwner": "Gönderimi kampanyayı yazan başlatır."
   },
   "schedule": {
     "empty": "Gönderim saatini seçin.",
@@ -194,7 +189,6 @@
       "button": "Onayla",
       "locks": "Onayladıktan sonra içerik değiştirilemez.",
       "sending": "Onaylanıyor…",
-      "notApprover": "Onaylamak için onaylayıcı rolü gerekir.",
       "briefChanged": "Brief değişti; Generate'e basın.",
       "busy": "Üretim sürüyor…",
       "notGenerated": "Önce Generate'e basın.",

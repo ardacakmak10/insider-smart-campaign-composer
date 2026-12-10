@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
@@ -9,7 +8,6 @@ const config = useConfigStore()
 const auth = useAuthStore()
 const router = useRouter()
 
-const roles = computed(() => auth.user?.roles.map((r) => t(`roles.${r}`)).join(', ') ?? '')
 
 async function logout() {
   // Istek basarisiz olsa da kullanici cikmis sayilir (store user'i bosaltir).
@@ -30,7 +28,7 @@ async function logout() {
       >{{ t('header.mockTag') }}</span>
       <span class="flex-1" />
       <template v-if="auth.user">
-        <span class="hidden text-sm text-slate-600 sm:inline">{{ t('header.user', { name: auth.user.name, roles }) }}</span>
+        <span class="hidden text-sm text-slate-600 sm:inline">{{ auth.user.name }}</span>
         <button type="button" class="logout btn btn-secondary" @click="logout">{{ t('header.logout') }}</button>
       </template>
     </div>

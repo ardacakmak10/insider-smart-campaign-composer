@@ -10,8 +10,7 @@ beforeEach(() => {
   autoConfirm(vi.fn((_m?: string) => true))
 })
 
-const mehmet: User = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
-const ayse: User = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
+const ayse: User = { id: 1, email: 'ayse@demo', name: 'Ayse' }
 const campaign = { id: 5, created_by: 1, status: 'approved', scheduled_at: null } as never
 
 beforeEach(() => {
@@ -23,20 +22,21 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const panel = (user: User = mehmet, c: object = campaign) =>
+const panel = (user: User = ayse, c: object = campaign) =>
   mount(SendPanel, { props: { user, campaign: { ...(campaign as object), ...c } as never, busy: false, endedAt: null } })
 
-it('offers start now and schedule to an approver', () => {
+it('offers start now and schedule to the owner', () => {
   const w = panel()
   expect(w.get('[data-test="start"]').text()).toBe(tr.send.startNow)
   expect(w.get('[data-test="schedule"]').attributes('disabled')).toBeDefined()
   expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.empty)
 })
 
-it('offers start to the owner who is also an approver', () => {
-  const w = panel({ ...ayse, roles: ['editor', 'approver'] })
-  expect(w.get('[data-test="start"]').attributes('disabled')).toBeUndefined()
-  expect(w.find('[data-test="start-reason"]').exists()).toBe(false)
+// D79: baskasinin kampanyasinda baslatma ve zamanlama gorunmez.
+it('offers no start or schedule to someone who is not the owner', () => {
+  const w = panel({ ...ayse, id: 9 })
+  expect(w.find('[data-test="start"]').exists()).toBe(false)
+  expect(w.find('[data-test="schedule"]').exists()).toBe(false)
 })
 
 it('says why a past time cannot be scheduled', async () => {
@@ -115,10 +115,10 @@ it('asks before cancelling and emits stop', async () => {
   expect(w.emitted('stop')).toHaveLength(1)
 })
 
-it('shows no pause, resume or cancel to an editor who is not the owner', () => {
-  const editor: User = { ...ayse, id: 9 }
-  expect(panel(editor, { status: 'sending' }).find('[data-test="pause"]').exists()).toBe(false)
-  const p = panel(editor, { status: 'paused' })
+it('shows no pause, resume or cancel to someone who is not the owner', () => {
+  const other: User = { ...ayse, id: 9 }
+  expect(panel(other, { status: 'sending' }).find('[data-test="pause"]').exists()).toBe(false)
+  const p = panel(other, { status: 'paused' })
   expect(p.find('[data-test="resume"]').exists()).toBe(false)
   expect(p.find('[data-test="cancel"]').exists()).toBe(false)
 })

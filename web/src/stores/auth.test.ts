@@ -49,7 +49,7 @@ it('fetchMe stores the current user', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { user: ayse })))
   const auth = useAuthStore()
   await auth.fetchMe()
-  expect(auth.user?.roles).toEqual(['editor'])
+  expect(auth.user).toEqual(ayse)
 })
 
 it('logout clears user even if the request fails', async () => {
