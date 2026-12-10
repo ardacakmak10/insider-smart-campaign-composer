@@ -28,6 +28,32 @@
   (`WHERE status='pending_approval' AND created_by <> :approver`). Etkilenen satır 0 ise duruma
   göre 403 veya 409 dönülür. Ayrı bir kilit mekanizması gerekmez; garantiyi DB verir.
 
+## D21. Görünürlük ve yetki matrisi
+> D79 ile değişti: rol kalktı; yetki yalnızca sahipliktir.
+
+- **Herkes tüm kampanyaları görebilir; yalnızca sahibi düzenleyebilir.**
+- **Neden:** Four-eyes modelinde approver'ın her kampanyayı görmesi zaten gerekiyor. Editor'ler
+  arasında gizlilik bu case'te bir gereksinim değil; ekip içi görünürlük ayrıca kopya ve çakışan
+  kampanyaları fark etmeyi kolaylaştırır.
+- **Alternatif:** Editor yalnızca kendi kampanyalarını görür. Ek filtre karmaşıklığı getirir,
+  karşılığında bir kazanç yok.
+
+Yetki iki ayrı sorudur: kullanıcının **rolü** var mı, kampanyanın **sahibi** mi (D33).
+
+| Eylem | editor, sahip | editor, sahip değil | yalnız approver | takım lideri, sahip | takım lideri, sahip değil |
+|---|---|---|---|---|---|
+| Görüntüle | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Oluştur | ✓ | ✓ | 403 | ✓ | ✓ |
+| Düzenle / onaya gönder | ✓ | 403 | 403 | ✓ | 403 |
+| Onayla / reddet / gönderimi başlat | 403 | 403 | ✓ | **403** (four-eyes) | ✓ |
+| Gönderimi durdur | ✓ | 403 | ✓ | ✓ | ✓ |
+
+- Frontend butonları rollere ve sahipliğe göre gösterir veya **pasif** yapar. Örneğin takım
+  lideri kendi kampanyasına bakıyorsa onay butonları pasif görünür ve "Kendi kampanyanızı
+  onaylayamazsınız" yazar. Asıl kontrol backend'dedir.
+
+> D64 ile değişti: sahiplik kontrolü kalktı; onay, ret ve başlatma için approver rolü yeterlidir.
+
 ## D25. Tasarım mockup'ları
 - `docs/design/01-composer-layout.html`: oluşturma ekranı; seçilen yerleşim **B (tek sayfa,
   iki kolon)**. Alternatif A (adım adım sihirbaz) reddedildi: brief, kitle ve içerik aynı anda
@@ -36,6 +62,22 @@
   dashboard ve bitiş özeti.
 
 > D63/D64 ile değişti: ekran tek sütundur ve ayrı bir onaylayıcı ekranı yoktur. Mockup'lar ilk tasarımdır.
+
+## D33. Çoklu rol ve takım lideri hesabı
+> D79 ile değişti: rol kalktı; yetki yalnızca sahipliktir.
+
+- **Sorun:** Tek değerli `role` alanıyla approver kampanya oluşturamıyordu. Bu durumda
+  "kimse kendi kampanyasını onaylayamaz" kuralı API üzerinden hiç oluşamaz; kural yalnızca
+  testte DB'ye elle yazılarak kurulabilir ve kullanıcı onu hiç görmez.
+- **Alternatifler:** Approver'ın da kampanya oluşturabilmesi (rolün anlamı bulanıklaşır);
+  durumu yalnızca testte kurmak.
+- **Seçilen:** `users.roles` dizisi. Seed'de `editor` + `approver` rollerine sahip bir takım lideri
+  hesabı (`zeynep@demo`) var. Demo hesap listesinde bu hesabın four-eyes kuralını göstermek için
+  olduğu yazar.
+- **Sonuç:** Yetki iki ayrı soru olarak kontrol edilir: rol (ne yapabilir) ve sahiplik (kimin
+  kampanyası). Negatif test durumu gerçek API çağrılarıyla kurar.
+
+> D64 ile değişti: seed'de yalnızca `ayse@demo` (editör + onaylayıcı) vardır.
 
 ## D35. Mock modunda yalnızca örnek brief'ler
 > D71 ile değişti: örnek olmayan brief'leri kural tabanlı bir ayrıştırıcı çözer; örnek brief'ler hazır cevaplarını alır.

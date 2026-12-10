@@ -2,7 +2,7 @@
 
 > Kararların kısa dizini: karar başına bir satır. Tam metin (ne seçildi, alternatifler, neden)
 > [docs/decisions.md](docs/decisions.md)'de aynı numaralı başlıktadır. Yerini tamamen başka bir
-> karara bırakan kararlar (D2, D25, D35, D62) [docs/DECISIONS-ARCHIVE.md](docs/DECISIONS-ARCHIVE.md)'dedir.
+> karara bırakan kararlar (D2, D21, D25, D33, D35, D62) [docs/DECISIONS-ARCHIVE.md](docs/DECISIONS-ARCHIVE.md)'dedir.
 > Yeni karar: tam metni `docs/decisions.md` sonuna, bir satırı bu listeye, bir sonraki `Dn` numarasıyla.
 
 - **D1** Backend dili: Go
@@ -24,7 +24,6 @@
 - **D18** Mock LLM: iki katman
 - **D19** `llm_generations`: her LLM çağrısının kaydı
 - **D20** Kişiselleştirme ve karakter limitleri
-- **D21** Görünürlük ve yetki matrisi — D64, D79 ile değişti
 - **D22** Gönderimi durdurma — D65, D79 ile değişti
 - **D23** Kişisel verinin maskelenmesi
 - **D24** Canlı dashboard: SSE, bağlantıda tam özet
@@ -35,7 +34,6 @@
 - **D30** Mock provider davranışları
 - **D31** Segment sorgusunun performans kanıtı
 - **D32** Kanal seçimi: editor arayüzde seçer
-- **D33** Çoklu rol ve takım lideri hesabı — D64, D79 ile değişti
 - **D34** Gerçek Claude API kullanılmıyor
 - **D36** Brief, segment veya içerik değişince geçerlilik
 - **D37** Kitle sayıları: `campaigns.audience`
