@@ -178,7 +178,7 @@ func TestSendingFlow_EndToEnd(t *testing.T) {
 func TestSendingFlow_StopMidway(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 
 	w := a.startWorker(t, 4)
 	// A slow provider: the override runs under the provider's lock, so requests
@@ -209,7 +209,7 @@ func TestSendingFlow_StopMidway(t *testing.T) {
 func TestSendingFlow_OwnerStartsOwn(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	zeynep := login(t, a.h, "zeynep@demo")
-	cj := a.approvedVia(t, zeynep, zeynep)
+	cj := a.approvedVia(t, zeynep)
 
 	rec := a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -220,7 +220,7 @@ func TestSendingFlow_OwnerStartsOwn(t *testing.T) {
 func TestSendingFlow_PauseThenResume(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 
 	w := a.startWorker(t, 4)
 	w.provider.SetOverride(func(_, _, _ string) (mockprovider.Action, bool) {
@@ -264,7 +264,7 @@ func TestSendingFlow_PauseThenResume(t *testing.T) {
 func TestSendingFlow_PauseThenCancel(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil).Code)
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/stop"), nil)

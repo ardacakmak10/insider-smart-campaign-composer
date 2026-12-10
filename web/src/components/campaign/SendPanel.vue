@@ -12,10 +12,9 @@ import type { Campaign } from '../../stores/campaigns'
 const props = defineProps<{ user: User; campaign: Campaign; busy: boolean; endedAt: string | null }>()
 const emit = defineEmits<{ start: [scheduledAt?: string]; stop: []; pause: []; resume: [] }>()
 
-// Gonderimi kampanyayi yazan baslatir ve zamanlar (D64, D79).
-const isOwner = computed(() => props.campaign.created_by === props.user.id)
-const startBlock = computed(() => startBlockReason(props.user, props.campaign))
+const startBlock = computed(() => startBlockReason(props.campaign))
 // Duraklat, devam et ve iptal durdurma yetkisiyle ayni kisilere gorunur (D65).
+// Gonderimi yalnizca kampanyayi yazan baslatir, zamanlar ve durdurur (D64, D79).
 const controls = computed(() => canStop(props.user, props.campaign))
 // Tarayicinin yerel saati (datetime-local); gonderirken UTC'ye cevrilir.
 const scheduleAt = ref('')
@@ -59,7 +58,7 @@ async function cancel() {
     <h2 class="text-lg font-semibold">{{ t('send.title') }}</h2>
     <template v-if="campaign.status === 'approved'">
       <p class="text-sm text-slate-500">{{ t('send.ready') }}</p>
-      <template v-if="isOwner">
+      <template v-if="controls">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div v-if="startBlock === null" class="flex flex-wrap items-end gap-2">
             <label class="flex flex-col gap-1.5">

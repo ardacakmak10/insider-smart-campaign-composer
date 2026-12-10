@@ -25,7 +25,7 @@
 - **D19** `llm_generations`: her LLM çağrısının kaydı
 - **D20** Kişiselleştirme ve karakter limitleri
 - **D21** Görünürlük ve yetki matrisi — D64, D79 ile değişti
-- **D22** Gönderimi durdurma — D65 ile değişti
+- **D22** Gönderimi durdurma — D65, D79 ile değişti
 - **D23** Kişisel verinin maskelenmesi
 - **D24** Canlı dashboard: SSE, bağlantıda tam özet
 - **D26** "Sepete ekleyip alışveriş yapmayan" anlamı
@@ -56,16 +56,16 @@
 - **D52** Seed bölüm bölüm; demo kampanyalar uygulamayı engellemez — D64 ile değişti
 - **D53** Onay ve ret incelenen sürüme bağlıdır
 - **D54** Mesajlar onay anında Go'da render edilir; boş kanal onayı durdurur
-- **D55** Başlat ve durdur sürüme bağlı değildir — D64 ile değişti
+- **D55** Başlat ve durdur sürüme bağlı değildir — D64, D79 ile değişti
 - **D56** Token bucket: `golang.org/x/time/rate`
 - **D57** Worker yalnızca gönderim ayarlarını alır; sistem olaylarının aktörü yoktur
 - **D58** Gönderim kenar durumları (plan 06 son incelemesi)
 - **D59** Canlı dashboard özeti
-- **D60** Zamanlanmış gönderim ve CI — D64 ile değişti
+- **D60** Zamanlanmış gönderim ve CI — D64, D79 ile değişti
 - **D61** Plan 07 ve 08 incelemelerinden ertelenen düzeltmeler
 - **D63** Generate ve Onaya gönder ayrı; Tailwind ile sade arayüz — D64 ile değişti
 - **D64** Tek hesap: kampanyayı yazan onaylar ve başlatır — D79 ile değişti
-- **D65** Duraklat, devam et, iptal et
+- **D65** Duraklat, devam et, iptal et — D79 ile değişti
 - **D66** Dile göre içerik
 - **D67** A/B varyantları: bölme ve gönderme
 - **D68** Ajan güvenliği: `.env`, yıkıcı git ve onay isteyen işlemler

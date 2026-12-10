@@ -62,8 +62,7 @@
     }
   },
   "start": {
-    "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir.",
-    "notOwner": "Gönderimi kampanyayı yazan başlatır."
+    "notApproved": "Yalnızca onaylanmış kampanya başlatılabilir."
   },
   "schedule": {
     "empty": "Gönderim saatini seçin.",

@@ -11,11 +11,11 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
 )
 
-// approvedVia submits a campaign of owner and has the given user approve it, all through the API.
-func (a *app) approvedVia(t *testing.T, owner, approver *http.Cookie) campaignJSON {
+// approvedVia submits and approves a campaign of owner, all through the API (D64, D79).
+func (a *app) approvedVia(t *testing.T, owner *http.Cookie) campaignJSON {
 	t.Helper()
 	cj := a.submitted(t, owner)
-	rec := a.call(t, approver, http.MethodPost, path(cj.ID, "/approve"), ver(cj))
+	rec := a.call(t, owner, http.MethodPost, path(cj.ID, "/approve"), ver(cj))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	return decodeCampaign(t, rec)
 }
@@ -23,7 +23,7 @@ func (a *app) approvedVia(t *testing.T, owner, approver *http.Cookie) campaignJS
 func TestStartHandler_Schedule(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	start := path(cj.ID, "/start")
 
 	assertError(t, a.call(t, ayse, http.MethodPost, start, map[string]any{"scheduled_at": "dun"}),
@@ -44,7 +44,7 @@ func TestStartHandler_Schedule(t *testing.T) {
 func TestStartHandler_NullScheduleStartsNow(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": nil})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, "sending", decodeCampaign(t, rec).Status)
@@ -53,7 +53,7 @@ func TestStartHandler_NullScheduleStartsNow(t *testing.T) {
 func TestStartHandler_EmptyBodyOK(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusConflict, "invalid_state")
@@ -62,14 +62,14 @@ func TestStartHandler_EmptyBodyOK(t *testing.T) {
 func TestStartHandler_NotOwnerForbidden(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse, can := login(t, a.h, "ayse@demo"), login(t, a.h, "can@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	assertError(t, a.call(t, can, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
 }
 
 func TestStopHandler_OwnerAllowed(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse, can := login(t, a.h, "ayse@demo"), login(t, a.h, "can@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 
 	assertError(t, a.call(t, can, http.MethodPost, path(cj.ID, "/stop"), nil), http.StatusForbidden, "forbidden")
@@ -83,7 +83,7 @@ func TestStopHandler_OwnerAllowed(t *testing.T) {
 func TestStartHandler_OwnerStartsAndStopsOwn(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	zeynep, can := login(t, a.h, "zeynep@demo"), login(t, a.h, "can@demo")
-	cj := a.approvedVia(t, zeynep, zeynep)
+	cj := a.approvedVia(t, zeynep)
 	assertError(t, a.call(t, can, http.MethodPost, path(cj.ID, "/start"), nil), http.StatusForbidden, "forbidden")
 	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(cj.ID, "/stop"), nil).Code)
@@ -93,7 +93,7 @@ func TestStartHandler_OwnerStartsAndStopsOwn(t *testing.T) {
 func TestPauseResumeHandler(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil)

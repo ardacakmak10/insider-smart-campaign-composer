@@ -273,6 +273,8 @@ Yetki iki ayrı sorudur: kullanıcının **rolü** var mı, kampanyanın **sahib
 > D64 ile değişti: sahiplik kontrolü kalktı; onay, ret ve başlatma için approver rolü yeterlidir.
 
 ## D22. Gönderimi durdurma
+> D79 ile değişti: rol kalktı; başlatma, duraklatma ve durdurma yalnızca sahibe açıktır.
+
 > D65 ile değişti: gönderim önce duraklatılır; iptal duraklatılmış kampanyadan yapılır.
 
 - `sending → stopped` geçişi tek bir koşullu UPDATE ile yapılır. Yetki: kampanyanın sahibi
@@ -658,6 +660,8 @@ mock-provider (healthz) → worker
 - **Tetikleyen:** Plan 06.
 
 ## D55. Başlat ve durdur sürüme bağlı değildir
+> D79 ile değişti: rol kalktı; başlatma, duraklatma ve durdurma yalnızca sahibe açıktır.
+
 - **Kural:** `POST /start` ve `/stop` gövde almaz (boş ya da `{}` kabul edilir; başka alan
   `422 validation_error`). Koşul durumdadır: başlat yalnızca `approved`, durdur yalnızca
   `sending` kampanyada çalışır; aksi `409 invalid_state`.
@@ -729,6 +733,8 @@ mock-provider (healthz) → worker
 - **Tetikleyen:** Plan 07.
 
 ## D60. Zamanlanmış gönderim ve CI
+> D79 ile değişti: rol kalktı; başlatma, duraklatma ve durdurma yalnızca sahibe açıktır.
+
 - **Uç:** Zamanlama ayrı bir uç değildir: `POST /campaigns/{id}/start` gövdesinde
   `scheduled_at` (RFC3339) gelirse kampanya `scheduled` olur, gelmezse hemen başlar. Saat
   gelecekte ve en fazla 30 gün sonra olmalıdır; saat UTC olarak saklanır. Gövdede bilinmeyen bir
@@ -825,6 +831,8 @@ mock-provider (healthz) → worker
 - **Tetikleyen:** Plan 11.
 
 ## D65. Duraklat, devam et, iptal et
+> D79 ile değişti: rol kalktı; başlatma, duraklatma ve durdurma yalnızca sahibe açıktır.
+
 - **İstek:** Kullanıcı durdurmanın son karar olmamasını istedi: pazarlamacı gönderimi keser,
   bakar, sonra kaldığı yerden devam eder ya da kesin olarak iptal eder. Case durdurmayı istemiyor
   (bizim ekimiz); bağlayıcı kural "aynı kişiye aynı mesaj iki kez gitmez".

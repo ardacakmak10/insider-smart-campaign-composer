@@ -90,9 +90,9 @@ func TestStart_Permissions(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrForbidden)
 
 	_, err = e.svc.Start(ctx, e.users["zeynep"], own.ID)
-	require.NoError(t, err, "the owner with the approver role starts their own campaign (D64)")
+	require.NoError(t, err, "the owner starts their own campaign (D64, D79)")
 	_, err = e.svc.Stop(ctx, e.users["can"], own.ID)
-	assert.ErrorIs(t, err, service.ErrForbidden, "an editor who is not the owner cannot stop")
+	assert.ErrorIs(t, err, service.ErrForbidden, "someone who is not the owner cannot stop")
 	_, err = e.svc.Stop(ctx, e.users["zeynep"], own.ID)
 	assert.NoError(t, err, "the owner can stop")
 }
@@ -129,13 +129,13 @@ func TestSchedule_Permissions(t *testing.T) {
 	at := campNow.Add(time.Hour)
 	c := e.approved(t, "ayse")
 	_, err := e.svc.Schedule(ctx, e.users["can"], c.ID, at)
-	assert.ErrorIs(t, err, service.ErrForbidden, "editor")
+	assert.ErrorIs(t, err, service.ErrForbidden, "not owner")
 	own := e.approved(t, "zeynep")
 	_, err = e.svc.Schedule(ctx, e.users["zeynep"], own.ID, at)
-	require.NoError(t, err, "the owner with the approver role schedules their own campaign (D64)")
+	require.NoError(t, err, "the owner schedules their own campaign (D64, D79)")
 	// Yetki ve kayit kontrolu saatten once gelir: gecmis saat 403/404'u gizlemez.
 	_, err = e.svc.Schedule(ctx, e.users["can"], c.ID, campNow.Add(-time.Hour))
-	assert.ErrorIs(t, err, service.ErrForbidden, "editor with a past time")
+	assert.ErrorIs(t, err, service.ErrForbidden, "not owner, with a past time")
 	_, err = e.svc.Schedule(ctx, e.users["ayse"], 999999, campNow.Add(-time.Hour))
 	assert.ErrorIs(t, err, service.ErrNotFound, "missing campaign with a past time")
 }
@@ -164,7 +164,7 @@ func TestPauseResume_Permissions(t *testing.T) {
 	_, err = e.svc.Resume(ctx, e.users["ayse"], c.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState, "sending is not paused")
 	_, err = e.svc.Pause(ctx, e.users["can"], c.ID)
-	assert.ErrorIs(t, err, service.ErrForbidden, "editor, not owner")
+	assert.ErrorIs(t, err, service.ErrForbidden, "not owner")
 
 	got, err := e.svc.Pause(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)

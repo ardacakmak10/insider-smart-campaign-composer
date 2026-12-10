@@ -17,10 +17,9 @@ export function canStop(u: User, c: Owned): boolean {
   return c.created_by === u.id
 }
 
-// startBlockReason, kullanicinin neden gonderimi baslatamayacagini tr.json
-// anahtari olarak doner; baslatabiliyorsa null. Kampanyayi yazan baslatir (D64, D79).
-export function startBlockReason(u: User, c: Owned): string | null {
-  if (c.created_by !== u.id) return 'start.notOwner'
+// startBlockReason, sahibin neden gonderimi baslatamayacagini tr.json anahtari
+// olarak doner; baslatabiliyorsa null. Sahip olmayana panel hic gorunmez (canStop, D79).
+export function startBlockReason(c: Owned): string | null {
   if (c.status !== 'approved') return 'start.notApproved'
   return null
 }

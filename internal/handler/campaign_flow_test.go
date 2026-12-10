@@ -235,12 +235,12 @@ func TestFlow_ConcurrentApprove(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
 	// Sahibin iki eszamanli istegi (iki sekme): yalnizca biri onaylar (D79).
-	approvers := []*http.Cookie{ayse, login(t, a.h, "ayse@demo")}
+	tabs := []*http.Cookie{ayse, login(t, a.h, "ayse@demo")}
 	cj := a.submitted(t, ayse)
 
-	codes := make([]int, len(approvers))
+	codes := make([]int, len(tabs))
 	var wg sync.WaitGroup
-	for i, c := range approvers {
+	for i, c := range tabs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

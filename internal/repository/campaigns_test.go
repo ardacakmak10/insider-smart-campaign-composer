@@ -304,7 +304,7 @@ func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 	assert.Equal(t, "invalid", status)
 }
 
-// The approver decides on the version they reviewed (D53).
+// The decision is made on the version that was reviewed (D53).
 func TestCampaigns_DecideStaleVersionIsConflict(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
