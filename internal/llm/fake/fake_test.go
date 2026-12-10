@@ -226,13 +226,51 @@ func TestDemo_MatchesNormalizedTurkishBrief(t *testing.T) {
 	assert.Empty(t, errs)
 }
 
-func TestDemo_UnknownBrief(t *testing.T) {
+// Katalogdaki kriterlerden hicbirini icermeyen brief'in segmenti uretilmez (D71).
+func TestDemo_BriefWithoutCriteria(t *testing.T) {
 	d := fake.Demo(0)
 	_, err := segmentOut(t, d, "merhaba", false)
 	assert.True(t, errors.Is(err, llm.ErrMockUnsupportedBrief))
-	_, chunks, err := contentOut(t, d, "merhaba", both, false)
-	assert.ErrorIs(t, err, llm.ErrMockUnsupportedBrief)
-	assert.Empty(t, chunks)
+}
+
+// Ornek olmayan bir brief (case'in kendi ornegi) parser'la cozulur: segment
+// dogrulamadan gecer, icerik secili kanallarda gelir ve indirim oranini tasir.
+func TestDemo_ParsesNonDemoBrief(t *testing.T) {
+	d := fake.Demo(0)
+	brief := "Son 30 g\u00fcnde sepete \u00fcr\u00fcn ekleyip sat\u0131n almayan \u0130stanbul'daki kullan\u0131c\u0131lara %30 indirim"
+
+	resp, err := segmentOut(t, d, brief, false)
+	require.NoError(t, err)
+	out, errs := parseSegment(t, resp.Raw)
+	require.Empty(t, errs)
+	assert.Len(t, out.Segment.Segment().Conditions, 3)
+
+	r, chunks, err := contentOut(t, d, brief, both, false)
+	require.NoError(t, err)
+	assert.NotEmpty(t, chunks)
+	var fields map[string]string
+	require.NoError(t, json.Unmarshal([]byte(r.Raw), &fields))
+	assert.ElementsMatch(t, content.Fields(both), mapKeys(fields))
+	assert.Contains(t, fields["sms_body"], "%30")
+	assert.Contains(t, fields["sms_body"], "{{first_name}}")
+}
+
+// Kriteri olmayan brief icin de icerik uretilebilir; tema genel, indirim yoksa
+// "ozel firsat" metni kullanilir.
+func TestDemo_ContentForAnyBrief(t *testing.T) {
+	r, _, err := contentOut(t, fake.Demo(0), "merhaba", []string{"sms"}, false)
+	require.NoError(t, err)
+	var fields map[string]string
+	require.NoError(t, json.Unmarshal([]byte(r.Raw), &fields))
+	assert.NotEmpty(t, fields["sms_body"])
+}
+
+func mapKeys(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }
 
 func TestDemo_ContentFollowsChannels(t *testing.T) {

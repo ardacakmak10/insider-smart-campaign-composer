@@ -15,6 +15,36 @@ async function login(page: Page) {
   await expect(page).toHaveURL(/\/$/)
 }
 
+// Case'in kendi ornek brief'i (D71). Kod dosyalari ASCII oldugu icin Turkce
+// harfler kacisla yazilir.
+const CASE_BRIEF =
+  'Son 30 g\u00fcnde sepete \u00fcr\u00fcn ekleyip sat\u0131n almayan \u0130stanbul\'daki kullan\u0131c\u0131lara %30 indirim'
+
+test('case\'in ornek brief\'i mock modda kurala ve icerige donusur', async ({ page }) => {
+  await login(page)
+  await page.getByTestId('new-campaign').click()
+  await expect(page).toHaveURL(/\/campaigns\/\d+$/)
+  const id = Number(page.url().split('/').pop())
+
+  await page.getByTestId('brief').fill(CASE_BRIEF)
+  await page.getByTestId('generate').click()
+
+  // Kural: Istanbul + sepete ekleme + satin almama; anlasilmayan kriter yok.
+  await expect(page.getByTestId('segment-description')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('audience')).toBeVisible()
+  const c = (await (await page.request.get(`/api/campaigns/${id}`)).json()).campaign
+  expect(c.segment.conditions).toEqual([
+    { kind: 'attribute', field: 'city', op: 'eq', value: '\u0130stanbul' },
+    { kind: 'event', event: 'cart_add', mode: 'did', within_days: 30, min_count: 1 },
+    { kind: 'event', event: 'purchase', mode: 'did_not', within_days: 30 },
+  ])
+  expect(c.unmapped).toEqual([])
+
+  // Icerik akar, indirim oranini tasir ve kampanya onaya hazirdir.
+  await expect(page.getByTestId('field-sms_body').first()).toHaveValue(/%30/, { timeout: 30_000 })
+  await expect(page.getByTestId('submit')).toBeEnabled({ timeout: 30_000 })
+})
+
 test('kampanya brief\'ten gonderime kadar arayuzden yurur', async ({ page }) => {
   // Baslat ve onay pencereleri window.confirm ile sorar; test onaylar.
   page.on('dialog', (d) => d.accept())

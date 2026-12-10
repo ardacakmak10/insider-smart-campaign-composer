@@ -31,7 +31,7 @@ var (
 	ErrLLMTruncated         = errors.New("llm output was cut off twice")
 	ErrLLMUnavailable       = errors.New("llm service unavailable")
 	ErrLLMTimeout           = errors.New("llm timeout")
-	ErrMockUnsupportedBrief = errors.New("mock mode supports only the demo briefs")
+	ErrMockUnsupportedBrief = errors.New("mock mode found no catalog criteria in the brief")
 )
 
 // SegmentInvalidError: onarimdan sonra da gecersiz segment. Kampanyaya segment yazilmaz.

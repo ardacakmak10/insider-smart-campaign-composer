@@ -3,7 +3,7 @@
 - **Tarih:** 2026-12-03
 - **Durum:** Onaylandı (2026-12-03)
 - **Not:** Bu ilk tasarımdır. Sonraki değişiklikler (tek hesap ve dört göz kuralının kalkması D64,
-  duraklatma D65, dile göre içerik D66, A/B D67) `DECISIONS.md`'de ve sonraki spec'lerdedir.
+  duraklatma D65, dile göre içerik D66, A/B D67, mock'ta kural tabanlı brief ayrıştırıcısı D71) `DECISIONS.md`'de ve sonraki spec'lerdedir.
 - **İlgili dokümanlar:** [`docs/CASE.md`](../../CASE.md) (case özeti ve proje kuralları),
   [`DECISIONS.md`](../../../DECISIONS.md) (kararların gerekçeleri; bu dokümanda `Dn` olarak anılır),
   [`docs/design/`](../../design/) (UI mockup'ları)
@@ -492,6 +492,8 @@ checklist'i izlenir (§17).
 - `fake` paketindeki senaryolar (D18): `valid`, `unmapped`, `forbidden_field`, `over_limit`,
   `repair` (ilk deneme geçersiz, ikincisi geçerli), `broken_json`, `timeout`, `refusal`,
   `max_tokens`, `injection`, `empty_conditions`. Testler senaryoyu doğrudan seçer.
+> D71 ile değişti: örnek olmayan brief'ler kural tabanlı ayrıştırıcıyla çözülür; `422 mock_unsupported_brief` yalnızca brief'te katalogdaki kriterlerden hiçbiri yoksa döner.
+
 - **Uygulama mock modunda çalışırken (D35):** Mock yalnızca aşağıdaki örnek brief'leri tanır.
   Eşleşme, brief metninin normalize edilmiş halinin (baştaki/sondaki boşluklar silinir, ardışık
   boşluklar teke iner, küçük harfe çevrilir) katalogdaki metinle birebir aynı olmasıyla yapılır.
@@ -841,6 +843,7 @@ README'nin sınırlamalar bölümüne aynen taşınacak:
   Gerçek adapter, sahte bir HTTP sunucusuyla test edildi** (D34). Prompt metinleri ve effort
   ayarları gerçek modelle ayarlanmadı.
 - Mock modunda yalnızca örnek brief'ler çözülür; serbest brief için gerçek API key gerekir (D35).
+  > D71 ile değişti: serbest brief'i kural tabanlı ayrıştırıcı çözer.
 - Dashboard'daki 429 bilgisi kanal düzeyindedir; aynı kanalda eşzamanlı gönderilen başka bir
   kampanyanın 429'u da görünür (D38).
 - Rate limit kanal başına tek dispatcher ile uygulanıyor. Birden fazla worker yedekleme sağlar,

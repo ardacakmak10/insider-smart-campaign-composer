@@ -137,7 +137,7 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 		WriteError(w, http.StatusUnprocessableEntity, "audience_empty", "Secili bir kanalda izinli alici kalmadi",
 			map[string]string{"audience." + audEmpty.Channel: "empty"})
 	case errors.Is(err, service.ErrMockUnsupportedBrief):
-		WriteError(w, http.StatusUnprocessableEntity, "mock_unsupported_brief", "Mock modunda yalnizca ornek brief'ler desteklenir", nil)
+		WriteError(w, http.StatusUnprocessableEntity, "mock_unsupported_brief", "Mock modu brief'te katalogdaki kriterlerden hicbirini bulamadi", nil)
 	case errors.Is(err, service.ErrLLMRefused):
 		WriteError(w, http.StatusUnprocessableEntity, "llm_refused", "Model bu istegi yanitlamadi", nil)
 	case errors.Is(err, service.ErrLLMTruncated):

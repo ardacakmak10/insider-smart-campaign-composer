@@ -22,8 +22,15 @@ Arayüz: <http://localhost:8000>. Aynı komut `make up` ile de çalışır; durd
 `ANTHROPIC_API_KEY` verilirse gerçek Claude API kullanılır (varsayılan model
 `claude-opus-5-5`). İlgili ayarlar `.env.example`'da: `LLM_SEGMENT_EFFORT` (`low`),
 `LLM_CONTENT_EFFORT` (`medium`), `LLM_MAX_RETRIES` (yalnızca SDK'nın retry'ı, `2`),
-`LLM_TIMEOUT` (`120s`), `ANTHROPIC_SERVER_FALLBACK` (beta, varsayılan kapalı). Mock modunda
-yalnızca örnek brief'ler çözülür; liste `GET /api/config` yanıtındaki `demo_briefs` alanındadır.
+`LLM_TIMEOUT` (`120s`), `ANTHROPIC_SERVER_FALLBACK` (beta, varsayılan kapalı). Gerçek mod
+kodda destekleniyor ama bu teslimde gerçek API ile çalıştırılmadı (bkz. Bilinen sınırlamalar).
+
+Mock modunda brief'i kural tabanlı bir ayrıştırıcı yorumlar (D71): şehir, dil, yaş, üyelik süresi
+ve "son N günde sepete ekleyen / ürün görüntüleyen / satın alan (almayan)" gibi katalogdaki
+kriterler kurala çevrilir; katalogda karşılığı olmayan kişi seçen ifadeler ("VIP", "yeni üye")
+anlaşılmayan kriter olur ve onayı engeller. İndirim oranı ve ton içeriğe yansır. Örnek brief'ler
+(`GET /api/config` yanıtındaki `demo_briefs`) onarım ve prompt injection gibi senaryoları
+göstermek için hazır cevaplarını alır.
 
 ### Demo hesapları
 
@@ -52,8 +59,10 @@ make test
 ```
 
 Go testleri (gerçek Postgres'e karşı), frontend tip kontrolü ve frontend testleri container
-içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez. GitHub Actions aynı komutu
-her push ve pull request'te çalıştırır (`.github/workflows/test.yml`).
+içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez. `make lint` golangci-lint ve
+ESLint'i, `make check` ikisini birlikte çalıştırır. `make e2e` stack'i ayrı bir projede kurup
+Playwright ile tarayıcıda giriş → brief → üretim → onay → gönderim akışını yürür. GitHub Actions
+her push ve pull request'te lint, test, smoke ve e2e'yi çalıştırır (`.github/workflows/test.yml`).
 
 ```bash
 make smoke
@@ -84,8 +93,9 @@ Servislerin `/healthz`, `/readyz` ve `/metrics` uçları yalnızca compose ağı
 
 ## Demo adımları
 
-Mock modunda (API key yok) yalnızca örnek brief'ler çözülür; kampanya ekranında brief kutusunun
-altında tıklanabilir olarak listelenirler.
+Mock modunda (API key yok) brief serbestçe yazılabilir; case'in örneği ("Son 30 günde sepete ürün
+ekleyip satın almayan İstanbul'daki kullanıcılara %30 indirim") de çözülür. Senaryoları gösteren
+örnek brief'ler kampanya ekranında brief kutusunun altında tıklanabilir olarak listelenir.
 
 1. **Kampanya oluştur.** `ayse@demo` ile girin, **Yeni kampanya**'ya basın. İki kanal da seçili
    gelir; en az biri seçili kalmak zorundadır.
@@ -186,8 +196,16 @@ docker compose down -v && docker compose up -d --build
 - Dile göre içerikten önce oluşturulan kampanyalar segment yeniden üretilene kadar yalnızca Türkçe
   metin ister: kitle kartı dil kırılımını gösterse de İngilizce sekme çıkmaz ve İngilizce alıcılar
   Türkçe metni alır (D66).
-- Uygulama gerçek Claude API ile denenmedi; tüm geliştirme ve testler mock LLM ile yapıldı. Gerçek adapter, sahte bir HTTP sunucusuyla test edildi.
-- Tarayıcı tabanlı uçtan uca test yok.
+- **Gerçek Claude API ile çalıştırılmadı.** Gerçek mod kodda destekleniyor: `ANTHROPIC_API_KEY`
+  verilince `internal/llm/anthropic` adapter'ı structured output ve stream ile çağırır. Ancak bu
+  teslimde gerçek API ile tek bir çağrı bile yapılmadı. Tüm geliştirme, testler ve demo mock LLM
+  ile yapıldı; adapter sahte bir HTTP sunucusuna karşı test edildi. Prompt'ların gerçek modeldeki
+  kalitesi, gecikme ve token maliyeti ölçülmedi (D34).
+- Mock'un ayrıştırıcısı kural tabanlıdır ve bir dil modeli değildir: tanıdığı kalıplar
+  `internal/llm/fake/data/parser_lexicon.json`'dadır, davranışı `parser_eval.json` tablosuyla
+  test edilir. Tanımadığı kişi seçen ifadeleri anlaşılmayan kriter yapar (kitleyi genişletmez),
+  bu yüzden serbest yazılmış bir brief'te gerçek modelden daha sık onay engeli çıkarabilir.
+  "Son 1 ay" gibi ay/yıl süreleri ve "son N gün"süz davranışlar da anlaşılmayan kriterdir (D71).
 - Süresi dolmuş oturumlar yalnızca biri o cookie ile istek attığında silinir; hiç geri gelmeyen
   oturumların satırları tabloda kalır. Demo ölçeğinde sorun değildir; gerçek kullanımda periyodik
   bir temizlik işi gerekir.

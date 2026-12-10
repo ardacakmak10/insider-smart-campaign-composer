@@ -1,0 +1,62 @@
+{
+  "_comment": "Mock LLM'in kural tabanlı brief ayrıştırıcısının sözlüğü (D71). Kelimeler yüklenirken küçük harfe çevrilip Türkçe karakterlerden arındırılır (ı->i, ş->s, ...); 'İstanbul', 'istanbul' ve 'Istanbul' aynı sayılır. Katalog dışı hiçbir alan burada yoktur: alanlar ve olaylar internal/segment/catalog.go'daki sabitlere eşlenir.",
+
+  "audience_nouns": ["kullanıcı", "müşteri", "üye", "kişi", "alıcı", "abone", "ziyaretçi"],
+  "everyone_nouns": ["herkes"],
+  "quantifiers": ["tüm", "bütün", "her"],
+  "stopwords": [
+    "ve", "veya", "ya", "da", "de", "ile", "ama", "fakat", "ancak", "ayrıca", "özellikle",
+    "olan", "olanlar", "yaşayan", "oturan", "bulunan", "son", "içinde", "içerisinde", "boyunca",
+    "ürün", "ürünü", "ürünler", "ürünleri", "hiç", "henüz", "daha", "önce", "en", "az",
+    "kez", "kere", "defa", "tüm", "bütün", "her"
+  ],
+  "participle_endings": ["an", "en", "mış", "miş", "muş", "müş"],
+
+  "number_words": {
+    "bir": 1, "iki": 2, "üç": 3, "dört": 4, "beş": 5, "altı": 6, "yedi": 7, "sekiz": 8, "dokuz": 9,
+    "on": 10, "yirmi": 20, "otuz": 30, "kırk": 40, "elli": 50, "altmış": 60, "yetmiş": 70,
+    "seksen": 80, "doksan": 90, "yüz": 100
+  },
+  "day_units": {"gün": 1, "hafta": 7},
+  "unclear_units": ["ay", "ayda", "aydır", "aylık", "ayın", "yıl", "yılda", "yıldır", "sene", "senede"],
+  "window_tail": ["içinde", "içerisinde", "boyunca"],
+  "count_words": ["kez", "kere", "defa"],
+
+  "events": [
+    {"event": "cart_add", "triggers": ["sepet"], "verbs": ["ekle"]},
+    {"event": "purchase", "triggers": ["satın"], "verbs": ["yap", "al"]},
+    {"event": "purchase", "triggers": ["alışveriş"], "verbs": ["yap"]},
+    {"event": "purchase", "triggers": ["sipariş"], "verbs": ["ver"]},
+    {"event": "product_view", "triggers": [], "verbs": ["görüntüle", "incele"]}
+  ],
+  "event_fillers": ["ürün", "ürünü", "ürünler", "ürünleri", "ürünlerini", "bir", "alma", "işlemi"],
+
+  "city_suffixes": ["da", "daki", "de", "deki", "ta", "taki", "te", "teki", "dan", "den", "tan", "ten", "lı", "li", "lu", "lü"],
+  "city_negation": ["dışında", "dışındaki", "hariç"],
+
+  "age_word": "yaş",
+  "age_gte": ["üzeri", "üstü"],
+  "age_lte_inclusive": ["altı"],
+  "age_greater": ["büyük"],
+  "age_less": ["küçük"],
+  "age_range": ["arası", "arasındaki"],
+
+  "languages": {"en": ["ingilizce"], "tr": ["türkçe"]},
+  "language_markers": ["konuşan", "kullanan", "dilli", "tercihli"],
+  "language_prefix": "dili",
+
+  "member_word": "üye",
+  "member_become": "ol",
+  "member_more": ["fazla", "uzun"],
+
+  "reasons": {
+    "no_catalog": "Katalogda bu ifadenin karşılığı yok; kitle bu ifadeyle daraltılamadı.",
+    "window_unclear": "Süre gün ya da hafta olarak yazılmalı; ay ve yıl uzunluğu belirsiz.",
+    "window_missing": "Bu davranış için süre (son N gün) belirtilmemiş.",
+    "window_range": "Süre 1 ile 365 gün arasında olmalı.",
+    "count_negated": "Yapmayanlar için tekrar sayısı belirtilemez.",
+    "age_range": "Yaş 13 ile 120 arasında olmalı.",
+    "city_mixed": "Hem dahil hem hariç tutulan şehirler var; hangisinin geçerli olduğu belirsiz.",
+    "no_audience": "Kampanyanın kime gönderileceğini anlatan ifade bulunamadı (ör. \"... müşterilere\")."
+  }
+}

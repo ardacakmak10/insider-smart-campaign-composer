@@ -89,8 +89,9 @@ var (
 	ErrUnavailable = errors.New("llm: service unavailable")
 	// ErrTimeout: cagri zaman asimina ugradi.
 	ErrTimeout = errors.New("llm: timeout")
-	// ErrMockUnsupportedBrief: mock modu bu brief'i tanimiyor (D35).
-	ErrMockUnsupportedBrief = errors.New("llm: mock mode supports only the demo briefs")
+	// ErrMockUnsupportedBrief: mock modu brief'te katalogdaki kriterlerden
+	// hicbirini bulamadi; kural uydurulmaz (D71).
+	ErrMockUnsupportedBrief = errors.New("llm: mock mode found no catalog criteria in the brief")
 )
 
 // Dogrulama sonucu (llm_generations.validation_status).

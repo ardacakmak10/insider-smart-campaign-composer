@@ -1,0 +1,64 @@
+{
+  "_comment": "Mock LLM'in örnek brief dışındaki brief'ler için yazdığı içerik (D71). Tema brief'in olaylarından seçilir; [[offer]] / [[offer_noun]] brief'teki indirim oranıyla (yoksa 'özel fırsat' metniyle) doldurulur. {{first_name}} ve {{city}} gerçek LLM çıktısındaki gibi kişiselleştirme değişkenleridir.",
+  "offers": {
+    "tr": {"with": "%[[n]] indirimle", "with_noun": "%[[n]] indirim", "without": "özel fırsatlarla", "without_noun": "özel fırsatlar"},
+    "en": {"with": "with [[n]]% off", "with_noun": "[[n]]% off", "without": "with special offers", "without_noun": "special offers"}
+  },
+  "themes": {
+    "cart": {
+      "name": "Sepet hatırlatması",
+      "tr": {
+        "A": {"sms_body": "Merhaba {{first_name}}, sepetindeki ürünler seni bekliyor! Bugün [[offer]] tamamla.", "email_subject": "{{first_name}}, sepetin için [[offer_noun]]", "email_body": "Merhaba {{first_name}},\n\nSepetine eklediğin ürünler hâlâ seni bekliyor. Siparişini bugün [[offer]] tamamlayabilirsin.\n\nSevgiler"},
+        "B": {"sms_body": "Son şans {{first_name}}! Sepetindeki ürünler [[offer]] seni bekliyor.", "email_subject": "Son şans: sepetin için [[offer_noun]]", "email_body": "{{first_name}}, acele et!\n\nSepetindeki ürünler [[offer]] seni bekliyor.\n\nSevgiler"}
+      },
+      "en": {
+        "A": {"sms_body": "Hi {{first_name}}, the items in your cart are waiting! Complete your order today [[offer]].", "email_subject": "{{first_name}}, [[offer_noun]] for your cart", "email_body": "Hi {{first_name}},\n\nThe items you added to your cart are still waiting. Complete your order today [[offer]].\n\nBest wishes"},
+        "B": {"sms_body": "Last chance {{first_name}}! The items in your cart are waiting [[offer]].", "email_subject": "Last chance: [[offer_noun]] for your cart", "email_body": "{{first_name}}, don't miss out!\n\nThe items in your cart are waiting for you [[offer]].\n\nBest wishes"}
+      }
+    },
+    "view": {
+      "name": "İncelenen ürün hatırlatması",
+      "tr": {
+        "A": {"sms_body": "Merhaba {{first_name}}, incelediğin ürünler seni bekliyor! Şimdi [[offer]] keşfet.", "email_subject": "{{first_name}}, incelediğin ürünlerde [[offer_noun]]", "email_body": "Merhaba {{first_name}},\n\nGöz attığın ürünler hâlâ stokta. Şimdi [[offer]] sahip olabilirsin.\n\nSevgiler"},
+        "B": {"sms_body": "{{first_name}}, gözüne kestirdiğin ürünler [[offer]] burada!", "email_subject": "Beğendiğin ürünlerde [[offer_noun]] seni bekliyor", "email_body": "{{first_name}}, beğendiğin ürünleri kaçırma!\n\nİncelediğin ürünler şimdi [[offer]] seni bekliyor.\n\nSevgiler"}
+      },
+      "en": {
+        "A": {"sms_body": "Hi {{first_name}}, the products you viewed are waiting! Discover them now [[offer]].", "email_subject": "{{first_name}}, [[offer_noun]] on items you viewed", "email_body": "Hi {{first_name}},\n\nThe products you looked at are still in stock. Get them now [[offer]].\n\nBest wishes"},
+        "B": {"sms_body": "{{first_name}}, the items you liked are here [[offer]]!", "email_subject": "The items you liked, now with [[offer_noun]]", "email_body": "{{first_name}}, don't miss the items you liked!\n\nThey are waiting for you now [[offer]].\n\nBest wishes"}
+      }
+    },
+    "loyalty": {
+      "name": "Teşekkür kampanyası",
+      "tr": {
+        "A": {"sms_body": "Teşekkürler {{first_name}}! Bir sonraki alışverişinde seni [[offer]] ödüllendiriyoruz.", "email_subject": "{{first_name}}, sana özel [[offer_noun]]", "email_body": "Merhaba {{first_name}},\n\nBizi tercih ettiğin için teşekkür ederiz. Bir sonraki alışverişinde seni [[offer]] ödüllendiriyoruz.\n\nSevgiler"},
+        "B": {"sms_body": "{{first_name}}, sadakatin için teşekkürler! Sıradaki siparişin [[offer]] seni bekliyor.", "email_subject": "Sadakatine özel [[offer_noun]]", "email_body": "{{first_name}}, iyi ki varsın!\n\nSıradaki siparişin [[offer]] seni bekliyor.\n\nSevgiler"}
+      },
+      "en": {
+        "A": {"sms_body": "Thank you {{first_name}}! We reward your next order [[offer]].", "email_subject": "{{first_name}}, [[offer_noun]] just for you", "email_body": "Hi {{first_name}},\n\nThank you for shopping with us. We reward your next order [[offer]].\n\nBest wishes"},
+        "B": {"sms_body": "{{first_name}}, thanks for your loyalty! Your next order comes [[offer]].", "email_subject": "A thank-you gift: [[offer_noun]]", "email_body": "{{first_name}}, we're glad you're here!\n\nYour next order comes [[offer]].\n\nBest wishes"}
+      }
+    },
+    "winback": {
+      "name": "Geri kazanım kampanyası",
+      "tr": {
+        "A": {"sms_body": "Seni özledik {{first_name}}! Bugün [[offer]] alışverişe dön.", "email_subject": "{{first_name}}, seni özledik: [[offer_noun]]", "email_body": "Merhaba {{first_name}},\n\nSeni bir süredir görmüyoruz. Bugün [[offer]] alışverişe dönebilirsin.\n\nSevgiler"},
+        "B": {"sms_body": "{{first_name}}, yeni ürünlerimiz [[offer]] seni bekliyor!", "email_subject": "Yeni ürünlerde [[offer_noun]] seni bekliyor", "email_body": "{{first_name}}, yeniliklere göz at!\n\nYeni ürünlerimiz şimdi [[offer]] seni bekliyor.\n\nSevgiler"}
+      },
+      "en": {
+        "A": {"sms_body": "We miss you {{first_name}}! Come back today [[offer]].", "email_subject": "{{first_name}}, we miss you: [[offer_noun]]", "email_body": "Hi {{first_name}},\n\nIt's been a while. Come back and shop today [[offer]].\n\nBest wishes"},
+        "B": {"sms_body": "{{first_name}}, our new arrivals are waiting [[offer]]!", "email_subject": "New arrivals with [[offer_noun]]", "email_body": "{{first_name}}, take a look at what's new!\n\nOur new arrivals are waiting for you [[offer]].\n\nBest wishes"}
+      }
+    },
+    "generic": {
+      "name": "Kampanya",
+      "tr": {
+        "A": {"sms_body": "Merhaba {{first_name}}, sana özel kampanyamız başladı! Şimdi [[offer]] alışverişe başla.", "email_subject": "{{first_name}}, sana özel [[offer_noun]]", "email_body": "Merhaba {{first_name}},\n\nSana özel kampanyamız başladı. Şimdi [[offer]] alışverişe başlayabilirsin.\n\nSevgiler"},
+        "B": {"sms_body": "{{first_name}}, kaçırma! Kampanyamız [[offer]] seni bekliyor.", "email_subject": "Kaçırma: [[offer_noun]] seni bekliyor", "email_body": "{{first_name}}, fırsatları kaçırma!\n\nKampanyamız şimdi [[offer]] seni bekliyor.\n\nSevgiler"}
+      },
+      "en": {
+        "A": {"sms_body": "Hi {{first_name}}, our campaign just for you has started! Shop now [[offer]].", "email_subject": "{{first_name}}, [[offer_noun]] just for you", "email_body": "Hi {{first_name}},\n\nOur campaign just for you has started. Shop now [[offer]].\n\nBest wishes"},
+        "B": {"sms_body": "{{first_name}}, don't miss out! Our campaign is on [[offer]].", "email_subject": "Don't miss out: [[offer_noun]]", "email_body": "{{first_name}}, don't miss out!\n\nOur campaign is on now [[offer]].\n\nBest wishes"}
+      }
+    }
+  }
+}

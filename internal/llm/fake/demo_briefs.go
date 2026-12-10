@@ -52,8 +52,10 @@ func Normalize(brief string) string {
 	return strings.ToLowerSpecial(unicode.TurkishCase, strings.Join(strings.Fields(brief), " "))
 }
 
-// DemoClient uygulamanin mock modudur: yalnizca ornek brief'leri cozer.
-// Durumsuzdur; onarim cagrisi (Repair dolu) ikinci hazir cevabi alir.
+// DemoClient uygulamanin mock modudur. Ornek brief'ler hazir cevaplarini alir
+// (onarim ve injection gibi senaryolari gostermek icin); digerleri kural tabanli
+// parser'la cozulur (D71). Durumsuzdur; onarim cagrisi (Repair dolu) ornek
+// brief'te ikinci hazir cevabi, parser'da ayni sonucu alir.
 type DemoClient struct {
 	delay time.Duration
 }
@@ -68,19 +70,21 @@ func (d *DemoClient) Mode() string  { return llm.ModeMock }
 func (d *DemoClient) Model() string { return model }
 
 func (d *DemoClient) GenerateSegment(ctx context.Context, r llm.SegmentRequest) (llm.Response, error) {
-	e, ok := demoIndex[Normalize(r.Brief)]
-	if !ok {
-		return llm.Response{}, llm.ErrMockUnsupportedBrief
+	if e, ok := demoIndex[Normalize(r.Brief)]; ok {
+		return respond(ctx, pick(e.Segment, attempt(r.Repair)), nil, 0, nil)
 	}
-	return respond(ctx, pick(e.Segment, attempt(r.Repair)), nil, 0, nil)
+	raw, err := ParseBrief(r.Brief)
+	if err != nil {
+		return llm.Response{}, err
+	}
+	return respond(ctx, entry{JSON: raw}, nil, 0, nil)
 }
 
 func (d *DemoClient) StreamContent(ctx context.Context, r llm.ContentRequest, onText func(string)) (llm.Response, error) {
-	e, ok := demoIndex[Normalize(r.Brief)]
-	if !ok {
-		return llm.Response{}, llm.ErrMockUnsupportedBrief
+	if e, ok := demoIndex[Normalize(r.Brief)]; ok {
+		return respond(ctx, pick(e.Content, attempt(r.Repair)), &r, d.delay, onText)
 	}
-	return respond(ctx, pick(e.Content, attempt(r.Repair)), &r, d.delay, onText)
+	return respond(ctx, contentEntry(r.Brief), &r, d.delay, onText)
 }
 
 func attempt(r *llm.Repair) int {

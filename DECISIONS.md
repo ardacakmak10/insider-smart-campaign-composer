@@ -242,7 +242,7 @@
 - `.env`'de `ANTHROPIC_API_KEY` yoksa uygulama mock moduna geçer. Mod açılışta loglanır,
   `GET /api/config` ile döner ve UI'da **"Mock LLM modu"** etiketi olarak görünür.
 - Mock, case'teki örnek brief'e deterministik ve anlamlı bir çıktı verir; demo akışı key
-  olmadan da anlamlıdır. Uygulama mock modundayken hangi brief'lerin çözüldüğü D35'te.
+  olmadan da anlamlıdır. Uygulama mock modundayken hangi brief'lerin çözüldüğü D35'te (D71 ile değişti).
 
 ## D19. `llm_generations`: her LLM çağrısının kaydı
 - Kolonlar: kampanya, tür (segment/content), istenen ve **cevaptaki gerçek model**, prompt
@@ -434,6 +434,8 @@ mock-provider (healthz) → worker
   davranışı dokümana göre uygulanır; canlı doğrulanmadı.
 
 ## D35. Mock modunda yalnızca örnek brief'ler
+> D71 ile değişti: örnek olmayan brief'leri kural tabanlı bir ayrıştırıcı çözer; örnek brief'ler hazır cevaplarını alır.
+
 - **Alternatif:** Şehir, gün sayısı ve event anahtar kelimelerini tanıyan kurallı bir ayrıştırıcı.
 - **Neden reddedildi:** Günler sürer ve bir kriteri kaçırırsa kitle sessizce genişler; bu D5'in
   tam olarak yasakladığı durum.
@@ -1025,3 +1027,48 @@ mock-provider (healthz) → worker
     sırasını (önce test) bir test kanıtlayamaz; bu, testsiz paketi yakalayan alt sınırdır.
 - **Skill'ler:** `add-migration` ve `add-channel`, `add-dsl-field`'in yanına; sık yapılan iki
   değişikliğin dokunulacak yerlerini ve onları yakalayan testleri listeler.
+
+## D71. Mock LLM brief'i kural tabanlı bir ayrıştırıcıyla yorumlar (D35'in yerine)
+- **Sorun:** D35'te mock yalnızca beş örnek brief'i birebir eşleşmeyle tanıyordu. Case'in kendi
+  örneği ("Son 30 günde sepete ürün ekleyip satın almayan İstanbul'daki kullanıcılara %30
+  indirim") örnek metinden bir kelime farklı olduğu için `422 mock_unsupported_brief` dönüyordu;
+  API key'siz değerlendirmede ürünün ana akışı serbest bir brief'le denenemiyordu.
+- **D35'in gerekçesi hâlâ geçerli:** Kriter kaçıran bir ayrıştırıcı kitleyi sessizce genişletir
+  (D5). Bu yüzden ayrıştırıcı "anladığını kurala çevir, emin olmadığını `unmapped` yap" ilkesiyle
+  yazıldı; kitle hiçbir zaman istenenden geniş olmaz.
+- **Kriter ile içerik ayrımı:**
+  - Kişi seçen ifadeler yalnızca segment kataloğunda (`internal/segment/catalog.go`) karşılığı
+    varsa kural olur: şehir (`eq` / `in`, "dışındaki" / "hariç" ile `neq` / `not_in`), dil
+    ("İngilizce konuşan"), yaş ("25 yaş ve üzeri", "18-25 yaş arası"), üyelik süresi ("son 30 gün
+    içinde üye olan", "en az 90 gündür üye") ve olaylar: sepete ekleme, ürün görüntüleme, satın
+    alma (`did` / `did_not`, "en az 3 kez" → `min_count`), "son N gün/hafta" süresiyle.
+  - Katalogda karşılığı olmayan kişi seçen ifadeler (`VIP müşterilere`, `yeni üyelere`,
+    `kadın müşterilere`, `1000 TL üzeri harcama yapan`) `unmapped` olur ve bugünkü gibi onayı
+    engeller. Kitle ismine bitişik niteleyiciler ve kitleden önceki açıklanamayan sıfat-fiiller
+    aranır. Öneri (`suggestion`) üretilmez; pazarlamacı karar verir.
+  - Emin olunamayanlar da `unmapped`: ay/yıl süresi (ayın uzunluğu belirsiz), süresiz bir
+    davranış ("sepete ürün ekleyen"), yapmayanlar için tekrar sayısı, hem dahil hem hariç şehir.
+  - Geri kalan her şey (indirim oranı, ton, ürün, ücretsiz kargo) içeriktir: kurala girmez. Mock
+    içerik brief'in olaylarından bir tema (sepet, incelenen ürün, teşekkür, geri kazanım, genel)
+    seçer ve indirim oranını metne yazar (`data/mock_content.json`).
+- **Kriter yoksa:** Geçerli bir segmentin en az bir koşulu olmalı ve ayrıştırıcı kural uydurmaz.
+  Brief'te katalogdaki kriterlerden hiçbiri yoksa (ör. "Tüm müşterilerimize yılbaşı indirimi")
+  `422 mock_unsupported_brief` döner; mesaj hangi kriterlerin yazılabileceğini söyler. Kod adı
+  arayüz ve testlerle uyumlu kalsın diye değişmedi.
+- **Örnek brief'ler:** Normalize edilmiş metinle eşleşen beş örnek önce hazır cevabını alır.
+  Onarım (ilk çıktı bilerek hatalı), injection (model kandırılmış gibi boş kural) ve limit aşımı
+  senaryoları ancak böyle gösterilebilir; ayrıştırıcı bunları üretemez.
+- **Aynı doğrulama:** Ayrıştırıcının çıktısı gerçek LLM çıktısıyla aynı JSON'dur ve aynı yoldan
+  (`segment.ParseOutput`, sonra audience) geçer. LLM yine yalnızca DSL üretir; SQL'i derleyici
+  üretir.
+- **Eval:** `internal/llm/fake/data/parser_eval.json` brief → beklenen kural seti ve `unmapped`
+  tablosudur (case örneği, beş örnek brief, yazım farkları, `unmapped` ve kriter yokluğu dahil 23
+  satır). `TestParserEval` her satırı ayrıştırıcıya verir, çıktıyı doğrular ve karşılaştırır.
+  `TestMockContent_PassesValidation` her satırın mock içeriğini iki dil ve A/B'de limitlere karşı
+  denetler.
+- **Sözlük:** Türkçe kelimeler `data/parser_lexicon.json`'dadır; yüklenirken küçük harfe çevrilip
+  Türkçe karakterlerden arındırılır, böylece "İstanbul'daki", "istanbul'da" ve "istanbuldaki"
+  aynı sayılır. Kod ASCII kalır.
+- **Gerçek API:** Bu teslimde kullanılmadı (README Bilinen sınırlamalar). Prompt'lar değişmedi.
+- **Reddedilenler:** Kriter kaçırma riskine rağmen geniş eşleme (D5'e aykırı); bir NLP kütüphanesi
+  (yeni bağımlılık, mock için orantısız); D35'i olduğu gibi bırakmak (case'in örneği çalışmıyordu).
