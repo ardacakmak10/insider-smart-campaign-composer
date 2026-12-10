@@ -365,3 +365,25 @@ func TestDeleteSent_ClearsStateFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, r.Status, "a reset forgets the keys")
 }
+
+// Plan 17 final review: yazma ortasinda coken surec dosyayi yarim satirla birakir;
+// sonraki satir ona yapisip kaybolmamali (yoksa ayni key tekrar kabul edilir).
+func TestSend_StateFileRepairsPartialLastLine(t *testing.T) {
+	cfg := quiet()
+	cfg.StateFile = filepath.Join(t.TempDir(), "state.jsonl")
+	require.NoError(t, os.WriteFile(cfg.StateFile,
+		[]byte(`{"key":"k1","channel":"sms","message_id":"msg-000001"}`+"\n"+`{"key":"k-par`), 0o600))
+
+	h := newHarness(t, cfg)
+	r, err := h.send(t, nil, "sms", "k2", sms(phone))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusAccepted, r.Status)
+
+	again := newHarness(t, cfg)
+	dup, err := again.send(t, nil, "sms", "k2", sms(phone))
+	require.NoError(t, err)
+	assert.True(t, dup.Duplicate, "k2 survives the reload")
+	dup1, err := again.send(t, nil, "sms", "k1", sms(phone))
+	require.NoError(t, err)
+	assert.True(t, dup1.Duplicate)
+}

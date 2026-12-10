@@ -1,6 +1,7 @@
 package mockprovider
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -263,6 +264,17 @@ func (s *Server) loadState() {
 	if err != nil {
 		s.log.Error("durum dosyasi okunamadi", "error", err)
 		return
+	}
+	// Yazma ortasinda coken surec son satiri yarim birakir; yeni satir ona yapisip
+	// kaybolmasin diye yarim satir kesilir (kabul edilmis ama yazilamamis tek key).
+	if n := len(b); n > 0 && b[n-1] != '\n' {
+		keep := bytes.LastIndexByte(b, '\n') + 1
+		if err := os.Truncate(s.cfg.StateFile, int64(keep)); err != nil {
+			s.log.Error("durum dosyasindaki yarim satir kesilemedi", "error", err)
+		} else {
+			s.log.Warn("durum dosyasindaki yarim son satir atildi")
+		}
+		b = b[:keep]
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		if strings.TrimSpace(line) == "" {
