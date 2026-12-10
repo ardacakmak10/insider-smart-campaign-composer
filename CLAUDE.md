@@ -116,7 +116,7 @@ testler:
 
 - `guard-bash.sh` (PreToolUse, Bash): `.env` erişimi, yıkıcı git, `gh pr merge` ve üretilen
   klasörler dışında `rm -rf` engellenir (çıkış 2). Engellenirse kullanıcıya sor.
-- `guard-files.sh` (PreToolUse, Edit/Write): `.env` ve commit'lenmiş migration düzenlenmez.
+- `guard-files.sh` (PreToolUse, Edit/Write): `.env` düzenlenmez (migration koruması plan 20 boyunca kaldırıldı).
 - `go-format.sh` (PostToolUse): `.go` düzenlenince `gofmt -w` ve o paketin `go vet`'i.
 - `web-check.sh` (PostToolUse): `web/` altında `.vue/.ts/.js` düzenlenince o dosyaya ESLint ve
   projeye `vue-tsc`.

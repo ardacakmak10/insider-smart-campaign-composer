@@ -2,8 +2,6 @@
 # PreToolUse hook (Edit|Write): kurallarin yasakladigi dosya degisikliklerini
 # yazilmadan durdurur (D68):
 #   - .env: gercek API anahtari icerebilir; ayar .env.example'a eklenir.
-#   - git'te commit'lenmis bir migration: uygulanmis migration duzenlenmez,
-#     degisiklik yeni bir 000N migration'i ile yapilir.
 # Testi: .claude/hooks/guard_test.sh
 
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
@@ -22,13 +20,6 @@ case "$(basename "$file")" in
     exit 2 ;;
 esac
 
-case "$file" in
-  "$PROJECT_DIR"/migrations/*.sql)
-    rel=${file#"$PROJECT_DIR"/}
-    if git -C "$PROJECT_DIR" cat-file -e "HEAD:$rel" 2>/dev/null; then
-      echo "guard-files: $rel commit'lenmis bir migration; uygulanmis migration duzenlenmez." >&2
-      echo "Degisikligi yeni bir migrations/000N_*.up.sql + .down.sql ile yap (skill: add-migration)." >&2
-      exit 2
-    fi ;;
-esac
+# "Uygulanmis migration duzenlenmez" korumasi plan 20 (Fiber + GORM, D81) boyunca
+# kaldirildi; migration'lar migrations/000N_*.go adimlari olunca yeni yola gore geri eklenecek.
 exit 0
