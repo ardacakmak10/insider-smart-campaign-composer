@@ -9,7 +9,6 @@ import (
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 )
 
@@ -48,18 +47,17 @@ func parseDemo(args []string) (withdrawArgs, error) {
 // runDemo gonderim surerken bazi alicilarin iznini kaldirir: worker bu
 // satirlari skipped_no_consent yapar (bolum 10.1, D43).
 func runDemo(ctx context.Context, cfg config.Config, log *slog.Logger, a withdrawArgs) error {
-	openCtx, cancel := context.WithTimeout(ctx, dbOpenTimeout)
-	pool, err := db.OpenPool(openCtx, cfg.DatabaseURL)
-	cancel()
+	clk := clock.System{}
+	g, closeDB, err := openDB(ctx, cfg, clk)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
-	n, err := repository.NewDemoStore(pool).WithdrawConsent(ctx, a.campaignID, a.count, clock.System{}.Now())
+	defer closeDB()
+	n, err := repository.NewDemoStore(g).WithdrawConsent(ctx, a.campaignID, a.count, clk.Now())
 	if err != nil {
 		return err
 	}
 	log.Info("demo: izin geri cekildi", "campaign_id", a.campaignID, "customers", n,
-		"at", clock.System{}.Now().Format(time.RFC3339))
+		"at", clk.Now().Format(time.RFC3339))
 	return nil
 }

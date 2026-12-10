@@ -2,10 +2,8 @@ package repository
 
 import (
 	"context"
-	"errors"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 )
@@ -16,29 +14,22 @@ type UserStore interface {
 	ByID(ctx context.Context, id int64) (domain.User, error)
 }
 
-type userStore struct{ pool *pgxpool.Pool }
+type userStore struct{ db *gorm.DB }
 
-func NewUserStore(pool *pgxpool.Pool) UserStore { return &userStore{pool: pool} }
+func NewUserStore(db *gorm.DB) UserStore { return &userStore{db: db} }
 
 func (s *userStore) ByEmail(ctx context.Context, email string) (domain.User, string, error) {
-	var u domain.User
-	var hash string
-	err := s.pool.QueryRow(ctx,
-		`SELECT id, email, name, password_hash FROM users WHERE email = $1`, email).
-		Scan(&u.ID, &u.Email, &u.Name, &hash)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.User{}, "", ErrNotFound
+	var u userRow
+	if err := s.db.WithContext(ctx).Where("email = ?", email).Take(&u).Error; err != nil {
+		return domain.User{}, "", notFound(err)
 	}
-	return u, hash, err
+	return u.domain(), u.PasswordHash, nil
 }
 
 func (s *userStore) ByID(ctx context.Context, id int64) (domain.User, error) {
-	var u domain.User
-	err := s.pool.QueryRow(ctx,
-		`SELECT id, email, name FROM users WHERE id = $1`, id).
-		Scan(&u.ID, &u.Email, &u.Name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.User{}, ErrNotFound
+	var u userRow
+	if err := s.db.WithContext(ctx).Take(&u, id).Error; err != nil {
+		return domain.User{}, notFound(err)
 	}
-	return u, err
+	return u.domain(), nil
 }

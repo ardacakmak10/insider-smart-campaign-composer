@@ -2,14 +2,10 @@ package repository
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm"
@@ -69,101 +65,56 @@ type CampaignStore interface {
 	Count(ctx context.Context) (int, error)
 }
 
-type campaignStore struct{ pool *pgxpool.Pool }
+type campaignStore struct{ db *gorm.DB }
 
-func NewCampaignStore(pool *pgxpool.Pool) CampaignStore { return &campaignStore{pool: pool} }
+func NewCampaignStore(db *gorm.DB) CampaignStore { return &campaignStore{db: db} }
 
-type queryRower interface {
-	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
-
-const campaignColumns = `c.id, c.name, c.created_by, u.name, c.created_at, c.updated_at, c.version,
-	c.channels, c.brief, c.segment, c.unmapped, c.segment_description, c.audience, ` + contentsJSON + `,
-	c.content_errors, c.content_stale, c.ab_test, c.status, c.submitted_at,
-	c.approved_by, c.approved_at, c.rejected_by, c.rejection_reason, c.scheduled_at, c.started_at, c.stopped_at, c.completed_at`
-
-// contentsJSON kampanyanin icerik satirlarini dil sirasiyla (tr, en) ve varyantla
-// JSON dizisi olarak kurar; satir yoksa bos dizi (D66). campaigns tablosunun
-// takma adi "c" olmalidir.
-const contentsJSON = `coalesce((SELECT jsonb_agg(jsonb_build_object(
+// usedContentsJSON onay anlik goruntusundeki icerik listesidir: yalnizca
+// gonderimde kullanilan dil (@languages) x varyant (@variants) satirlari, dil
+// sirasiyla (tr, en) ve varyantla (D66, D67). campaigns'in takma adi "c" olmalidir.
+const usedContentsJSON = `coalesce((SELECT jsonb_agg(jsonb_build_object(
 		'language', cc.language, 'variant', cc.variant, 'sms_body', cc.sms_body,
 		'email_subject', cc.email_subject, 'email_body', cc.email_body)
 		ORDER BY array_position(ARRAY['tr', 'en'], cc.language), cc.variant)
-	FROM campaign_contents cc WHERE cc.campaign_id = c.id), '[]'::jsonb)`
+	FROM campaign_contents cc
+	WHERE cc.campaign_id = c.id AND cc.language = ANY(@languages) AND cc.variant = ANY(@variants)), '[]'::jsonb)`
 
-// usedContentsJSON contentsJSON'un onaydaki halidir: yalnizca gonderimde kullanilan
-// dil ($5) x varyant ($6) satirlari (D67).
-var usedContentsJSON = strings.Replace(contentsJSON, "WHERE cc.campaign_id = c.id",
-	"WHERE cc.campaign_id = c.id AND cc.language = ANY($5) AND cc.variant = ANY($6)", 1)
-
-const campaignFrom = ` FROM campaigns c JOIN users u ON u.id = c.created_by`
-
-func scanCampaign(row pgx.Row) (domain.Campaign, error) {
-	var c domain.Campaign
-	var segment, unmapped, audience, contents, contentErrors []byte
-	err := row.Scan(&c.ID, &c.Name, &c.CreatedBy, &c.CreatedByName, &c.CreatedAt, &c.UpdatedAt, &c.Version,
-		&c.Channels, &c.Brief, &segment, &unmapped, &c.SegmentDescription, &audience, &contents, &contentErrors, &c.ContentStale, &c.ABTest, &c.Status, &c.SubmittedAt,
-		&c.ApprovedBy, &c.ApprovedAt, &c.RejectedBy, &c.RejectionReason, &c.ScheduledAt, &c.StartedAt, &c.StoppedAt, &c.CompletedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.Campaign{}, ErrNotFound
-	}
-	if err != nil {
-		return domain.Campaign{}, err
-	}
-	c.Segment, c.Unmapped, c.ContentErrors = rawOrNil(segment), rawOrNil(unmapped), rawOrNil(contentErrors)
-	if err := json.Unmarshal(contents, &c.Contents); err != nil {
-		return domain.Campaign{}, fmt.Errorf("icerik okunamadi: %w", err)
-	}
-	if audience != nil {
-		var a domain.Audience
-		if err := json.Unmarshal(audience, &a); err != nil {
-			return domain.Campaign{}, fmt.Errorf("audience okunamadi: %w", err)
-		}
-		c.Audience = &a
-	}
-	return c, nil
+// withCampaign kampanya okumalarinin ortak kurulumudur: olusturanin adi
+// (Creator) ve icerik satirlari dil sirasiyla (tr, en) ve varyantla.
+func withCampaign(tx *gorm.DB) *gorm.DB {
+	return tx.Joins("Creator").Preload("Contents", func(db *gorm.DB) *gorm.DB {
+		return db.Order("array_position(ARRAY['tr', 'en'], language), variant")
+	})
 }
 
-func rawOrNil(b []byte) json.RawMessage {
-	if b == nil {
-		return nil
+func get(tx *gorm.DB, id int64) (domain.Campaign, error) {
+	var row campaignRow
+	if err := withCampaign(tx).Where("campaigns.id = ?", id).Take(&row).Error; err != nil {
+		return domain.Campaign{}, notFound(err)
 	}
-	return json.RawMessage(b)
-}
-
-// jsonParam bos JSON'u NULL olarak yazar.
-func jsonParam(b json.RawMessage) any {
-	if len(b) == 0 {
-		return nil
-	}
-	return string(b)
-}
-
-func get(ctx context.Context, q queryRower, id int64) (domain.Campaign, error) {
-	return scanCampaign(q.QueryRow(ctx, `SELECT `+campaignColumns+campaignFrom+` WHERE c.id = $1`, id))
+	return row.domain()
 }
 
 func (s *campaignStore) Get(ctx context.Context, id int64) (domain.Campaign, error) {
-	return get(ctx, s.pool, id)
+	return get(s.db.WithContext(ctx), id)
 }
 
 func (s *campaignStore) List(ctx context.Context, status string) ([]domain.Campaign, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+campaignColumns+campaignFrom+`
-		WHERE $1 = '' OR c.status = $1 ORDER BY c.updated_at DESC, c.id DESC`, status)
-	if err != nil {
+	q := withCampaign(s.db.WithContext(ctx)).Order("campaigns.updated_at DESC, campaigns.id DESC")
+	if status != "" {
+		q = q.Where("campaigns.status = ?", status)
+	}
+	var rows []campaignRow
+	if err := q.Find(&rows).Error; err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []domain.Campaign{}
-	for rows.Next() {
-		c, err := scanCampaign(rows)
+	out := make([]domain.Campaign, 0, len(rows))
+	for _, r := range rows {
+		c, err := r.domain()
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
 	}
 	return out, s.addProgress(ctx, out)
 }
@@ -182,226 +133,195 @@ func (s *campaignStore) addProgress(ctx context.Context, cs []domain.Campaign) e
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := s.pool.Query(ctx, `SELECT campaign_id, count(*),
-		count(*) FILTER (WHERE status IN ('sent', 'failed', 'skipped_no_consent', 'cancelled', 'unknown'))
-		FROM deliveries WHERE campaign_id = ANY($1) GROUP BY campaign_id`, ids)
+	var progress []struct {
+		CampaignID  int64
+		Total, Done int
+	}
+	err := s.db.WithContext(ctx).Model(&deliveryRow{}).
+		Select(`campaign_id, count(*) AS total,
+			count(*) FILTER (WHERE status IN ('sent', 'failed', 'skipped_no_consent', 'cancelled', 'unknown')) AS done`).
+		Where("campaign_id IN ?", ids).Group("campaign_id").Scan(&progress).Error
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	for _, id := range ids {
 		cs[idx[id]].Progress = &domain.Progress{}
 	}
-	for rows.Next() {
-		var id int64
-		var p domain.Progress
-		if err := rows.Scan(&id, &p.Total, &p.Done); err != nil {
+	for _, p := range progress {
+		*cs[idx[p.CampaignID]].Progress = domain.Progress{Total: p.Total, Done: p.Done}
+	}
+	return nil
+}
+
+// change bir kampanya degisikligini tek transaction'da calistirir: update
+// kosullu yazar (hicbir satir etkilenmezse ErrConflict), olay yazilir ve
+// kampanyanin son hali doner.
+func (s *campaignStore) change(ctx context.Context, id int64, update func(tx *gorm.DB) (*gorm.DB, error), ev func() NewEvent, at time.Time) (domain.Campaign, error) {
+	var out domain.Campaign
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res, err := update(tx)
+		if err != nil {
 			return err
 		}
-		*cs[idx[id]].Progress = p
-	}
-	return rows.Err()
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return ErrConflict
+		}
+		if err := insertEvent(tx, id, ev(), at); err != nil {
+			return err
+		}
+		out, err = get(tx, id)
+		return err
+	})
+	return out, err
 }
 
 func (s *campaignStore) Create(ctx context.Context, c domain.Campaign, ev NewEvent, at time.Time) (domain.Campaign, error) {
 	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var id int64
-		if err := tx.QueryRow(ctx,
-			`INSERT INTO campaigns (name, created_by, created_at, updated_at, channels, brief)
-			 VALUES ($1, $2, $3, $3, $4, $5) RETURNING id`,
-			c.Name, c.CreatedBy, at, c.Channels, c.Brief).Scan(&id); err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		row := campaignRow{Name: c.Name, CreatedBy: c.CreatedBy, CreatedAt: at, UpdatedAt: at,
+			Channels: textArray(c.Channels), Brief: c.Brief}
+		// Yalnizca bu kolonlar yazilir; digerleri tablonun varsayilanini alir.
+		if err := tx.Select("Name", "CreatedBy", "CreatedAt", "UpdatedAt", "Channels", "Brief").Create(&row).Error; err != nil {
 			return err
 		}
-		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
+		if err := insertEvent(tx, row.ID, ev, at); err != nil {
 			return err
 		}
 		var err error
-		out, err = get(ctx, tx, id)
+		out, err = get(tx, row.ID)
 		return err
 	})
 	return out, err
 }
 
 func (s *campaignStore) Save(ctx context.Context, c domain.Campaign, expectVersion int, expectStatus string, ev NewEvent, at time.Time) (domain.Campaign, error) {
-	var audience any
+	var audience jsonb
 	if c.Audience != nil {
-		b, err := json.Marshal(c.Audience)
-		if err != nil {
+		var err error
+		if audience, err = jsonValue(c.Audience); err != nil {
 			return domain.Campaign{}, err
 		}
-		audience = string(b)
 	}
-	unmapped := c.Unmapped
+	unmapped := jsonb(c.Unmapped)
 	if len(unmapped) == 0 {
-		unmapped = json.RawMessage(`[]`)
+		unmapped = jsonb(`[]`)
 	}
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET
-			name = $4, channels = $5, brief = $6, segment = $7, unmapped = $8, segment_description = $9,
-			audience = $10, content_errors = $11,
-			content_stale = $12, status = $13, submitted_at = $14, approved_by = $15, approved_at = $16,
-			approved_snapshot = CASE WHEN $15::bigint IS NULL THEN NULL ELSE approved_snapshot END,
-			rejected_by = $17, rejection_reason = $18, ab_test = $20, version = version + 1, updated_at = $19
-			WHERE id = $1 AND version = $2 AND status = $3`,
-			c.ID, expectVersion, expectStatus, c.Name, c.Channels, c.Brief, jsonParam(c.Segment), string(unmapped),
-			c.SegmentDescription, audience, jsonParam(c.ContentErrors),
-			c.ContentStale, c.Status, c.SubmittedAt, c.ApprovedBy, c.ApprovedAt, c.RejectedBy, c.RejectionReason, at, c.ABTest)
-		if err != nil {
-			return err
+	update := func(tx *gorm.DB) (*gorm.DB, error) {
+		res := tx.Model(&campaignRow{}).
+			Where("id = ? AND version = ? AND status = ?", c.ID, expectVersion, expectStatus).
+			Updates(map[string]any{
+				"name": c.Name, "channels": textArray(c.Channels), "brief": c.Brief,
+				"segment": jsonb(c.Segment), "unmapped": unmapped, "segment_description": c.SegmentDescription,
+				"audience": audience, "content_errors": jsonb(c.ContentErrors), "content_stale": c.ContentStale,
+				"status": c.Status, "submitted_at": c.SubmittedAt, "approved_by": c.ApprovedBy,
+				"approved_at": c.ApprovedAt,
+				// Onay geri alininca (approved_by NULL) onay anlik goruntusu de silinir.
+				"approved_snapshot": gorm.Expr("CASE WHEN ?::bigint IS NULL THEN NULL ELSE approved_snapshot END", c.ApprovedBy),
+				"rejected_by":       c.RejectedBy, "rejection_reason": c.RejectionReason, "ab_test": c.ABTest,
+				"version": gorm.Expr("version + 1"), "updated_at": at,
+			})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res, nil
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
-		}
-		if err := replaceContents(ctx, tx, c.ID, c.Contents); err != nil {
-			return err
-		}
-		if err := insertEvent(ctx, tx, c.ID, ev, at); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, c.ID)
-		return err
-	})
-	return out, err
+		return res, replaceContents(tx, c.ID, c.Contents)
+	}
+	return s.change(ctx, c.ID, update, func() NewEvent { return ev }, at)
 }
 
-// decideWhere onay ve retin ortak kosuludur: $1 id, $4 version. Sahibi de karar
-// verebilir (D64); yetki service'te kontrol edilir.
-const decideWhere = `WHERE id = $1 AND version = $4 AND status = 'pending_approval'`
-
-// approveWhere decideWhere'in "c" takma adli halidir: snapshot'taki icerik alt
-// sorgusu kampanyayi c.id ile bulur.
-const approveWhere = `WHERE c.id = $1 AND c.version = $4 AND c.status = 'pending_approval'`
+// decided onay ve retin ortak kosuludur: surum tutmali ve durum pending_approval.
+// Sahibi de karar verebilir (D64); yetki service'te kontrol edilir.
+func decided(tx *gorm.DB, id int64, version int) *gorm.DB {
+	return tx.Model(&campaignRow{}).Where("id = ? AND version = ? AND status = ?", id, version, domain.StatusPendingApproval)
+}
 
 func (s *campaignStore) Reject(ctx context.Context, id, actor int64, version int, reason string, at time.Time) (domain.Campaign, error) {
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'rejected', rejected_by = $2, rejection_reason = $5,
-			version = version + 1, updated_at = $3 `+decideWhere, id, actor, at, version, reason)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
-		}
-		ev := NewEvent{ActorID: actor, Type: domain.EventRejected, Payload: map[string]string{"reason": reason}}
-		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, id)
-		return err
-	})
-	return out, err
+	return s.change(ctx, id, func(tx *gorm.DB) (*gorm.DB, error) {
+		return decided(tx, id, version).Updates(map[string]any{
+			"status": domain.StatusRejected, "rejected_by": actor, "rejection_reason": reason,
+			"version": gorm.Expr("version + 1"), "updated_at": at,
+		}), nil
+	}, func() NewEvent {
+		return NewEvent{ActorID: actor, Type: domain.EventRejected, Payload: map[string]string{"reason": reason}}
+	}, at)
 }
 
 func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Campaign, error) {
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	var payload map[string]any
+	return s.change(ctx, in.ID, func(tx *gorm.DB) (*gorm.DB, error) {
 		// Snapshot ayni UPDATE'te satirin kendisinden kurulur: onaylanan, o anki
 		// satirdir; okuma ile yazma arasinda degisemez.
-		tag, err := tx.Exec(ctx, `UPDATE campaigns c SET status = 'approved', approved_by = $2, approved_at = $3,
+		res := tx.Exec(`UPDATE campaigns c SET status = 'approved', approved_by = @actor, approved_at = @at,
 			approved_snapshot = jsonb_build_object(
 				'segment', segment, 'segment_description', segment_description,
 				'channels', to_jsonb(channels), 'contents', `+usedContentsJSON+`, 'audience', audience,
 				'ab_test', ab_test),
-			version = version + 1, updated_at = $3 `+approveWhere, in.ID, in.Actor, in.At, in.Version, in.Languages, in.Variants)
+			version = version + 1, updated_at = @at
+			WHERE c.id = @id AND c.version = @version AND c.status = 'pending_approval'`,
+			map[string]any{"id": in.ID, "actor": in.Actor, "at": in.At, "version": in.Version,
+				"languages": textArray(in.Languages), "variants": textArray(in.Variants)})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res, nil
+		}
+		counts, variants, err := insertDeliveries(tx, in)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
-		}
-		counts, variants, err := insertDeliveries(ctx, tx, in)
-		if err != nil {
-			return err
-		}
-		payload := map[string]any{"deliveries": counts}
+		payload = map[string]any{"deliveries": counts}
 		if len(in.Variants) > 1 {
 			payload["variants"] = variants
 		}
 		if in.SMS != nil {
 			payload["sms"] = in.SMS
 		}
-		ev := NewEvent{ActorID: in.Actor, Type: domain.EventApproved, Payload: payload}
-		if err := insertEvent(ctx, tx, in.ID, ev, in.At); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, in.ID)
-		return err
-	})
-	return out, err
+		return res, nil
+	}, func() NewEvent {
+		return NewEvent{ActorID: in.Actor, Type: domain.EventApproved, Payload: payload}
+	}, in.At)
 }
 
 func (s *campaignStore) Start(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'sending', started_at = $2,
-			version = version + 1, updated_at = $2
-			WHERE id = $1 AND status = 'approved'`, id, at)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
-		}
-		if err := insertEvent(ctx, tx, id, NewEvent{ActorID: actor, Type: domain.EventStarted}, at); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, id)
-		return err
-	})
-	return out, err
+	return s.change(ctx, id, func(tx *gorm.DB) (*gorm.DB, error) {
+		return tx.Model(&campaignRow{}).Where("id = ? AND status = ?", id, domain.StatusApproved).
+			Updates(map[string]any{"status": domain.StatusSending, "started_at": at,
+				"version": gorm.Expr("version + 1"), "updated_at": at}), nil
+	}, func() NewEvent { return NewEvent{ActorID: actor, Type: domain.EventStarted} }, at)
 }
 
 func (s *campaignStore) Schedule(ctx context.Context, id, actor int64, scheduledAt, at time.Time) (domain.Campaign, error) {
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'scheduled', scheduled_at = $2,
-			version = version + 1, updated_at = $3
-			WHERE id = $1 AND status = 'approved'`, id, scheduledAt, at)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
-		}
-		ev := NewEvent{ActorID: actor, Type: domain.EventScheduled,
+	return s.change(ctx, id, func(tx *gorm.DB) (*gorm.DB, error) {
+		return tx.Model(&campaignRow{}).Where("id = ? AND status = ?", id, domain.StatusApproved).
+			Updates(map[string]any{"status": domain.StatusScheduled, "scheduled_at": scheduledAt,
+				"version": gorm.Expr("version + 1"), "updated_at": at}), nil
+	}, func() NewEvent {
+		return NewEvent{ActorID: actor, Type: domain.EventScheduled,
 			Payload: map[string]string{"scheduled_at": scheduledAt.UTC().Format(time.RFC3339)}}
-		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, id)
-		return err
-	})
-	return out, err
+	}, at)
 }
 
 func (s *campaignStore) Stop(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = 'stopped', stopped_by = $2, stopped_at = $3,
-			version = version + 1, updated_at = $3
-			WHERE id = $1 AND status IN ('sending', 'scheduled', 'paused')`, id, actor, at)
-		if err != nil {
-			return err
+	var cancelled int64
+	return s.change(ctx, id, func(tx *gorm.DB) (*gorm.DB, error) {
+		res := tx.Model(&campaignRow{}).
+			Where("id = ? AND status IN ?", id, []string{domain.StatusSending, domain.StatusScheduled, domain.StatusPaused}).
+			Updates(map[string]any{"status": domain.StatusStopped, "stopped_by": actor, "stopped_at": at,
+				"version": gorm.Expr("version + 1"), "updated_at": at})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res, nil
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
+		// Bekleyen satirlar iptal edilir; in_flight satirlar normal tamamlanir (D22).
+		del := tx.Model(&deliveryRow{}).Where("campaign_id = ? AND status = ?", id, domain.DeliveryPending).
+			Updates(map[string]any{"status": domain.DeliveryCancelled, "updated_at": at})
+		if del.Error != nil {
+			return nil, del.Error
 		}
-		tag, err = tx.Exec(ctx, `UPDATE deliveries SET status = 'cancelled', updated_at = $2
-			WHERE campaign_id = $1 AND status = 'pending'`, id, at)
-		if err != nil {
-			return err
-		}
-		ev := NewEvent{ActorID: actor, Type: domain.EventStopped, Payload: map[string]int64{"cancelled": tag.RowsAffected()}}
-		if err := insertEvent(ctx, tx, id, ev, at); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, id)
-		return err
-	})
-	return out, err
+		cancelled = del.RowsAffected
+		return res, nil
+	}, func() NewEvent {
+		return NewEvent{ActorID: actor, Type: domain.EventStopped, Payload: map[string]int64{"cancelled": cancelled}}
+	}, at)
 }
 
 func (s *campaignStore) Pause(ctx context.Context, id, actor int64, at time.Time) (domain.Campaign, error) {
@@ -415,116 +335,95 @@ func (s *campaignStore) Resume(ctx context.Context, id, actor int64, at time.Tim
 // setSendStatus durumu from'dan to'ya kosullu gecirir ve olayi yazar; delivery
 // satirlarina dokunmaz.
 func (s *campaignStore) setSendStatus(ctx context.Context, id, actor int64, at time.Time, from, to, event string) (domain.Campaign, error) {
-	var out domain.Campaign
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE campaigns SET status = $2, version = version + 1, updated_at = $4
-			WHERE id = $1 AND status = $3`, id, to, from, at)
-		if err != nil {
-			return err
-		}
-		if tag.RowsAffected() == 0 {
-			return ErrConflict
-		}
-		if err := insertEvent(ctx, tx, id, NewEvent{ActorID: actor, Type: event}, at); err != nil {
-			return err
-		}
-		out, err = get(ctx, tx, id)
-		return err
-	})
-	return out, err
+	return s.change(ctx, id, func(tx *gorm.DB) (*gorm.DB, error) {
+		return tx.Model(&campaignRow{}).Where("id = ? AND status = ?", id, from).
+			Updates(map[string]any{"status": to, "version": gorm.Expr("version + 1"), "updated_at": at}), nil
+	}, func() NewEvent { return NewEvent{ActorID: actor, Type: event} }, at)
 }
 
 // replaceContents kampanyanin icerik satirlarini verilenlerle degistirir. Uc
 // alani da nil olan satir yazilmaz.
-func replaceContents(ctx context.Context, tx pgx.Tx, id int64, cs []domain.Content) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM campaign_contents WHERE campaign_id = $1`, id); err != nil {
+func replaceContents(tx *gorm.DB, id int64, cs []domain.Content) error {
+	if err := tx.Where("campaign_id = ?", id).Delete(&contentRow{}).Error; err != nil {
 		return err
 	}
+	var rows []contentRow
 	for _, ct := range cs {
 		if ct.SMSBody == nil && ct.EmailSubject == nil && ct.EmailBody == nil {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO campaign_contents (campaign_id, language, variant, sms_body,
-			email_subject, email_body) VALUES ($1, $2, $3, $4, $5, $6)`,
-			id, ct.Language, ct.Variant, ct.SMSBody, ct.EmailSubject, ct.EmailBody); err != nil {
-			return err
-		}
+		rows = append(rows, contentRow{CampaignID: id, Language: ct.Language, Variant: ct.Variant,
+			SMSBody: ct.SMSBody, EmailSubject: ct.EmailSubject, EmailBody: ct.EmailBody})
 	}
-	return nil
+	if len(rows) == 0 {
+		return nil
+	}
+	return tx.Create(&rows).Error
 }
 
-func insertEvent(ctx context.Context, tx pgx.Tx, campaignID int64, ev NewEvent, at time.Time) error {
-	payload := []byte(`{}`)
+func insertEvent(tx *gorm.DB, campaignID int64, ev NewEvent, at time.Time) error {
+	payload := jsonb(`{}`)
 	if ev.Payload != nil {
-		b, err := json.Marshal(ev.Payload)
-		if err != nil {
+		var err error
+		if payload, err = jsonValue(ev.Payload); err != nil {
 			return err
 		}
-		payload = b
 	}
-	var actor any
+	row := campaignEventRow{CampaignID: campaignID, Type: ev.Type, Payload: payload, CreatedAt: at}
 	if ev.ActorID != 0 {
-		actor = ev.ActorID
+		row.ActorID = &ev.ActorID
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
-		VALUES ($1, $2, $3, $4, $5)`, campaignID, actor, ev.Type, string(payload), at)
-	return err
+	return tx.Omit("Actor").Create(&row).Error
 }
 
 func (s *campaignStore) Events(ctx context.Context, id int64) ([]domain.CampaignEvent, error) {
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.campaign_id, e.actor_id, coalesce(u.name, ''),
-		e.type, e.payload, e.created_at
-		FROM campaign_events e LEFT JOIN users u ON u.id = e.actor_id
-		WHERE e.campaign_id = $1 ORDER BY e.id`, id)
+	var rows []campaignEventRow
+	err := s.db.WithContext(ctx).Joins("Actor").
+		Where("campaign_events.campaign_id = ?", id).Order("campaign_events.id").Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []domain.CampaignEvent{}
-	for rows.Next() {
-		var e domain.CampaignEvent
-		var payload []byte
-		if err := rows.Scan(&e.ID, &e.CampaignID, &e.ActorID, &e.ActorName, &e.Type, &payload, &e.CreatedAt); err != nil {
-			return nil, err
+	out := make([]domain.CampaignEvent, 0, len(rows))
+	for _, r := range rows {
+		e := domain.CampaignEvent{ID: r.ID, CampaignID: r.CampaignID, ActorID: r.ActorID, Type: r.Type,
+			Payload: r.Payload.raw(), CreatedAt: r.CreatedAt}
+		if r.Actor != nil {
+			e.ActorName = r.Actor.Name
 		}
-		e.Payload = payload
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *campaignStore) AddGenerations(ctx context.Context, campaignID int64, atts []llm.Attempt, at time.Time) error {
 	if len(atts) == 0 {
 		return nil
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		for _, a := range atts {
-			input := a.Input
-			if len(input) == 0 {
-				input = json.RawMessage(`{}`)
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO llm_generations (campaign_id, kind, attempt, llm_mode,
-				model_requested, model_actual, prompt_version, input, raw_output, stop_reason, validation_status,
-				validation_errors, input_tokens, output_tokens, latency_ms, created_at)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-				campaignID, string(a.Kind), a.Number, a.Mode, a.ModelRequested, a.ModelActual, a.PromptVersion,
-				string(input), a.RawOutput, string(a.StopReason), a.ValidationStatus, jsonParam(a.ValidationErrors),
-				a.InputTokens, a.OutputTokens, a.Latency.Milliseconds(), at); err != nil {
-				return err
-			}
+	rows := make([]generationRow, len(atts))
+	for i, a := range atts {
+		input := jsonb(a.Input)
+		if len(input) == 0 {
+			input = jsonb(`{}`)
 		}
-		return nil
-	})
+		rows[i] = generationRow{CampaignID: campaignID, Kind: string(a.Kind), Attempt: a.Number, LLMMode: a.Mode,
+			ModelRequested: a.ModelRequested, ModelActual: a.ModelActual, PromptVersion: a.PromptVersion,
+			Input: input, RawOutput: a.RawOutput, StopReason: string(a.StopReason),
+			ValidationStatus: a.ValidationStatus, ValidationErrors: jsonb(a.ValidationErrors),
+			InputTokens: a.InputTokens, OutputTokens: a.OutputTokens, LatencyMs: a.Latency.Milliseconds(),
+			CreatedAt: at}
+	}
+	// Tek INSERT, tek transaction: denemeler ya hep ya hic yazilir.
+	return s.db.WithContext(ctx).Create(&rows).Error
 }
 
 func (s *campaignStore) CountGenerations(ctx context.Context, campaignID int64) (int, error) {
-	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM llm_generations WHERE campaign_id = $1`, campaignID).Scan(&n)
-	return n, err
+	var n int64
+	err := s.db.WithContext(ctx).Model(&generationRow{}).Where("campaign_id = ?", campaignID).Count(&n).Error
+	return int(n), err
 }
 
 func (s *campaignStore) Count(ctx context.Context) (int, error) {
-	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM campaigns`).Scan(&n)
-	return n, err
+	var n int64
+	err := s.db.WithContext(ctx).Model(&campaignRow{}).Count(&n).Error
+	return int(n), err
 }

@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
@@ -20,12 +20,14 @@ type AudienceStore interface {
 	PlaceholderLengths(ctx context.Context, q segment.Query) (content.Lengths, error)
 }
 
-type audienceStore struct{ pool *pgxpool.Pool }
+type audienceStore struct{ db *gorm.DB }
 
-func NewAudienceStore(pool *pgxpool.Pool) AudienceStore { return &audienceStore{pool: pool} }
+func NewAudienceStore(db *gorm.DB) AudienceStore { return &audienceStore{db: db} }
 
 // audienceSQL tek geciste her dil icin dort sayiyi alir; sonuna segmentin
-// WHERE'i ve audienceGroupBy eklenir. params CTE'si $1 (as_of) ve $2
+// WHERE'i ve audienceGroupBy eklenir. Yer tutucular segment derleyicisinin
+// $n bicimindedir; GORM Raw bunlari ve q.Args'i oldugu gibi surucuye gecirir.
+// params CTE'si $1 (as_of) ve $2
 // (yerel tarih) tiplerini bildirir: segment birini kullanmasa da Postgres
 // parametrenin tipini bilmelidir. CTE sorguda kullanilmaz, calistirilmaz.
 const audienceSQL = `WITH params AS (SELECT $1::timestamptz AS as_of, $2::date AS as_of_date)
@@ -41,7 +43,7 @@ const audienceGroupBy = ` GROUP BY c.language`
 
 func (s *audienceStore) Count(ctx context.Context, q segment.Query) (map[string]domain.ChannelCount, error) {
 	var sms, email domain.ChannelCount
-	rows, err := s.pool.Query(ctx, audienceSQL+q.Where+audienceGroupBy, q.Args...)
+	rows, err := s.db.WithContext(ctx).Raw(audienceSQL+q.Where+audienceGroupBy, q.Args...).Rows()
 	if err != nil {
 		return nil, err
 	}
@@ -81,6 +83,6 @@ SELECT coalesce(max(char_length(c.first_name)), 0),
 
 func (s *audienceStore) PlaceholderLengths(ctx context.Context, q segment.Query) (content.Lengths, error) {
 	var l content.Lengths
-	err := s.pool.QueryRow(ctx, placeholderLengthsSQL+q.Where, q.Args...).Scan(&l.FirstName, &l.City)
+	err := s.db.WithContext(ctx).Raw(placeholderLengthsSQL+q.Where, q.Args...).Row().Scan(&l.FirstName, &l.City)
 	return l, err
 }

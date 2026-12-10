@@ -5,10 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
@@ -48,27 +47,27 @@ func exampleQuery(t *testing.T) (string, []any) {
 	return repository.AudienceSQL + q.Where + repository.AudienceGroupBy, q.Args
 }
 
-func analyzedDB(t *testing.T) *pgxpool.Pool {
-	pool := seededDB(t)
-	_, err := pool.Exec(context.Background(), "ANALYZE customers, customer_events")
+func analyzedDB(t *testing.T) *gorm.DB {
+	gdb := seededDB(t)
+	err := gdb.Exec("ANALYZE customers, customer_events").Error
 	require.NoError(t, err)
-	return pool
+	return gdb
 }
 
 // Indeks sorgunun bicimine uyar: sirali tarama kapatilinca planlayici
 // customer_events'e yalnizca bu indeksle ulasir. (Kucuk veride planlayici
 // sirali taramayi secebilir; gercek plan spec bolum 14'te.)
 func TestAudienceQuery_CanUseEventIndex(t *testing.T) {
-	pool := analyzedDB(t)
+	gdb := analyzedDB(t)
 	ctx := context.Background()
 	sql, args := exampleQuery(t)
 
 	var raw []byte
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
+	err := gdb.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SET LOCAL enable_seqscan = off").Error; err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, "EXPLAIN (FORMAT JSON) "+sql, args...).Scan(&raw)
+		return tx.Raw("EXPLAIN (FORMAT JSON) "+sql, args...).Row().Scan(&raw)
 	})
 	require.NoError(t, err)
 
@@ -94,9 +93,9 @@ func TestAudienceQuery_CanUseEventIndex(t *testing.T) {
 // Spec bolum 14'e kopyalanmak icin gercek plani yazar; assert yok.
 // go test -run LogsExplainAnalyze -v ./internal/repository/
 func TestAudienceQuery_LogsExplainAnalyze(t *testing.T) {
-	pool := analyzedDB(t)
+	gdb := analyzedDB(t)
 	sql, args := exampleQuery(t)
-	rows, err := pool.Query(context.Background(), "EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+sql, args...)
+	rows, err := gdb.Raw("EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) "+sql, args...).Rows()
 	require.NoError(t, err)
 	defer rows.Close()
 	for rows.Next() {

@@ -2,7 +2,6 @@ package handler_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -31,7 +30,7 @@ var handlerT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 // Kullanicilar: ayse@demo, zeynep@demo; sifre demo1234. Rol yok (D79).
 func newAuthRouter(t *testing.T, perMin int) http.Handler {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	h, err := auth.HashPassword("demo1234")
 	require.NoError(t, err)
@@ -39,9 +38,9 @@ func newAuthRouter(t *testing.T, perMin int) http.Handler {
 		{"ayse@demo", "Ayse"},
 		{"zeynep@demo", "Zeynep"},
 	} {
-		_, err := pool.Exec(context.Background(),
+		err := gdb.Exec(
 			`INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4)`,
-			u.email, u.name, h, handlerT0)
+			u.email, u.name, h, handlerT0).Error
 		require.NoError(t, err)
 	}
 	cfg, err := config.Load(func(string) string { return "" })
@@ -52,7 +51,7 @@ func newAuthRouter(t *testing.T, perMin int) http.Handler {
 		Readiness:  fakeReadiness{},
 		Metrics:    metrics.NewRegistry(),
 		Logger:     slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)),
-		Auth:       service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool), clk, 8*time.Hour, service.NewLoginLimiter(perMin, clk)),
+		Auth:       service.NewAuthService(repository.NewUserStore(gdb), repository.NewSessionStore(gdb), clk, 8*time.Hour, service.NewLoginLimiter(perMin, clk)),
 		SessionTTL: 8 * time.Hour,
 	})
 }

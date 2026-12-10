@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/auth"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
@@ -20,25 +20,25 @@ import (
 var authT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 type authEnv struct {
-	svc  *service.AuthService
-	clk  *clock.Fake
-	pool *pgxpool.Pool
+	svc *service.AuthService
+	clk *clock.Fake
+	gdb *gorm.DB
 }
 
 func newAuthEnv(t *testing.T, perMin int) authEnv {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	h, err := auth.HashPassword("demo1234")
 	require.NoError(t, err)
-	_, err = pool.Exec(context.Background(),
+	err = gdb.Exec(
 		`INSERT INTO users (email, name, password_hash, created_at)
-		 VALUES ('ayse@demo', 'Ayse', $1, $2)`, h, authT0)
+		 VALUES ('ayse@demo', 'Ayse', ?, ?)`, h, authT0).Error
 	require.NoError(t, err)
 	clk := clock.NewFake(authT0)
-	svc := service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool),
+	svc := service.NewAuthService(repository.NewUserStore(gdb), repository.NewSessionStore(gdb),
 		clk, 8*time.Hour, service.NewLoginLimiter(perMin, clk))
-	return authEnv{svc: svc, clk: clk, pool: pool}
+	return authEnv{svc: svc, clk: clk, gdb: gdb}
 }
 
 func TestLogin_Succeeds(t *testing.T) {
@@ -110,7 +110,7 @@ func TestAuthenticate_ExpiredSessionIsRejectedAndDeleted(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrUnauthenticated)
 
 	var n int
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM sessions`).Scan(&n))
+	require.NoError(t, e.gdb.WithContext(ctx).Raw(`SELECT count(*) FROM sessions`).Row().Scan(&n))
 	assert.Zero(t, n, "suresi dolmus oturum silinmeli")
 }
 

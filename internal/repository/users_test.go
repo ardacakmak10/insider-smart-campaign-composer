@@ -11,9 +11,9 @@ import (
 )
 
 func TestUserStore_ByEmail(t *testing.T) {
-	pool := migratedDB(t)
-	id := insertUser(t, pool, "zeynep@demo")
-	users := repository.NewUserStore(pool)
+	gdb := migratedDB(t)
+	id := insertUser(t, gdb, "zeynep@demo")
+	users := repository.NewUserStore(gdb)
 
 	u, hash, err := users.ByEmail(context.Background(), "zeynep@demo")
 	require.NoError(t, err)
@@ -26,9 +26,9 @@ func TestUserStore_ByEmail(t *testing.T) {
 }
 
 func TestUserStore_ByID(t *testing.T) {
-	pool := migratedDB(t)
-	id := insertUser(t, pool, "ayse@demo")
-	users := repository.NewUserStore(pool)
+	gdb := migratedDB(t)
+	id := insertUser(t, gdb, "ayse@demo")
+	users := repository.NewUserStore(gdb)
 
 	u, err := users.ByID(context.Background(), id)
 	require.NoError(t, err)

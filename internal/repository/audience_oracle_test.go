@@ -185,9 +185,9 @@ func oracleSegments() []string {
 }
 
 func TestAudience_MatchesInMemoryEvaluator(t *testing.T) {
-	pool := seededDB(t)
+	gdb := seededDB(t)
 	data := seed.Generate(seed.DefaultCustomers, anchor)
-	store := repository.NewAudienceStore(pool)
+	store := repository.NewAudienceStore(gdb)
 
 	// Ogle ve gece yarisina yakin iki an: yerel tarih UTC'den farkli olabilir.
 	for _, asOf := range []time.Time{anchor.Add(12 * time.Hour), anchor.Add(-90 * time.Minute)} {

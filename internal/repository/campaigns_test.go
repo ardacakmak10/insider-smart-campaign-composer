@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm"
@@ -19,9 +19,9 @@ import (
 
 func sp(s string) *string { return &s }
 
-func newCampaign(t *testing.T, pool *pgxpool.Pool, owner int64, channels ...string) (repository.CampaignStore, domain.Campaign) {
+func newCampaign(t *testing.T, gdb *gorm.DB, owner int64, channels ...string) (repository.CampaignStore, domain.Campaign) {
 	t.Helper()
-	store := repository.NewCampaignStore(pool)
+	store := repository.NewCampaignStore(gdb)
 	c, err := store.Create(context.Background(), domain.Campaign{CreatedBy: owner, Channels: channels, Brief: "b"},
 		repository.NewEvent{ActorID: owner, Type: domain.EventCreated}, t0)
 	require.NoError(t, err)
@@ -30,9 +30,9 @@ func newCampaign(t *testing.T, pool *pgxpool.Pool, owner int64, channels ...stri
 
 func TestCampaigns_CreateGetRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	store, c := newCampaign(t, pool, owner, "sms", "email")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	store, c := newCampaign(t, gdb, owner, "sms", "email")
 
 	assert.Equal(t, 1, c.Version)
 	assert.Equal(t, domain.StatusDraft, c.Status)
@@ -77,9 +77,9 @@ func TestCampaigns_CreateGetRoundTrip(t *testing.T) {
 }
 
 func TestCampaigns_NullFieldsStayNull(t *testing.T) {
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	store, c := newCampaign(t, gdb, owner, "sms")
 	got, err := store.Get(context.Background(), c.ID)
 	require.NoError(t, err)
 	assert.Nil(t, got.Segment)
@@ -91,9 +91,9 @@ func TestCampaigns_NullFieldsStayNull(t *testing.T) {
 
 func TestCampaigns_SaveStaleVersionIsConflict(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	store, c := newCampaign(t, gdb, owner, "sms")
 
 	c.Name = "x"
 	_, err := store.Save(ctx, c, 7, domain.StatusDraft, repository.NewEvent{ActorID: owner, Type: domain.EventEdited}, t0)
@@ -109,9 +109,9 @@ func TestCampaigns_SaveStaleVersionIsConflict(t *testing.T) {
 }
 
 func TestCampaigns_ConcurrentSaveOneWins(t *testing.T) {
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	store, c := newCampaign(t, gdb, owner, "sms")
 
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
@@ -152,10 +152,10 @@ func pending(t *testing.T, store repository.CampaignStore, c domain.Campaign) do
 // The owner may decide on their own campaign (D64); the role is checked in the service.
 func TestCampaigns_DecideOwnerMatches(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "zeynep@demo")
-	addCustomer(t, pool, "Ali", "Ankara", true, true)
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "zeynep@demo")
+	addCustomer(t, gdb, "Ali", "Ankara", true, true)
+	store, c := newCampaign(t, gdb, owner, "sms")
 	c = pending(t, store, c)
 
 	got, err := store.Approve(ctx, approveInput(t, c, owner, t0))
@@ -166,11 +166,11 @@ func TestCampaigns_DecideOwnerMatches(t *testing.T) {
 
 func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	approver := insertUser(t, pool, "mehmet@demo")
-	addCustomer(t, pool, "Ali", "Ankara", true, true)
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	approver := insertUser(t, gdb, "mehmet@demo")
+	addCustomer(t, gdb, "Ali", "Ankara", true, true)
+	store, c := newCampaign(t, gdb, owner, "sms")
 	c = pending(t, store, c)
 
 	got, err := store.Approve(ctx, approveInput(t, c, approver, t0.Add(2*time.Hour)))
@@ -182,7 +182,7 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 
 	var snap map[string]any
 	var raw []byte
-	require.NoError(t, pool.QueryRow(ctx, `SELECT approved_snapshot FROM campaigns WHERE id = $1`, c.ID).Scan(&raw))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT approved_snapshot FROM campaigns WHERE id = $1`, c.ID).Row().Scan(&raw))
 	require.NoError(t, json.Unmarshal(raw, &snap))
 	assert.Equal(t, []any{map[string]any{"language": "tr", "variant": "A", "sms_body": "Merhaba", "email_subject": nil, "email_body": nil}}, snap["contents"])
 	assert.NotContains(t, snap, "sms_body")
@@ -198,10 +198,10 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 
 func TestCampaigns_RejectWritesReason(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	approver := insertUser(t, pool, "mehmet@demo")
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	approver := insertUser(t, gdb, "mehmet@demo")
+	store, c := newCampaign(t, gdb, owner, "sms")
 	c = pending(t, store, c)
 
 	got, err := store.Reject(ctx, c.ID, approver, c.Version, "ton uygun degil", t0)
@@ -214,12 +214,12 @@ func TestCampaigns_RejectWritesReason(t *testing.T) {
 }
 
 func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	a1 := insertUser(t, pool, "mehmet@demo")
-	a2 := insertUser(t, pool, "zeynep@demo")
-	addCustomer(t, pool, "Ali", "Ankara", true, true)
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	a1 := insertUser(t, gdb, "mehmet@demo")
+	a2 := insertUser(t, gdb, "zeynep@demo")
+	addCustomer(t, gdb, "Ali", "Ankara", true, true)
+	store, c := newCampaign(t, gdb, owner, "sms")
 	c = pending(t, store, c)
 
 	errs := make([]error, 2)
@@ -253,10 +253,10 @@ func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
 
 func TestCampaigns_ListFiltersStatus(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	store, c1 := newCampaign(t, pool, owner, "sms")
-	_, c2 := newCampaign(t, pool, owner, "email")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	store, c1 := newCampaign(t, gdb, owner, "sms")
+	_, c2 := newCampaign(t, gdb, owner, "email")
 	pending(t, store, c1)
 
 	all, err := store.List(ctx, "")
@@ -276,9 +276,9 @@ func TestCampaigns_ListFiltersStatus(t *testing.T) {
 
 func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	store, c := newCampaign(t, gdb, owner, "sms")
 
 	atts := []llm.Attempt{
 		{Kind: llm.KindSegment, Number: 1, Mode: llm.ModeMock, ModelRequested: "mock", ModelActual: "mock",
@@ -296,8 +296,8 @@ func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 
 	var latency, attempt int
 	var status string
-	require.NoError(t, pool.QueryRow(ctx,
-		`SELECT latency_ms, attempt, validation_status FROM llm_generations WHERE campaign_id = $1 ORDER BY id LIMIT 1`, c.ID).
+	require.NoError(t, gdb.WithContext(ctx).Raw(
+		`SELECT latency_ms, attempt, validation_status FROM llm_generations WHERE campaign_id = $1 ORDER BY id LIMIT 1`, c.ID).Row().
 		Scan(&latency, &attempt, &status))
 	assert.Equal(t, 1500, latency)
 	assert.Equal(t, 1, attempt)
@@ -307,13 +307,13 @@ func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 // The decision is made on the version that was reviewed (D53).
 func TestCampaigns_DecideStaleVersionIsConflict(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo")
-	approver := insertUser(t, pool, "mehmet@demo")
-	store, c := newCampaign(t, pool, owner, "sms")
+	gdb := migratedDB(t)
+	owner := insertUser(t, gdb, "ayse@demo")
+	approver := insertUser(t, gdb, "mehmet@demo")
+	store, c := newCampaign(t, gdb, owner, "sms")
 	c = pending(t, store, c)
 
-	addCustomer(t, pool, "Ali", "Ankara", true, true)
+	addCustomer(t, gdb, "Ali", "Ankara", true, true)
 	in := approveInput(t, c, approver, t0)
 	in.Version = c.Version - 1
 	_, err := store.Approve(ctx, in)

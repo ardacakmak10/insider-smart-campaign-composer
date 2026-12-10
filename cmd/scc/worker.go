@@ -16,7 +16,6 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
@@ -35,22 +34,13 @@ func runWorker(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer ln.Close()
 
-	openCtx, cancel := context.WithTimeout(ctx, dbOpenTimeout)
-	pool, err := db.OpenPool(openCtx, cfg.DatabaseURL)
-	cancel()
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
 	clk := clock.System{}
-	// Plan 20 gecisi: GORM baglantisi pgx havuzunun yanindadir (Task 6'da tek kalir).
 	g, closeDB, err := openDB(ctx, cfg, clk)
 	if err != nil {
 		return err
 	}
 	defer closeDB()
-	store := repository.NewDeliveryStore(pool)
+	store := repository.NewDeliveryStore(g)
 	reg := metrics.NewRegistry()
 	m := delivery.NewMetrics(reg, store, clk)
 	provider := delivery.NewHTTPProvider(cfg.Delivery.ProviderURL, cfg.Delivery.ProviderTimeout, clk)

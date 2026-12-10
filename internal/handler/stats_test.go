@@ -126,8 +126,8 @@ func TestStatsStream_UpdatesWhileSending(t *testing.T) {
 
 	r := bufio.NewReader(openStream(t, context.Background(), srv, ayse, cj.ID).Body)
 	assert.Equal(t, float64(0), nextEvent(t, r).Data["sent"])
-	_, err := a.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'sent', sent_at = $2 WHERE id = (
-		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, cj.ID, handlerT0)
+	err := a.gdb.Exec(`UPDATE deliveries SET status = 'sent', sent_at = $2 WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, cj.ID, handlerT0).Error
 	require.NoError(t, err)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -142,7 +142,7 @@ func TestStatsStream_UpdatesWhileSending(t *testing.T) {
 func TestStatsStream_TerminalSendsOnceThenHeartbeat(t *testing.T) {
 	a := streamApp(t, 20*time.Millisecond, 30*time.Millisecond)
 	cj, ayse := a.startedVia(t)
-	_, err := a.pool.Exec(context.Background(), `UPDATE campaigns SET status = 'completed' WHERE id = $1`, cj.ID)
+	err := a.gdb.Exec(`UPDATE campaigns SET status = 'completed' WHERE id = $1`, cj.ID).Error
 	require.NoError(t, err)
 	srv := httptest.NewServer(a.h)
 	// Cleanup, not defer: the stream body closes first, so Close does not wait on it.

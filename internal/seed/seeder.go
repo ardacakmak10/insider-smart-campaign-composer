@@ -68,10 +68,10 @@ func (s Seeder) Run(ctx context.Context, reset bool) (Summary, error) {
 		// gunler gectikce pencereler kayar, `make reseed` veriyi tazeler.
 		sum.Anchor = now.UTC().Truncate(24 * time.Hour)
 		data := Generate(s.Customers, sum.Anchor)
-		if err := tx.CopyCustomers(ctx, data.Customers); err != nil {
+		if err := tx.InsertCustomers(ctx, data.Customers); err != nil {
 			return fmt.Errorf("musteriler yazilamadi: %w", err)
 		}
-		if err := tx.CopyEvents(ctx, data.Events); err != nil {
+		if err := tx.InsertEvents(ctx, data.Events); err != nil {
 			return fmt.Errorf("musteri olaylari yazilamadi: %w", err)
 		}
 		sum.Customers, sum.Events = len(data.Customers), len(data.Events)

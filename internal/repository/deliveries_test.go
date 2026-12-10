@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
@@ -18,18 +18,18 @@ import (
 const lease = 30 * time.Second
 
 // sending is an sms campaign with n recipients that has been started.
-func sending(t *testing.T, pool *pgxpool.Pool, n int) (repository.CampaignStore, domain.Campaign) {
+func sending(t *testing.T, gdb *gorm.DB, n int) (repository.CampaignStore, domain.Campaign) {
 	t.Helper()
-	store, c, _, approver := approvedCampaign(t, pool, n)
+	store, c, _, approver := approvedCampaign(t, gdb, n)
 	c, err := store.Start(context.Background(), c.ID, approver, t0)
 	require.NoError(t, err)
 	return store, c
 }
 
-func statusCounts(t *testing.T, pool *pgxpool.Pool, campaignID int64) map[string]int {
+func statusCounts(t *testing.T, gdb *gorm.DB, campaignID int64) map[string]int {
 	t.Helper()
 	out := map[string]int{}
-	for _, d := range deliveries(t, pool, campaignID) {
+	for _, d := range deliveries(t, gdb, campaignID) {
 		out[d.Status]++
 	}
 	return out
@@ -37,9 +37,9 @@ func statusCounts(t *testing.T, pool *pgxpool.Pool, campaignID int64) map[string
 
 func TestClaim_OnlySendingCampaigns(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c, _, approver := approvedCampaign(t, pool, 2)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	store, c, _, approver := approvedCampaign(t, gdb, 2)
+	ds := repository.NewDeliveryStore(gdb)
 
 	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 10)
 	require.NoError(t, err)
@@ -47,7 +47,7 @@ func TestClaim_OnlySendingCampaigns(t *testing.T) {
 
 	_, err = store.Start(ctx, c.ID, approver, t0)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE campaigns SET status = 'stopped' WHERE id = $1`, c.ID)
+	err = gdb.WithContext(ctx).Exec(`UPDATE campaigns SET status = 'stopped' WHERE id = $1`, c.ID).Error
 	require.NoError(t, err)
 	rows, _, err = ds.Claim(ctx, domain.ChannelSMS, t0, lease, 10)
 	require.NoError(t, err)
@@ -60,9 +60,9 @@ func TestClaim_OnlySendingCampaigns(t *testing.T) {
 
 func TestClaim_RespectsNextAttemptAndLimit(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	_, c := sending(t, pool, 5)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	_, c := sending(t, gdb, 5)
+	ds := repository.NewDeliveryStore(gdb)
 
 	rows, skipped, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 3)
 	require.NoError(t, err)
@@ -76,9 +76,9 @@ func TestClaim_RespectsNextAttemptAndLimit(t *testing.T) {
 		assert.NotEmpty(t, r.To)
 		assert.Equal(t, "Merhaba Ali", r.Body)
 	}
-	assert.Equal(t, map[string]int{"in_flight": 3, "pending": 2}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{"in_flight": 3, "pending": 2}, statusCounts(t, gdb, c.ID))
 
-	_, err = pool.Exec(ctx, `UPDATE deliveries SET next_attempt_at = $1 WHERE status = 'pending'`, t0.Add(10*time.Second))
+	err = gdb.WithContext(ctx).Exec(`UPDATE deliveries SET next_attempt_at = $1 WHERE status = 'pending'`, t0.Add(10*time.Second)).Error
 	require.NoError(t, err)
 	rows, _, err = ds.Claim(ctx, domain.ChannelSMS, t0.Add(time.Second), lease, 10)
 	require.NoError(t, err)
@@ -90,9 +90,9 @@ func TestClaim_RespectsNextAttemptAndLimit(t *testing.T) {
 
 func TestClaim_ExpiredLeaseReclaimedWithNewClaimID(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	sending(t, pool, 1)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	sending(t, gdb, 1)
+	ds := repository.NewDeliveryStore(gdb)
 
 	first, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
 	require.NoError(t, err)
@@ -110,36 +110,36 @@ func TestClaim_ExpiredLeaseReclaimedWithNewClaimID(t *testing.T) {
 
 func TestClaim_WithdrawnConsentSkipped(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	_, c := sending(t, pool, 3)
-	ds := repository.NewDeliveryStore(pool)
-	_, err := pool.Exec(ctx, `UPDATE customers SET sms_consent = false, consent_updated_at = $2 WHERE id = (
-		SELECT customer_id FROM deliveries WHERE campaign_id = $1 ORDER BY customer_id LIMIT 1)`, c.ID, t0)
+	gdb := migratedDB(t)
+	_, c := sending(t, gdb, 3)
+	ds := repository.NewDeliveryStore(gdb)
+	err := gdb.WithContext(ctx).Exec(`UPDATE customers SET sms_consent = false, consent_updated_at = $2 WHERE id = (
+		SELECT customer_id FROM deliveries WHERE campaign_id = $1 ORDER BY customer_id LIMIT 1)`, c.ID, t0).Error
 	require.NoError(t, err)
 
 	rows, skipped, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 10)
 	require.NoError(t, err)
 	assert.Equal(t, 1, skipped)
 	assert.Len(t, rows, 2)
-	assert.Equal(t, map[string]int{"in_flight": 2, "skipped_no_consent": 1}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{"in_flight": 2, "skipped_no_consent": 1}, statusCounts(t, gdb, c.ID))
 }
 
 // Onceki denemesi hata alan satir atlaninca son hatalarda kalmaz: son hali hata degildir.
 func TestClaim_SkippedClearsLastError(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	_, c := sending(t, pool, 1)
-	ds := repository.NewDeliveryStore(pool)
-	_, err := pool.Exec(ctx, `UPDATE deliveries SET attempts = 1, last_error_code = 'http_503' WHERE campaign_id = $1`, c.ID)
+	gdb := migratedDB(t)
+	_, c := sending(t, gdb, 1)
+	ds := repository.NewDeliveryStore(gdb)
+	err := gdb.WithContext(ctx).Exec(`UPDATE deliveries SET attempts = 1, last_error_code = 'http_503' WHERE campaign_id = $1`, c.ID).Error
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE customers SET sms_consent = false, consent_updated_at = $2 WHERE id IN (
-		SELECT customer_id FROM deliveries WHERE campaign_id = $1)`, c.ID, t0)
+	err = gdb.WithContext(ctx).Exec(`UPDATE customers SET sms_consent = false, consent_updated_at = $2 WHERE id IN (
+		SELECT customer_id FROM deliveries WHERE campaign_id = $1)`, c.ID, t0).Error
 	require.NoError(t, err)
 
 	_, skipped, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 10)
 	require.NoError(t, err)
 	require.Equal(t, 1, skipped)
-	st, err := repository.NewStatsStore(pool).Stats(ctx, c.ID, []string{domain.ChannelSMS}, t0)
+	st, err := repository.NewStatsStore(gdb).Stats(ctx, c.ID, []string{domain.ChannelSMS}, t0)
 	require.NoError(t, err)
 	assert.Empty(t, st.RecentErrors)
 }
@@ -147,9 +147,9 @@ func TestClaim_SkippedClearsLastError(t *testing.T) {
 // D11: two claimers never take the same row.
 func TestClaim_TwoConcurrentClaimersDisjoint(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	sending(t, pool, 60)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	sending(t, gdb, 60)
+	ds := repository.NewDeliveryStore(gdb)
 
 	var mu sync.Mutex
 	var ids []string
@@ -181,9 +181,9 @@ func TestClaim_TwoConcurrentClaimersDisjoint(t *testing.T) {
 // D7: a late result of an expired lease cannot overwrite the new owner's row.
 func TestMark_StaleClaimIDLoses(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	_, c := sending(t, pool, 1)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	_, c := sending(t, gdb, 1)
+	ds := repository.NewDeliveryStore(gdb)
 
 	old, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
 	require.NoError(t, err)
@@ -197,14 +197,14 @@ func TestMark_StaleClaimIDLoses(t *testing.T) {
 	ok, err = ds.MarkFailed(ctx, old[0].ID, old[0].ClaimID, "http_400", "m", t0.Add(time.Minute))
 	require.NoError(t, err)
 	assert.False(t, ok)
-	assert.Equal(t, map[string]int{"in_flight": 1}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{"in_flight": 1}, statusCounts(t, gdb, c.ID))
 
 	ok, err = ds.MarkSent(ctx, fresh[0].ID, fresh[0].ClaimID, "m-new", t0.Add(2*time.Minute))
 	require.NoError(t, err)
 	assert.True(t, ok)
 	var msgID string
 	var sentAt time.Time
-	require.NoError(t, pool.QueryRow(ctx, `SELECT provider_message_id, sent_at FROM deliveries WHERE id = $1`, fresh[0].ID).Scan(&msgID, &sentAt))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT provider_message_id, sent_at FROM deliveries WHERE id = $1`, fresh[0].ID).Row().Scan(&msgID, &sentAt))
 	assert.Equal(t, "m-new", msgID)
 	assert.True(t, sentAt.Equal(t0.Add(2*time.Minute)))
 
@@ -215,9 +215,9 @@ func TestMark_StaleClaimIDLoses(t *testing.T) {
 
 func TestMarkRetry_BackToPendingWithError(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	sending(t, pool, 1)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	sending(t, gdb, 1)
+	ds := repository.NewDeliveryStore(gdb)
 	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
 	require.NoError(t, err)
 
@@ -228,7 +228,7 @@ func TestMarkRetry_BackToPendingWithError(t *testing.T) {
 	var status, code string
 	var at time.Time
 	var attempts int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT status, last_error_code, next_attempt_at, attempts FROM deliveries WHERE id = $1`, rows[0].ID).
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT status, last_error_code, next_attempt_at, attempts FROM deliveries WHERE id = $1`, rows[0].ID).Row().
 		Scan(&status, &code, &at, &attempts))
 	assert.Equal(t, "pending", status)
 	assert.Equal(t, "http_503", code)
@@ -238,9 +238,9 @@ func TestMarkRetry_BackToPendingWithError(t *testing.T) {
 
 func TestReschedule429_RestoresAttemptsAndAddsWait(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	sending(t, pool, 1)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	sending(t, gdb, 1)
+	ds := repository.NewDeliveryStore(gdb)
 	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
 	require.NoError(t, err)
 
@@ -256,14 +256,14 @@ func TestReschedule429_RestoresAttemptsAndAddsWait(t *testing.T) {
 
 func TestPause429_UpdatesChannelStatus(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	ds := repository.NewDeliveryStore(gdb)
 	require.NoError(t, ds.Pause429(ctx, domain.ChannelSMS, t0.Add(3*time.Second), 3000, t0))
 	require.NoError(t, ds.Pause429(ctx, domain.ChannelSMS, t0.Add(5*time.Second), 2000, t0.Add(3*time.Second)))
 	var paused, last time.Time
 	var ms, count int64
-	require.NoError(t, pool.QueryRow(ctx, `SELECT paused_until, last_429_at, last_retry_after_ms, rescheduled_count
-		FROM channel_status WHERE channel = 'sms'`).Scan(&paused, &last, &ms, &count))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT paused_until, last_429_at, last_retry_after_ms, rescheduled_count
+		FROM channel_status WHERE channel = 'sms'`).Row().Scan(&paused, &last, &ms, &count))
 	assert.True(t, paused.Equal(t0.Add(5*time.Second)))
 	assert.True(t, last.Equal(t0.Add(3*time.Second)))
 	assert.Equal(t, int64(2000), ms)
@@ -272,9 +272,9 @@ func TestPause429_UpdatesChannelStatus(t *testing.T) {
 
 func TestCompleteFinished_CompletesOnlyDrained(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c := sending(t, pool, 2)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	store, c := sending(t, gdb, 2)
+	ds := repository.NewDeliveryStore(gdb)
 
 	done, err := ds.CompleteFinished(ctx, t0)
 	require.NoError(t, err)
@@ -300,7 +300,7 @@ func TestCompleteFinished_CompletesOnlyDrained(t *testing.T) {
 	assert.Equal(t, domain.StatusCompleted, got.Status)
 	assert.Equal(t, c.Version+1, got.Version)
 	var completedAt time.Time
-	require.NoError(t, pool.QueryRow(ctx, `SELECT completed_at FROM campaigns WHERE id = $1`, c.ID).Scan(&completedAt))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT completed_at FROM campaigns WHERE id = $1`, c.ID).Row().Scan(&completedAt))
 	assert.True(t, completedAt.Equal(at))
 
 	done, err = ds.CompleteFinished(ctx, at)
@@ -311,12 +311,12 @@ func TestCompleteFinished_CompletesOnlyDrained(t *testing.T) {
 // Review Focus 2.
 func TestCompleteFinished_IgnoresStopped(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c := sending(t, pool, 2)
+	gdb := migratedDB(t)
+	store, c := sending(t, gdb, 2)
 	owner := c.CreatedBy
 	_, err := store.Stop(ctx, c.ID, owner, t0)
 	require.NoError(t, err)
-	done, err := repository.NewDeliveryStore(pool).CompleteFinished(ctx, t0.Add(time.Hour))
+	done, err := repository.NewDeliveryStore(gdb).CompleteFinished(ctx, t0.Add(time.Hour))
 	require.NoError(t, err)
 	assert.Empty(t, done)
 	got, _ := store.Get(ctx, c.ID)
@@ -325,9 +325,9 @@ func TestCompleteFinished_IgnoresStopped(t *testing.T) {
 
 func TestCompleteFinished_EventHasNullActor(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c := sending(t, pool, 1)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	store, c := sending(t, gdb, 1)
+	ds := repository.NewDeliveryStore(gdb)
 	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
 	require.NoError(t, err)
 	_, err = ds.MarkSent(ctx, rows[0].ID, rows[0].ClaimID, "m1", t0)
@@ -348,20 +348,20 @@ func TestCompleteFinished_EventHasNullActor(t *testing.T) {
 
 func TestQueueStats(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	sending(t, pool, 3)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	sending(t, gdb, 3)
+	ds := repository.NewDeliveryStore(gdb)
 	stats, err := ds.QueueStats(ctx, t0.Add(10*time.Second))
 	require.NoError(t, err)
 	assert.Equal(t, repository.QueueStat{Depth: 3, OldestAge: 10 * time.Second}, stats[domain.ChannelSMS])
 	assert.Equal(t, repository.QueueStat{}, stats[domain.ChannelEmail])
 }
 
-func lockDB(t *testing.T) (string, *pgxpool.Pool) {
+func lockDB(t *testing.T) (string, *gorm.DB) {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
-	return url, pool
+	return url, gdb
 }
 
 func TestChannelLock_SecondFailsUntilReleased(t *testing.T) {
@@ -389,14 +389,14 @@ func TestChannelLock_SecondFailsUntilReleased(t *testing.T) {
 // Review Focus 4.
 func TestChannelLock_TerminatedBackendReleases(t *testing.T) {
 	ctx := context.Background()
-	url, pool := lockDB(t)
+	url, gdb := lockDB(t)
 	held, ok, err := repository.TryChannelLock(ctx, url, domain.ChannelSMS)
 	require.NoError(t, err)
 	require.True(t, ok)
 
 	var pids []int32
-	rows, err := pool.Query(ctx, `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
-		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`)
+	rows, err := gdb.WithContext(ctx).Raw(`SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
+		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Rows()
 	require.NoError(t, err)
 	for rows.Next() {
 		var pid int32
@@ -405,7 +405,7 @@ func TestChannelLock_TerminatedBackendReleases(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	require.Len(t, pids, 1)
-	_, err = pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, pids[0])
+	err = gdb.WithContext(ctx).Exec(`SELECT pg_terminate_backend($1)`, pids[0]).Error
 	require.NoError(t, err)
 
 	assert.Error(t, held.Alive(ctx), "the holder learns it lost the lock")
@@ -426,9 +426,9 @@ func TestChannelLock_TerminatedBackendReleases(t *testing.T) {
 // campaign is claimed.
 func TestClaim_StoppedCampaignExpiredInFlightReclaimed(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c := sending(t, pool, 3)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	store, c := sending(t, gdb, 3)
+	ds := repository.NewDeliveryStore(gdb)
 	first, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 1)
 	require.NoError(t, err)
 	require.Len(t, first, 1)
@@ -442,7 +442,7 @@ func TestClaim_StoppedCampaignExpiredInFlightReclaimed(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, again, 1, "only the expired in-flight row; cancelled rows stay cancelled")
 	assert.Equal(t, first[0].ID, again[0].ID)
-	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryCancelled: 2}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryCancelled: 2}, statusCounts(t, gdb, c.ID))
 }
 
 // Final review, Important 2: a retryable result of a row that was in flight
@@ -450,9 +450,9 @@ func TestClaim_StoppedCampaignExpiredInFlightReclaimed(t *testing.T) {
 // forever (a stopped campaign is never claimed for pending rows).
 func TestSettle_RetryAfterStopCancels(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c := sending(t, pool, 2)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	store, c := sending(t, gdb, 2)
+	ds := repository.NewDeliveryStore(gdb)
 	rows, _, err := ds.Claim(ctx, domain.ChannelSMS, t0, lease, 2)
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
@@ -465,16 +465,16 @@ func TestSettle_RetryAfterStopCancels(t *testing.T) {
 	ok, err = ds.Reschedule429(ctx, rows[1].ID, rows[1].ClaimID, t0.Add(time.Second), 1000, t0)
 	require.NoError(t, err)
 	assert.True(t, ok)
-	assert.Equal(t, map[string]int{domain.DeliveryCancelled: 2}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{domain.DeliveryCancelled: 2}, statusCounts(t, gdb, c.ID))
 }
 
 // Final review, Important 3: ClaimHeld claims only while the given backend
 // holds the channel's advisory lock.
 func TestClaimHeld_OnlyWhileLockHeld(t *testing.T) {
 	ctx := context.Background()
-	url, pool := lockDB(t)
-	_, c := sending(t, pool, 3)
-	ds := repository.NewDeliveryStore(pool)
+	url, gdb := lockDB(t)
+	_, c := sending(t, gdb, 3)
+	ds := repository.NewDeliveryStore(gdb)
 
 	l, ok, err := repository.TryChannelLock(ctx, url, domain.ChannelSMS)
 	require.NoError(t, err)
@@ -492,24 +492,24 @@ func TestClaimHeld_OnlyWhileLockHeld(t *testing.T) {
 	assert.Len(t, rows, 1)
 
 	pid := l.PID()
-	_, err = pool.Exec(ctx, `SELECT pg_terminate_backend($1)`, int32(pid))
+	err = gdb.WithContext(ctx).Exec(`SELECT pg_terminate_backend($1)`, int32(pid)).Error
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, int32(pid)).Scan(&n))
+		require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, int32(pid)).Row().Scan(&n))
 		return n == 0
 	}, 5*time.Second, 10*time.Millisecond)
 	rows, skipped, err := ds.ClaimHeld(ctx, pid, domain.ChannelSMS, t0, lease, 10)
 	require.NoError(t, err)
 	assert.Empty(t, rows, "a terminated lock backend claims nothing")
 	assert.Zero(t, skipped)
-	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryPending: 2}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{domain.DeliveryInFlight: 1, domain.DeliveryPending: 2}, statusCounts(t, gdb, c.ID))
 }
 
 func TestPausedUntil_ReadsChannelStatus(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	ds := repository.NewDeliveryStore(pool)
+	gdb := migratedDB(t)
+	ds := repository.NewDeliveryStore(gdb)
 	got, err := ds.PausedUntil(ctx, domain.ChannelSMS)
 	require.NoError(t, err)
 	assert.True(t, got.IsZero(), "never paused")
@@ -525,9 +525,9 @@ func TestPausedUntil_ReadsChannelStatus(t *testing.T) {
 }
 
 // scheduledCampaign is an sms campaign with n recipients that an approver scheduled for at.
-func scheduledCampaign(t *testing.T, pool *pgxpool.Pool, n int, at time.Time) (repository.CampaignStore, domain.Campaign, int64) {
+func scheduledCampaign(t *testing.T, gdb *gorm.DB, n int, at time.Time) (repository.CampaignStore, domain.Campaign, int64) {
 	t.Helper()
-	store, c, owner, approver := approvedCampaign(t, pool, n)
+	store, c, owner, approver := approvedCampaign(t, gdb, n)
 	c, err := store.Schedule(context.Background(), c.ID, approver, at, t0)
 	require.NoError(t, err)
 	return store, c, owner
@@ -535,10 +535,10 @@ func scheduledCampaign(t *testing.T, pool *pgxpool.Pool, n int, at time.Time) (r
 
 func TestStartDue_OnlyDue(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
+	gdb := migratedDB(t)
 	at := t0.Add(10 * time.Second)
-	store, c, _ := scheduledCampaign(t, pool, 2, at)
-	ds := repository.NewDeliveryStore(pool)
+	store, c, _ := scheduledCampaign(t, gdb, 2, at)
+	ds := repository.NewDeliveryStore(gdb)
 
 	ids, err := ds.StartDue(ctx, at.Add(-time.Second))
 	require.NoError(t, err)
@@ -568,10 +568,10 @@ func TestStartDue_OnlyDue(t *testing.T) {
 // Review Focus 2.
 func TestStartDue_ConcurrentOneEvent(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
+	gdb := migratedDB(t)
 	at := t0.Add(time.Second)
-	store, c, _ := scheduledCampaign(t, pool, 1, at)
-	ds := repository.NewDeliveryStore(pool)
+	store, c, _ := scheduledCampaign(t, gdb, 1, at)
+	ds := repository.NewDeliveryStore(gdb)
 
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -602,16 +602,16 @@ func TestStartDue_ConcurrentOneEvent(t *testing.T) {
 // Review Focus 3.
 func TestStartDue_IgnoresStopped(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
+	gdb := migratedDB(t)
 	at := t0.Add(time.Second)
-	store, c, owner := scheduledCampaign(t, pool, 2, at)
+	store, c, owner := scheduledCampaign(t, gdb, 2, at)
 	_, err := store.Stop(ctx, c.ID, owner, t0)
 	require.NoError(t, err)
 
-	ids, err := repository.NewDeliveryStore(pool).StartDue(ctx, at.Add(time.Second))
+	ids, err := repository.NewDeliveryStore(gdb).StartDue(ctx, at.Add(time.Second))
 	require.NoError(t, err)
 	assert.Empty(t, ids)
 	got, _ := store.Get(ctx, c.ID)
 	assert.Equal(t, domain.StatusStopped, got.Status)
-	assert.Equal(t, map[string]int{"cancelled": 2}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{"cancelled": 2}, statusCounts(t, gdb, c.ID))
 }

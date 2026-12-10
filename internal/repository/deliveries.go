@@ -6,8 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 )
@@ -77,32 +76,33 @@ type DeliveryStore interface {
 	QueueStats(ctx context.Context, now time.Time) (map[string]QueueStat, error)
 }
 
-type deliveryStore struct{ pool *pgxpool.Pool }
+type deliveryStore struct{ db *gorm.DB }
 
-func NewDeliveryStore(pool *pgxpool.Pool) DeliveryStore { return &deliveryStore{pool: pool} }
+func NewDeliveryStore(db *gorm.DB) DeliveryStore { return &deliveryStore{db: db} }
 
-// claimableSQL claim edilebilir satirlari secer. $1 kanal, $2 now, $3 limit.
-// consent ifadesi musterinin o kanaldaki iznidir; cagiran onu ya da tersini ister.
+// claimableSQL claim edilebilir satirlari secer: @channel kanal, @now su an,
+// @limit en fazla satir. consent ifadesi musterinin o kanaldaki iznidir;
+// cagiran onu ya da tersini ister.
 const claimableSQL = `SELECT d.id FROM deliveries d
 	JOIN campaigns k ON k.id = d.campaign_id
 	 AND (k.status = 'sending' OR (k.status IN ('stopped', 'paused') AND d.status = 'in_flight'))
 	JOIN customers c ON c.id = d.customer_id
-	WHERE d.channel = $1
-	  AND ((d.status = 'pending' AND d.next_attempt_at <= $2)
-	    OR (d.status = 'in_flight' AND d.locked_until < $2))
+	WHERE d.channel = @channel
+	  AND ((d.status = 'pending' AND d.next_attempt_at <= @now)
+	    OR (d.status = 'in_flight' AND d.locked_until < @now))
 	  AND (CASE WHEN d.channel = 'sms' THEN c.sms_consent ELSE c.email_consent END) = %s
 	ORDER BY d.next_attempt_at, d.id
-	LIMIT $3
+	LIMIT @limit
 	FOR UPDATE OF d SKIP LOCKED`
 
-// lockHeldSQL: $1 surecinin bu veritabaninda $2 kanalinin dispatch lock'unu
-// tuttugu. bigint advisory lock pg_locks'ta classid (ust 32 bit) ve objid
-// (alt 32 bit) olarak gorunur; objsubid 1'dir.
+// lockHeldSQL: @pid surecinin bu veritabaninda @channel kanalinin dispatch
+// lock'unu tuttugu. bigint advisory lock pg_locks'ta classid (ust 32 bit) ve
+// objid (alt 32 bit) olarak gorunur; objsubid 1'dir.
 const lockHeldSQL = `SELECT EXISTS (SELECT 1 FROM pg_locks
-	WHERE locktype = 'advisory' AND granted AND pid = $1 AND objsubid = 1
+	WHERE locktype = 'advisory' AND granted AND pid = @pid AND objsubid = 1
 	  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-	  AND classid = ((hashtext('dispatch:' || $2)::bigint >> 32) & 4294967295)::oid
-	  AND objid = (hashtext('dispatch:' || $2)::bigint & 4294967295)::oid)`
+	  AND classid = ((hashtext('dispatch:' || @channel)::bigint >> 32) & 4294967295)::oid
+	  AND objid = (hashtext('dispatch:' || @channel)::bigint & 4294967295)::oid)`
 
 func (s *deliveryStore) Claim(ctx context.Context, channel string, now time.Time, lease time.Duration, n int) ([]Claimed, int, error) {
 	return s.claim(ctx, 0, channel, now, lease, n)
@@ -117,13 +117,16 @@ func (s *deliveryStore) ClaimHeld(ctx context.Context, holder uint32, channel st
 
 // claim holder 0 degilse once lock'un hala onda oldugunu dogrular. Kontrol ile
 // commit arasindaki pencere milisaniyelerdir; Alive kontrolunun 1 sn'si degil.
+// Atlama, kiralama ve kontrol ayni transaction'dadir: SKIP LOCKED'in kilitledigi
+// satirlar commit'e kadar baska bir claimer'a gorunmez.
 func (s *deliveryStore) claim(ctx context.Context, holder uint32, channel string, now time.Time, lease time.Duration, n int) ([]Claimed, int, error) {
 	var out []Claimed
 	var skipped int
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	args := map[string]any{"channel": channel, "now": now, "limit": n, "until": now.Add(lease), "pid": int64(holder)}
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if holder != 0 {
 			var held bool
-			if err := tx.QueryRow(ctx, lockHeldSQL, int64(holder), channel).Scan(&held); err != nil {
+			if err := tx.Raw(lockHeldSQL, args).Row().Scan(&held); err != nil {
 				return err
 			}
 			if !held {
@@ -131,27 +134,18 @@ func (s *deliveryStore) claim(ctx context.Context, holder uint32, channel string
 			}
 		}
 		// Onaydan sonra iznini geri ceken musteriye mesaj gitmez (D7).
-		tag, err := tx.Exec(ctx, `UPDATE deliveries SET status = 'skipped_no_consent', locked_until = NULL, last_error_code = NULL, updated_at = $2
-			WHERE id IN (`+claimableWithoutConsent+`)`, channel, now, n)
-		if err != nil {
-			return err
+		res := tx.Exec(`UPDATE deliveries SET status = 'skipped_no_consent', locked_until = NULL, last_error_code = NULL,
+			updated_at = @now WHERE id IN (`+claimableWithoutConsent+`)`, args)
+		if res.Error != nil {
+			return res.Error
 		}
-		skipped = int(tag.RowsAffected())
-		rows, err := tx.Query(ctx, `UPDATE deliveries SET status = 'in_flight', locked_until = $4,
-				attempts = attempts + 1, claim_id = gen_random_uuid(), updated_at = $2
+		skipped = int(res.RowsAffected)
+		return tx.Raw(`UPDATE deliveries SET status = 'in_flight', locked_until = @until,
+				attempts = attempts + 1, claim_id = gen_random_uuid(), updated_at = @now
 			WHERE id IN (`+claimableWithConsent+`)
-			RETURNING id::text, claim_id::text, campaign_id, channel, recipient, rendered_subject, rendered_body,
-				attempts, rate_limited_wait_ms`, channel, now, n, now.Add(lease))
-		if err != nil {
-			return err
-		}
-		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (Claimed, error) {
-			var c Claimed
-			err := r.Scan(&c.ID, &c.ClaimID, &c.CampaignID, &c.Channel, &c.To, &c.Subject, &c.Body,
-				&c.Attempts, &c.RateLimitedWaitMs)
-			return c, err
-		})
-		return err
+			RETURNING id::text AS id, claim_id::text AS claim_id, campaign_id, channel, recipient AS "to",
+				rendered_subject AS subject, rendered_body AS body, attempts, rate_limited_wait_ms`, args).
+			Scan(&out).Error
 	})
 	return out, skipped, err
 }
@@ -162,107 +156,91 @@ var (
 	claimableWithoutConsent = strings.Replace(claimableSQL, "%s", "false", 1)
 )
 
-// settle sonucu yalnizca lease sahibi yazar.
-func (s *deliveryStore) settle(ctx context.Context, set string, args ...any) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `UPDATE deliveries SET `+set+`
-		WHERE id = $1 AND claim_id = $2 AND status = 'in_flight'`, args...)
-	if err != nil {
-		return false, err
-	}
-	return tag.RowsAffected() == 1, nil
+// settle sonucu yalnizca lease sahibi yazar: kosul id, claim_id ve in_flight.
+func (s *deliveryStore) settle(ctx context.Context, id, claimID string, set map[string]any) (bool, error) {
+	res := s.db.WithContext(ctx).Model(&deliveryRow{}).
+		Where("id = ? AND claim_id = ? AND status = ?", id, claimID, domain.DeliveryInFlight).
+		Updates(set)
+	return res.RowsAffected == 1, res.Error
 }
 
 func (s *deliveryStore) MarkSent(ctx context.Context, id, claimID, messageID string, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = 'sent', provider_message_id = $3, sent_at = $4, locked_until = NULL,
-		last_error_code = NULL, last_error = NULL, updated_at = $4`, id, claimID, messageID, now)
+	return s.settle(ctx, id, claimID, map[string]any{"status": domain.DeliverySent, "provider_message_id": messageID,
+		"sent_at": now, "locked_until": nil, "last_error_code": nil, "last_error": nil, "updated_at": now})
 }
 
 // requeueStatus tekrar denenecek satirin yeni durumudur: kampanya durdurulduysa
 // satir kuyruga donmez, iptal edilir (durdurulmus kampanyanin pending satiri
 // hic claim edilmez, D22).
-const requeueStatus = `CASE WHEN EXISTS (SELECT 1 FROM campaigns k
-	WHERE k.id = deliveries.campaign_id AND k.status = 'stopped') THEN 'cancelled' ELSE 'pending' END`
+var requeueStatus = gorm.Expr(`CASE WHEN EXISTS (SELECT 1 FROM campaigns k
+	WHERE k.id = deliveries.campaign_id AND k.status = 'stopped') THEN 'cancelled' ELSE 'pending' END`)
 
 func (s *deliveryStore) MarkRetry(ctx context.Context, id, claimID string, next time.Time, code, msg string, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = `+requeueStatus+`, next_attempt_at = $3, locked_until = NULL,
-		last_error_code = $4, last_error = $5, updated_at = $6`, id, claimID, next, code, msg, now)
+	return s.settle(ctx, id, claimID, map[string]any{"status": requeueStatus, "next_attempt_at": next,
+		"locked_until": nil, "last_error_code": code, "last_error": msg, "updated_at": now})
 }
 
 func (s *deliveryStore) MarkFailed(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = 'failed', locked_until = NULL,
-		last_error_code = $3, last_error = $4, updated_at = $5`, id, claimID, code, msg, now)
+	return s.settle(ctx, id, claimID, map[string]any{"status": domain.DeliveryFailed, "locked_until": nil,
+		"last_error_code": code, "last_error": msg, "updated_at": now})
 }
 
 func (s *deliveryStore) MarkUnknown(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = 'unknown', locked_until = NULL,
-		last_error_code = $3, last_error = $4, updated_at = $5`, id, claimID, code, msg, now)
+	return s.settle(ctx, id, claimID, map[string]any{"status": domain.DeliveryUnknown, "locked_until": nil,
+		"last_error_code": code, "last_error": msg, "updated_at": now})
 }
 
 func (s *deliveryStore) Reschedule429(ctx context.Context, id, claimID string, next time.Time, waitMs int64, now time.Time) (bool, error) {
-	return s.settle(ctx, `status = `+requeueStatus+`, next_attempt_at = $3, locked_until = NULL,
-		attempts = attempts - 1, rate_limited_wait_ms = rate_limited_wait_ms + $4,
-		last_error_code = 'http_429', last_error = 'saglayici hiz siniri', updated_at = $5`,
-		id, claimID, next, waitMs, now)
+	return s.settle(ctx, id, claimID, map[string]any{"status": requeueStatus, "next_attempt_at": next,
+		"locked_until": nil, "attempts": gorm.Expr("attempts - 1"),
+		"rate_limited_wait_ms": gorm.Expr("rate_limited_wait_ms + ?", waitMs),
+		"last_error_code":      "http_429", "last_error": "saglayici hiz siniri", "updated_at": now})
 }
 
 func (s *deliveryStore) Pause429(ctx context.Context, channel string, until time.Time, retryAfterMs int64, now time.Time) error {
-	_, err := s.pool.Exec(ctx, `UPDATE channel_status SET paused_until = $2, last_429_at = $4,
-		last_retry_after_ms = $3, rescheduled_count = rescheduled_count + 1, updated_at = $4
-		WHERE channel = $1`, channel, until, retryAfterMs, now)
-	return err
+	return s.db.WithContext(ctx).Model(&channelStatusRow{}).Where("channel = ?", channel).
+		Updates(map[string]any{"paused_until": until, "last_429_at": now, "last_retry_after_ms": retryAfterMs,
+			"rescheduled_count": gorm.Expr("rescheduled_count + 1"), "updated_at": now}).Error
 }
 
 func (s *deliveryStore) PausedUntil(ctx context.Context, channel string) (time.Time, error) {
-	var until *time.Time
-	if err := s.pool.QueryRow(ctx, `SELECT paused_until FROM channel_status WHERE channel = $1`, channel).Scan(&until); err != nil {
+	var row channelStatusRow
+	if err := s.db.WithContext(ctx).Where("channel = ?", channel).Take(&row).Error; err != nil {
 		return time.Time{}, err
 	}
-	if until == nil {
+	if row.PausedUntil == nil {
 		return time.Time{}, nil
 	}
-	return *until, nil
+	return *row.PausedUntil, nil
 }
 
 func (s *deliveryStore) CompleteFinished(ctx context.Context, now time.Time) ([]int64, error) {
-	rows, err := s.pool.Query(ctx, `WITH done AS (
-			UPDATE campaigns k SET status = 'completed', completed_at = $1, version = version + 1, updated_at = $1
+	ids := []int64{}
+	err := s.db.WithContext(ctx).Raw(`WITH done AS (
+			UPDATE campaigns k SET status = 'completed', completed_at = @now, version = version + 1, updated_at = @now
 			WHERE k.status IN ('sending', 'paused') AND NOT EXISTS (
 				SELECT 1 FROM deliveries d WHERE d.campaign_id = k.id AND d.status IN ('pending', 'in_flight'))
 			RETURNING k.id
 		), ev AS (
 			INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
-			SELECT id, NULL, 'completed', '{}', $1 FROM done
+			SELECT id, NULL, 'completed', '{}', @now FROM done
 		)
-		SELECT id FROM done ORDER BY id`, now)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+		SELECT id FROM done ORDER BY id`, map[string]any{"now": now}).Scan(&ids).Error
+	return ids, err
 }
 
 func (s *deliveryStore) StartDue(ctx context.Context, now time.Time) ([]int64, error) {
-	rows, err := s.pool.Query(ctx, `WITH due AS (
-			UPDATE campaigns SET status = 'sending', started_at = $1, version = version + 1, updated_at = $1
-			WHERE status = 'scheduled' AND scheduled_at <= $1
+	var ids []int64
+	err := s.db.WithContext(ctx).Raw(`WITH due AS (
+			UPDATE campaigns SET status = 'sending', started_at = @now, version = version + 1, updated_at = @now
+			WHERE status = 'scheduled' AND scheduled_at <= @now
 			RETURNING id
 		), ev AS (
 			INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
-			SELECT id, NULL, 'started', '{}', $1 FROM due
+			SELECT id, NULL, 'started', '{}', @now FROM due
 		)
-		SELECT id FROM due ORDER BY id`, now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
+		SELECT id FROM due ORDER BY id`, map[string]any{"now": now}).Scan(&ids).Error
+	return ids, err
 }
 
 func (s *deliveryStore) QueueStats(ctx context.Context, now time.Time) (map[string]QueueStat, error) {
@@ -270,22 +248,21 @@ func (s *deliveryStore) QueueStats(ctx context.Context, now time.Time) (map[stri
 	for _, ch := range domain.Channels() {
 		out[ch] = QueueStat{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT d.channel, count(*), min(d.next_attempt_at)
-		FROM deliveries d JOIN campaigns k ON k.id = d.campaign_id AND k.status = 'sending'
-		WHERE d.status = 'pending' AND d.next_attempt_at <= $1
-		GROUP BY d.channel`, now)
+	var rows []struct {
+		Channel string
+		Depth   int
+		Oldest  time.Time
+	}
+	err := s.db.WithContext(ctx).Table("deliveries d").
+		Select("d.channel, count(*) AS depth, min(d.next_attempt_at) AS oldest").
+		Joins("JOIN campaigns k ON k.id = d.campaign_id AND k.status = ?", domain.StatusSending).
+		Where("d.status = ? AND d.next_attempt_at <= ?", domain.DeliveryPending, now).
+		Group("d.channel").Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var ch string
-		var n int
-		var oldest time.Time
-		if err := rows.Scan(&ch, &n, &oldest); err != nil {
-			return nil, err
-		}
-		out[ch] = QueueStat{Depth: n, OldestAge: max(now.Sub(oldest), 0)}
+	for _, r := range rows {
+		out[r.Channel] = QueueStat{Depth: r.Depth, OldestAge: max(now.Sub(r.Oldest), 0)}
 	}
-	return out, rows.Err()
+	return out, nil
 }

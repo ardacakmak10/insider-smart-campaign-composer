@@ -49,7 +49,7 @@ func TestGenerateContent_EnglishOnlyAudience(t *testing.T) {
 		c.EnsureContent("tr").SMSBody = s("eski turkce metin")
 	})
 	// Generate kitleyi yeniden sayar: kitle gercekten yalnizca Ingilizce olmali.
-	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET sms_consent = false WHERE language = 'tr'`)
+	err := e.gdb.Exec(`UPDATE customers SET sms_consent = false WHERE language = 'tr'`).Error
 	require.NoError(t, err)
 	_, err = runJob(t, e, context.Background(), c, nil)
 	require.NoError(t, err)
@@ -145,7 +145,7 @@ func TestAudienceRefresh_DroppedLanguageKeepsContentFresh(t *testing.T) {
 		withLanguages("tr", "en")(c)
 		c.EnsureContent("en").SMSBody = s("Hi {{first_name}}")
 	})
-	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET sms_consent = false, email_consent = false WHERE language = 'en'`)
+	err := e.gdb.Exec(`UPDATE customers SET sms_consent = false, email_consent = false WHERE language = 'en'`).Error
 	require.NoError(t, err)
 	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version,
 		Channels: []string{"sms", "email"}})
@@ -167,8 +167,8 @@ func TestSubmit_MissingLanguageBlocks(t *testing.T) {
 // deliveriesByLanguage returns the rendered SMS bodies of an approved campaign keyed by customer language and name.
 func deliveriesByLanguage(t *testing.T, e *env, id int64) map[string][]string {
 	t.Helper()
-	rows, err := e.pool.Query(context.Background(), `SELECT c.language, c.first_name, d.rendered_body
-		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1 ORDER BY c.id`, id)
+	rows, err := e.gdb.Raw(`SELECT c.language, c.first_name, d.rendered_body
+		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1 ORDER BY c.id`, id).Rows()
 	require.NoError(t, err)
 	defer rows.Close()
 	out := map[string][]string{}
@@ -186,8 +186,8 @@ func deliveriesByLanguage(t *testing.T, e *env, id int64) map[string][]string {
 
 func blankFirstName(t *testing.T, e *env, lang string) {
 	t.Helper()
-	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET first_name = '' WHERE id =
-		(SELECT id FROM customers WHERE language = $1 AND sms_consent ORDER BY id LIMIT 1)`, lang)
+	err := e.gdb.Exec(`UPDATE customers SET first_name = '' WHERE id =
+		(SELECT id FROM customers WHERE language = $1 AND sms_consent ORDER BY id LIMIT 1)`, lang).Error
 	require.NoError(t, err)
 }
 

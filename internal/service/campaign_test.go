@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm"
@@ -33,7 +33,7 @@ const (
 type env struct {
 	svc   *service.CampaignService
 	store repository.CampaignStore
-	pool  *pgxpool.Pool
+	gdb   *gorm.DB
 	clk   *clock.Fake
 	users map[string]domain.User
 	logs  *bytes.Buffer
@@ -43,16 +43,16 @@ type env struct {
 // with client (nil: no LLM calls expected).
 func newEnv(t *testing.T, client llm.Client) *env {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	clk := clock.NewFake(campNow)
-	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "test-pass", Customers: 300}.
+	_, err := seed.Seeder{Store: repository.NewSeedStore(gdb), Clock: clk, DemoPassword: "test-pass", Customers: 300}.
 		Run(context.Background(), false)
 	require.NoError(t, err)
-	dbtest.AddUsers(t, pool, "test-pass")
+	dbtest.AddUsers(t, gdb, "test-pass")
 
 	users := map[string]domain.User{}
-	us := repository.NewUserStore(pool)
+	us := repository.NewUserStore(gdb)
 	for _, name := range []string{"ayse", "can", "mehmet", "zeynep"} {
 		u, _, err := us.ByEmail(context.Background(), name+"@demo")
 		require.NoError(t, err)
@@ -60,16 +60,16 @@ func newEnv(t *testing.T, client llm.Client) *env {
 	}
 	loc, err := time.LoadLocation("Europe/Istanbul")
 	require.NoError(t, err)
-	store := repository.NewCampaignStore(pool)
+	store := repository.NewCampaignStore(gdb)
 	logs := &bytes.Buffer{}
 	var seg *service.SegmentGenerator
 	var con *service.ContentGenerator
 	if client != nil {
 		seg, con = service.NewSegmentGenerator(client, clk), service.NewContentGenerator(client, clk)
 	}
-	svc := service.NewCampaignService(store, service.NewAudienceService(repository.NewAudienceStore(pool), clk, loc),
+	svc := service.NewCampaignService(store, service.NewAudienceService(repository.NewAudienceStore(gdb), clk, loc),
 		seg, con, clk, slog.New(slog.NewJSONHandler(logs, nil)))
-	return &env{svc: svc, store: store, pool: pool, clk: clk, users: users, logs: logs}
+	return &env{svc: svc, store: store, gdb: gdb, clk: clk, users: users, logs: logs}
 }
 
 func (e *env) create(t *testing.T, who string, channels ...string) domain.Campaign {

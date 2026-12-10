@@ -15,7 +15,7 @@ import (
 )
 
 func (e *env) stats() *service.StatsService {
-	return service.NewStatsService(e.store, repository.NewStatsStore(e.pool), e.clk, 100)
+	return service.NewStatsService(e.store, repository.NewStatsStore(e.gdb), e.clk, 100)
 }
 
 // started is an sms campaign of ayse that mehmet started at campNow.
@@ -29,8 +29,8 @@ func (e *env) started(t *testing.T) domain.Campaign {
 
 func (e *env) markSent(t *testing.T, campaignID int64, n int, at time.Time) {
 	t.Helper()
-	_, err := e.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'sent', sent_at = $2 WHERE id IN (
-		SELECT id FROM deliveries WHERE campaign_id = $1 AND status = 'pending' ORDER BY id LIMIT $3)`, campaignID, at, n)
+	err := e.gdb.Exec(`UPDATE deliveries SET status = 'sent', sent_at = $2 WHERE id IN (
+		SELECT id FROM deliveries WHERE campaign_id = $1 AND status = 'pending' ORDER BY id LIMIT $3)`, campaignID, at, n).Error
 	require.NoError(t, err)
 }
 
@@ -69,10 +69,10 @@ func TestStats_RecentErrorsMasked(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.started(t)
 	var id, raw string
-	require.NoError(t, e.pool.QueryRow(context.Background(), `UPDATE deliveries SET status = 'failed', attempts = 1,
+	require.NoError(t, e.gdb.Raw(`UPDATE deliveries SET status = 'failed', attempts = 1,
 		last_error_code = 'http_400', updated_at = $2 WHERE id = (
 		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1) RETURNING id, recipient`,
-		c.ID, campNow).Scan(&id, &raw))
+		c.ID, campNow).Row().Scan(&id, &raw))
 
 	got, err := e.stats().Get(context.Background(), c.ID)
 	require.NoError(t, err)
@@ -123,14 +123,14 @@ func TestStats_ByVariant(t *testing.T) {
 	c := e.started(t)
 	c = e.setState(t, c, func(c *domain.Campaign) { c.ABTest = true })
 	ctx := context.Background()
-	_, err := e.pool.Exec(ctx, `UPDATE deliveries SET variant = 'B' WHERE campaign_id = $1 AND id IN (
-		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 2)`, c.ID)
+	err := e.gdb.WithContext(ctx).Exec(`UPDATE deliveries SET variant = 'B' WHERE campaign_id = $1 AND id IN (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 2)`, c.ID).Error
 	require.NoError(t, err)
-	_, err = e.pool.Exec(ctx, `UPDATE deliveries SET status = 'failed' WHERE id = (
-		SELECT id FROM deliveries WHERE campaign_id = $1 AND variant = 'B' ORDER BY id LIMIT 1)`, c.ID)
+	err = e.gdb.WithContext(ctx).Exec(`UPDATE deliveries SET status = 'failed' WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 AND variant = 'B' ORDER BY id LIMIT 1)`, c.ID).Error
 	require.NoError(t, err)
 	var total int
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM deliveries WHERE campaign_id = $1`, c.ID).Scan(&total))
+	require.NoError(t, e.gdb.WithContext(ctx).Raw(`SELECT count(*) FROM deliveries WHERE campaign_id = $1`, c.ID).Row().Scan(&total))
 
 	st, err := e.stats().Get(ctx, c.ID)
 	require.NoError(t, err)
@@ -153,8 +153,8 @@ func TestStats_ByVariantEmptyWhenABOff(t *testing.T) {
 func TestStats_CountsUnknownSeparately(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.started(t)
-	_, err := e.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
-		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID)
+	err := e.gdb.Exec(`UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
+		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID).Error
 	require.NoError(t, err)
 	got, err := e.stats().Get(context.Background(), c.ID)
 	require.NoError(t, err)
@@ -169,8 +169,8 @@ func TestStats_ByVariantCountsUnknown(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.started(t)
 	c = e.setState(t, c, func(c *domain.Campaign) { c.ABTest = true })
-	_, err := e.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
-		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 AND variant = 'A' ORDER BY id LIMIT 1)`, c.ID)
+	err := e.gdb.Exec(`UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
+		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 AND variant = 'A' ORDER BY id LIMIT 1)`, c.ID).Error
 	require.NoError(t, err)
 	st, err := e.stats().Get(context.Background(), c.ID)
 	require.NoError(t, err)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 )
 
 // StatsWindow canli grafigin kapsadigi saniye sayisidir.
@@ -54,9 +54,9 @@ type StatsStore interface {
 	Stats(ctx context.Context, campaignID int64, channels []string, now time.Time) (Stats, error)
 }
 
-type statsStore struct{ pool *pgxpool.Pool }
+type statsStore struct{ db *gorm.DB }
 
-func NewStatsStore(pool *pgxpool.Pool) StatsStore { return &statsStore{pool: pool} }
+func NewStatsStore(db *gorm.DB) StatsStore { return &statsStore{db: db} }
 
 func (s *statsStore) Stats(ctx context.Context, campaignID int64, channels []string, now time.Time) (Stats, error) {
 	out := Stats{Counts: map[string]int{}, ByVariant: map[string]map[string]int{}}
@@ -74,8 +74,8 @@ func (s *statsStore) Stats(ctx context.Context, campaignID int64, channels []str
 }
 
 func (s *statsStore) counts(ctx context.Context, campaignID int64, out *Stats) error {
-	rows, err := s.pool.Query(ctx, `SELECT variant, status, count(*), count(*) FILTER (WHERE attempts > 0)
-		FROM deliveries WHERE campaign_id = $1 GROUP BY variant, status`, campaignID)
+	rows, err := s.db.WithContext(ctx).Raw(`SELECT variant, status, count(*), count(*) FILTER (WHERE attempts > 0)
+		FROM deliveries WHERE campaign_id = ? GROUP BY variant, status`, campaignID).Rows()
 	if err != nil {
 		return err
 	}
@@ -106,10 +106,10 @@ func (s *statsStore) channels(ctx context.Context, campaignID int64, channels []
 		idx[ch] = i
 	}
 	// age: kac tam saniye once gonderildi (0..59). deliveries_sent_idx kullanilir.
-	rows, err := s.pool.Query(ctx, `SELECT channel, floor(extract(epoch FROM ($2::timestamptz - sent_at)))::int AS age, count(*)
+	rows, err := s.db.WithContext(ctx).Raw(`SELECT channel, floor(extract(epoch FROM (CAST(@now AS timestamptz) - sent_at)))::int AS age, count(*)
 		FROM deliveries
-		WHERE campaign_id = $1 AND status = 'sent' AND sent_at > $2::timestamptz - interval '60 seconds' AND sent_at <= $2
-		GROUP BY 1, 2`, campaignID, now)
+		WHERE campaign_id = @campaign AND status = 'sent' AND sent_at > CAST(@now AS timestamptz) - interval '60 seconds' AND sent_at <= @now
+		GROUP BY 1, 2`, map[string]any{"campaign": campaignID, "now": now}).Rows()
 	if err != nil {
 		return nil, err
 	}
@@ -128,30 +128,26 @@ func (s *statsStore) channels(ctx context.Context, campaignID int64, channels []
 		return nil, err
 	}
 
-	rows, err = s.pool.Query(ctx, `SELECT channel, paused_until, last_429_at, coalesce(last_retry_after_ms, 0), rescheduled_count
-		FROM channel_status WHERE channel = ANY($1)`, channels)
-	if err != nil {
+	var statuses []channelStatusRow
+	if err := s.db.WithContext(ctx).Where("channel IN ?", channels).Find(&statuses).Error; err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var ch string
-		var c ChannelStats
-		if err := rows.Scan(&ch, &c.PausedUntil, &c.Last429At, &c.LastRetryAfterMs, &c.RescheduledCount); err != nil {
-			return nil, err
+	for _, st := range statuses {
+		i := idx[st.Channel]
+		out[i] = ChannelStats{Channel: st.Channel, PerSecond: out[i].PerSecond, PausedUntil: st.PausedUntil,
+			Last429At: st.Last429At, RescheduledCount: st.RescheduledCount}
+		if st.LastRetryAfterMs != nil {
+			out[i].LastRetryAfterMs = *st.LastRetryAfterMs
 		}
-		i := idx[ch]
-		c.Channel, c.PerSecond = ch, out[i].PerSecond
-		out[i] = c
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *statsStore) recentErrors(ctx context.Context, campaignID int64) ([]RecentError, error) {
-	rows, err := s.pool.Query(ctx, `SELECT updated_at, channel, recipient, last_error_code, status, attempts,
-		CASE WHEN status = 'pending' THEN next_attempt_at END
-		FROM deliveries WHERE campaign_id = $1 AND last_error_code IS NOT NULL
-		ORDER BY updated_at DESC, id LIMIT $2`, campaignID, recentErrorLimit)
+	rows, err := s.db.WithContext(ctx).Model(&deliveryRow{}).
+		Select("updated_at, channel, recipient, last_error_code, status, attempts, CASE WHEN status = 'pending' THEN next_attempt_at END").
+		Where("campaign_id = ? AND last_error_code IS NOT NULL", campaignID).
+		Order("updated_at DESC, id").Limit(recentErrorLimit).Rows()
 	if err != nil {
 		return nil, err
 	}

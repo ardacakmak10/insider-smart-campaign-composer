@@ -33,7 +33,7 @@ func (e *env) submittedWith(t *testing.T, channels []string, mod func(*domain.Ca
 
 func (e *env) setFirstName(t *testing.T, customerID int64, name string) {
 	t.Helper()
-	_, err := e.pool.Exec(context.Background(), `UPDATE customers SET first_name = $2 WHERE id = $1`, customerID, name)
+	err := e.gdb.Exec(`UPDATE customers SET first_name = $2 WHERE id = $1`, customerID, name).Error
 	require.NoError(t, err)
 }
 
@@ -45,7 +45,7 @@ func TestApprove_RendersLikeContentRender(t *testing.T) {
 	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) { c.EnsureContent("tr").SMSBody = s(body) })
 
 	var ids []int64
-	rows, err := e.pool.Query(ctx, `SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 3`)
+	rows, err := e.gdb.WithContext(ctx).Raw(`SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 3`).Rows()
 	require.NoError(t, err)
 	for rows.Next() {
 		var id int64
@@ -61,8 +61,8 @@ func TestApprove_RendersLikeContentRender(t *testing.T) {
 	_, err = e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
-	rs, err := e.pool.Query(ctx, `SELECT c.first_name, c.city, d.rendered_body, d.recipient, c.phone
-		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1`, c.ID)
+	rs, err := e.gdb.WithContext(ctx).Raw(`SELECT c.first_name, c.city, d.rendered_body, d.recipient, c.phone
+		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1`, c.ID).Rows()
 	require.NoError(t, err)
 	defer rs.Close()
 	n := 0
@@ -88,7 +88,7 @@ func TestApprove_RenderedTooLongIsRejected(t *testing.T) {
 	ctx := context.Background()
 	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) { c.EnsureContent("tr").SMSBody = s("Merhaba {{first_name}}") })
 	var id int64
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 1`).Scan(&id))
+	require.NoError(t, e.gdb.WithContext(ctx).Raw(`SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 1`).Row().Scan(&id))
 	e.setFirstName(t, id, strings.Repeat("\u00c7", 160))
 
 	_, err := e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
@@ -102,7 +102,7 @@ func TestApprove_RenderedTooLongIsRejected(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
 	var n int
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT count(*) FROM deliveries`).Scan(&n))
+	require.NoError(t, e.gdb.WithContext(ctx).Raw(`SELECT count(*) FROM deliveries`).Row().Scan(&n))
 	assert.Zero(t, n)
 }
 
@@ -118,9 +118,9 @@ func TestApprove_EmailSubjectAndBodyRendered(t *testing.T) {
 	require.NoError(t, err)
 
 	var first, city, subject, body, to, email string
-	require.NoError(t, e.pool.QueryRow(ctx, `SELECT c.first_name, c.city, d.rendered_subject, d.rendered_body, d.recipient, c.email
+	require.NoError(t, e.gdb.WithContext(ctx).Raw(`SELECT c.first_name, c.city, d.rendered_subject, d.rendered_body, d.recipient, c.email
 		FROM deliveries d JOIN customers c ON c.id = d.customer_id
-		WHERE d.campaign_id = $1 AND d.channel = 'email' ORDER BY d.customer_id LIMIT 1`, c.ID).
+		WHERE d.campaign_id = $1 AND d.channel = 'email' ORDER BY d.customer_id LIMIT 1`, c.ID).Row().
 		Scan(&first, &city, &subject, &body, &to, &email))
 	v := content.Values{FirstName: first, City: city}
 	assert.Equal(t, content.Render("{{first_name}} icin firsat", v), subject)
@@ -135,7 +135,7 @@ func TestApprove_EmptyChannelIsAudienceEmpty(t *testing.T) {
 		ct := c.EnsureContent("tr")
 		ct.SMSBody, ct.EmailSubject, ct.EmailBody = s("Merhaba"), s("Konu"), s("Govde")
 	})
-	_, err := e.pool.Exec(ctx, `UPDATE customers SET email_consent = false`)
+	err := e.gdb.WithContext(ctx).Exec(`UPDATE customers SET email_consent = false`).Error
 	require.NoError(t, err)
 
 	_, err = e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
@@ -178,8 +178,8 @@ func TestApprove_EventCarriesSMSParts(t *testing.T) {
 	// Plan 17: toplam, render edilen gercek metinlerin parca sayisidir (kesin); her
 	// SMS satiri 2 parca.
 	var rows int
-	require.NoError(t, e.pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM deliveries WHERE campaign_id = $1 AND channel = 'sms'`, c.ID).Scan(&rows))
+	require.NoError(t, e.gdb.Raw(
+		`SELECT count(*) FROM deliveries WHERE campaign_id = $1 AND channel = 'sms'`, c.ID).Row().Scan(&rows))
 	assert.Equal(t, float64(2*rows), sms["total"])
 	assert.NotContains(t, sms, "total_max")
 }

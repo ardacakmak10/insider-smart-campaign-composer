@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 )
 
 // DemoStore yalnizca demo komutlarinin (scc demo ...) yazdigi degisikliklerdir.
@@ -16,35 +16,33 @@ type DemoStore interface {
 	WithdrawConsent(ctx context.Context, campaignID int64, count int, at time.Time) (int, error)
 }
 
-type demoStore struct{ pool *pgxpool.Pool }
+type demoStore struct{ db *gorm.DB }
 
-func NewDemoStore(pool *pgxpool.Pool) DemoStore { return &demoStore{pool: pool} }
+func NewDemoStore(db *gorm.DB) DemoStore { return &demoStore{db: db} }
 
 func (s *demoStore) WithdrawConsent(ctx context.Context, campaignID int64, count int, at time.Time) (int, error) {
-	tag, err := s.pool.Exec(ctx, `
+	res := s.db.WithContext(ctx).Exec(`
 		WITH picked AS (
 			SELECT DISTINCT d.customer_id
 			  FROM deliveries d JOIN customers c ON c.id = d.customer_id
-			 WHERE d.campaign_id = $1 AND d.status = 'pending'
+			 WHERE d.campaign_id = @campaign AND d.status = 'pending'
 			   AND ((d.channel = 'sms' AND c.sms_consent) OR (d.channel = 'email' AND c.email_consent))
 			 ORDER BY d.customer_id
-			 LIMIT $2
+			 LIMIT @count
 		), chans AS (
 			SELECT d.customer_id,
 			       bool_or(d.channel = 'sms')   AS sms,
 			       bool_or(d.channel = 'email') AS email
 			  FROM deliveries d JOIN picked p ON p.customer_id = d.customer_id
-			 WHERE d.campaign_id = $1 AND d.status = 'pending'
+			 WHERE d.campaign_id = @campaign AND d.status = 'pending'
 			 GROUP BY d.customer_id
 		)
 		UPDATE customers c
 		   SET sms_consent        = c.sms_consent AND NOT ch.sms,
 		       email_consent      = c.email_consent AND NOT ch.email,
-		       consent_updated_at = $3
+		       consent_updated_at = @at
 		  FROM chans ch
-		 WHERE c.id = ch.customer_id`, campaignID, count, at)
-	if err != nil {
-		return 0, err
-	}
-	return int(tag.RowsAffected()), nil
+		 WHERE c.id = ch.customer_id`,
+		map[string]any{"campaign": campaignID, "count": count, "at": at})
+	return int(res.RowsAffected), res.Error
 }

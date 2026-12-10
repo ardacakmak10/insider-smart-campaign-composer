@@ -7,7 +7,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -38,17 +37,4 @@ func Open(ctx context.Context, url string, clk clock.Clock) (*gorm.DB, error) {
 		return nil, fmt.Errorf("db: veritabanina ulasilamadi: %w", err)
 	}
 	return g, nil
-}
-
-// OpenPool eski pgx havuzudur; plan 20 Task 6'da silinir.
-func OpenPool(ctx context.Context, url string) (*pgxpool.Pool, error) {
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		return nil, fmt.Errorf("db: havuz kurulamadi: %w", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("db: veritabanina ulasilamadi: %w", err)
-	}
-	return pool, nil
 }

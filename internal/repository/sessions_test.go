@@ -15,9 +15,9 @@ import (
 func hash(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 
 func TestSessionStore_UserByTokenHonorsExpiry(t *testing.T) {
-	pool := migratedDB(t)
-	uid := insertUser(t, pool, "ayse@demo")
-	s := repository.NewSessionStore(pool)
+	gdb := migratedDB(t)
+	uid := insertUser(t, gdb, "ayse@demo")
+	s := repository.NewSessionStore(gdb)
 	ctx := context.Background()
 	require.NoError(t, s.Create(ctx, uid, hash(1), t0.Add(time.Hour), t0))
 
@@ -33,9 +33,9 @@ func TestSessionStore_UserByTokenHonorsExpiry(t *testing.T) {
 }
 
 func TestSessionStore_DeleteRemovesOnlyThatSession(t *testing.T) {
-	pool := migratedDB(t)
-	uid := insertUser(t, pool, "ayse@demo")
-	s := repository.NewSessionStore(pool)
+	gdb := migratedDB(t)
+	uid := insertUser(t, gdb, "ayse@demo")
+	s := repository.NewSessionStore(gdb)
 	ctx := context.Background()
 	require.NoError(t, s.Create(ctx, uid, hash(1), t0.Add(time.Hour), t0))
 	require.NoError(t, s.Create(ctx, uid, hash(2), t0.Add(time.Hour), t0))
@@ -49,9 +49,9 @@ func TestSessionStore_DeleteRemovesOnlyThatSession(t *testing.T) {
 }
 
 func TestSessionStore_DeleteExpiredKeepsLiveSession(t *testing.T) {
-	pool := migratedDB(t)
-	uid := insertUser(t, pool, "ayse@demo")
-	s := repository.NewSessionStore(pool)
+	gdb := migratedDB(t)
+	uid := insertUser(t, gdb, "ayse@demo")
+	s := repository.NewSessionStore(gdb)
 	ctx := context.Background()
 	require.NoError(t, s.Create(ctx, uid, hash(1), t0.Add(time.Hour), t0))
 
@@ -61,6 +61,6 @@ func TestSessionStore_DeleteExpiredKeepsLiveSession(t *testing.T) {
 
 	require.NoError(t, s.DeleteExpired(ctx, hash(1), t0.Add(2*time.Hour)))
 	var n int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM sessions`).Scan(&n))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT count(*) FROM sessions`).Row().Scan(&n))
 	assert.Zero(t, n)
 }

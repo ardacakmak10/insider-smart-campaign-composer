@@ -1,12 +1,11 @@
 package repository_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 )
@@ -14,20 +13,20 @@ import (
 var t0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 // migratedDB, migration'lari uygulanmis bos bir test veritabani doner.
-func migratedDB(t *testing.T) *pgxpool.Pool {
+func migratedDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
-	return pool
+	return gdb
 }
 
-func insertUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func insertUser(t *testing.T, gdb *gorm.DB, email string) int64 {
 	t.Helper()
 	var id int64
-	err := pool.QueryRow(context.Background(),
+	err := gdb.Raw(
 		`INSERT INTO users (email, name, password_hash, created_at)
 		 VALUES ($1, $2, 'hash-'||$1, $3) RETURNING id`,
-		email, "Test "+email, t0).Scan(&id)
+		email, "Test "+email, t0).Row().Scan(&id)
 	require.NoError(t, err)
 	return id
 }

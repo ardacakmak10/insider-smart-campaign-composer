@@ -18,17 +18,17 @@ import (
 )
 
 func TestAudienceService_OnlySelectedChannels(t *testing.T) {
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	clk := clock.NewFake(now)
-	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "test-pass", Customers: 300}.
+	_, err := seed.Seeder{Store: repository.NewSeedStore(gdb), Clock: clk, DemoPassword: "test-pass", Customers: 300}.
 		Run(context.Background(), false)
 	require.NoError(t, err)
 
 	loc, err := time.LoadLocation("Europe/Istanbul")
 	require.NoError(t, err)
-	svc := service.NewAudienceService(repository.NewAudienceStore(pool), clk, loc)
+	svc := service.NewAudienceService(repository.NewAudienceStore(gdb), clk, loc)
 	v, errs := segment.Parse([]byte(`{"conditions":[{"kind":"attribute","field":"age","op":"gte","value":18}]}`))
 	require.Empty(t, errs)
 
@@ -70,9 +70,9 @@ func TestAudienceService_OnlySelectedChannels(t *testing.T) {
 }
 
 func TestAudienceService_RejectsZeroSegment(t *testing.T) {
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
-	svc := service.NewAudienceService(repository.NewAudienceStore(pool), clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), nil)
+	svc := service.NewAudienceService(repository.NewAudienceStore(gdb), clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), nil)
 
 	_, err := svc.Count(context.Background(), segment.Valid{}, []string{"sms"})
 	var ve *service.ValidationError

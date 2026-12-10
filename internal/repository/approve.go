@@ -1,13 +1,12 @@
 package repository
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
 
-	"github.com/jackc/pgx/v5"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
@@ -82,10 +81,15 @@ SELECT c.id, c.phone, c.email, c.first_name, c.city, c.language, c.sms_consent, 
   FROM customers c
  WHERE `
 
+// deliveryBatch onayda tek INSERT'teki gonderim satiri sayisidir: 11 kolonla
+// 11.000 parametre, Postgres'in 65.535 sinirinin altinda.
+const deliveryBatch = 1000
+
 // insertDeliveries kitleyi okur, her secili kanal icin izinli alicilari render
-// eder ve satirlari CopyFrom ile yazar. Kanal basina ve varyant basina satir sayisini doner.
-func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[string]int, map[string]int, error) {
-	rows, err := tx.Query(ctx, recipientsSQL+in.Audience.Where+` ORDER BY c.id`, in.Audience.Args...)
+// eder ve satirlari GORM CreateInBatches ile yazar. Kanal basina ve varyant
+// basina satir sayisini doner.
+func insertDeliveries(tx *gorm.DB, in ApproveInput) (map[string]int, map[string]int, error) {
+	rows, err := tx.Raw(recipientsSQL+in.Audience.Where+` ORDER BY c.id`, in.Audience.Args...).Rows()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -95,7 +99,7 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 		var phone, email, first, city, lang string
 		var smsOK, emailOK bool
 		if err := rows.Scan(&id, &phone, &email, &first, &city, &lang, &smsOK, &emailOK); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			return nil, nil, err
 		}
 		if smsOK && slices.Contains(in.Channels, domain.ChannelSMS) {
@@ -105,7 +109,7 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 			recips = append(recips, Recipient{CustomerID: id, Channel: domain.ChannelEmail, To: email, FirstName: first, City: city, Language: lang})
 		}
 	}
-	rows.Close()
+	_ = rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -117,7 +121,7 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 	for _, ch := range in.Channels {
 		counts[ch] = 0
 	}
-	out := make([][]any, 0, len(recips))
+	out := make([]deliveryRow, 0, len(recips))
 	for _, r := range recips {
 		d, err := in.Render(r)
 		if err != nil {
@@ -128,17 +132,20 @@ func insertDeliveries(ctx context.Context, tx pgx.Tx, in ApproveInput) (map[stri
 		}
 		counts[d.Channel]++
 		variants[d.Variant]++
-		out = append(out, []any{in.ID, d.CustomerID, d.Channel, d.To, d.Subject, d.Body, d.Variant,
-			domain.DeliveryPending, in.At, in.At, in.At})
+		out = append(out, deliveryRow{CampaignID: in.ID, CustomerID: d.CustomerID, Channel: d.Channel,
+			Recipient: d.To, RenderedSubject: d.Subject, RenderedBody: d.Body, Variant: d.Variant,
+			Status: domain.DeliveryPending, NextAttemptAt: in.At, CreatedAt: in.At, UpdatedAt: in.At})
 	}
 	for _, ch := range domain.Channels() {
 		if n, ok := counts[ch]; ok && n == 0 {
 			return nil, nil, &EmptyAudienceError{Channel: ch}
 		}
 	}
-	_, err = tx.CopyFrom(ctx, pgx.Identifier{"deliveries"},
-		[]string{"campaign_id", "customer_id", "channel", "recipient", "rendered_subject", "rendered_body", "variant",
-			"status", "next_attempt_at", "created_at", "updated_at"},
-		pgx.CopyFromRows(out))
+	if len(out) == 0 {
+		return counts, variants, nil
+	}
+	err = tx.Select("CampaignID", "CustomerID", "Channel", "Recipient", "RenderedSubject", "RenderedBody",
+		"Variant", "Status", "NextAttemptAt", "CreatedAt", "UpdatedAt").
+		CreateInBatches(out, deliveryBatch).Error
 	return counts, variants, err
 }

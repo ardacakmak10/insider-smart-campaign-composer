@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
@@ -41,7 +41,7 @@ type app struct {
 	store repository.CampaignStore
 	logs  *bytes.Buffer
 	url   string
-	pool  *pgxpool.Pool
+	gdb   *gorm.DB
 }
 
 func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
@@ -52,34 +52,34 @@ func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
 // newAppWith is newApp with mod applied to the router dependencies.
 func newAppWith(t *testing.T, client llm.Client, mod func(*handler.Deps)) *app {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	clk := clock.NewFake(handlerT0)
-	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234", Customers: 300}.
+	_, err := seed.Seeder{Store: repository.NewSeedStore(gdb), Clock: clk, DemoPassword: "demo1234", Customers: 300}.
 		Run(context.Background(), false)
 	require.NoError(t, err)
-	dbtest.AddUsers(t, pool, "demo1234")
+	dbtest.AddUsers(t, gdb, "demo1234")
 	cfg, err := config.Load(func(string) string { return "" })
 	require.NoError(t, err)
 	logs := &bytes.Buffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
-	store := repository.NewCampaignStore(pool)
+	store := repository.NewCampaignStore(gdb)
 	camp := service.NewCampaignService(store,
-		service.NewAudienceService(repository.NewAudienceStore(pool), clk, cfg.Location),
+		service.NewAudienceService(repository.NewAudienceStore(gdb), clk, cfg.Location),
 		service.NewSegmentGenerator(client, clk), service.NewContentGenerator(client, clk), clk, log)
 	deps := handler.Deps{
 		Config:     service.NewConfigService(cfg),
 		Readiness:  fakeReadiness{},
 		Metrics:    metrics.NewRegistry(),
 		Logger:     log,
-		Auth:       service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool), clk, 8*time.Hour, service.NewLoginLimiter(100, clk)),
+		Auth:       service.NewAuthService(repository.NewUserStore(gdb), repository.NewSessionStore(gdb), clk, 8*time.Hour, service.NewLoginLimiter(100, clk)),
 		SessionTTL: 8 * time.Hour,
 		Campaigns:  camp,
-		Stats:      service.NewStatsService(store, repository.NewStatsStore(pool), clk, cfg.Delivery.RatePerSec),
+		Stats:      service.NewStatsService(store, repository.NewStatsStore(gdb), clk, cfg.Delivery.RatePerSec),
 	}
 	mod(&deps)
 	h := handler.NewRouter(deps)
-	return &app{h: h, store: store, logs: logs, url: url, pool: pool}
+	return &app{h: h, store: store, logs: logs, url: url, gdb: gdb}
 }
 
 // call sends a JSON request as the session in c and returns the recorder.

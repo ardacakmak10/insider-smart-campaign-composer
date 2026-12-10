@@ -44,7 +44,7 @@ func (a *app) startWorker(t *testing.T, concurrency int) *sender {
 		BackoffMax: 200 * time.Millisecond, RetryAfterCap: time.Second, MaxRateLimitedWait: 5 * time.Second,
 		Concurrency: concurrency}
 	clk := clock.System{}
-	store := repository.NewDeliveryStore(a.pool)
+	store := repository.NewDeliveryStore(a.gdb)
 	m := delivery.NewMetrics(metrics.NewRegistry(), store, clk)
 	p := delivery.NewHTTPProvider(ts.URL, cfg.ProviderTimeout, clk)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -82,8 +82,8 @@ func (a *app) statusOf(t *testing.T, c *http.Cookie, id int64) string {
 
 func (a *app) deliveryCounts(t *testing.T, id int64) map[string]int {
 	t.Helper()
-	rows, err := a.pool.Query(context.Background(),
-		`SELECT status, count(*) FROM deliveries WHERE campaign_id = $1 GROUP BY status`, id)
+	rows, err := a.gdb.Raw(
+		`SELECT status, count(*) FROM deliveries WHERE campaign_id = $1 GROUP BY status`, id).Rows()
 	require.NoError(t, err)
 	defer rows.Close()
 	out := map[string]int{}
@@ -125,13 +125,14 @@ func TestSendingFlow_EndToEnd(t *testing.T) {
 	require.Positive(t, queued)
 	// The seed has about 1% invalid recipients, often none in one segment; two
 	// queued rows per channel are made invalid so the http_400 path always runs.
-	_, err := a.pool.Exec(context.Background(), `
+	err := a.gdb.Exec(`
 		UPDATE deliveries d SET recipient = CASE d.channel
-		         WHEN 'sms' THEN $2 || lpad(x.rn::text, 7, '0')
-		         ELSE 'gecersiz' || x.rn || '@' || $3 END
+		         WHEN 'sms' THEN @prefix || lpad(x.rn::text, 7, '0')
+		         ELSE 'gecersiz' || x.rn || '@' || @domain END
 		  FROM (SELECT id, row_number() OVER (PARTITION BY channel ORDER BY customer_id) AS rn
-		          FROM deliveries WHERE campaign_id = $1) x
-		 WHERE d.id = x.id AND x.rn <= 2`, cj.ID, domain.InvalidPhonePrefix, domain.InvalidEmailDomain)
+		          FROM deliveries WHERE campaign_id = @campaign) x
+		 WHERE d.id = x.id AND x.rn <= 2`,
+		map[string]any{"campaign": cj.ID, "prefix": domain.InvalidPhonePrefix, "domain": domain.InvalidEmailDomain}).Error
 	require.NoError(t, err)
 
 	w := a.startWorker(t, 16)
@@ -152,11 +153,11 @@ func TestSendingFlow_EndToEnd(t *testing.T) {
 	assert.Len(t, msgs, counts[domain.DeliverySent], "provider messages = sent rows")
 
 	var invalid, invalidFailed int
-	require.NoError(t, a.pool.QueryRow(context.Background(), `
+	require.NoError(t, a.gdb.Raw(`
 		SELECT count(*), count(*) FILTER (WHERE status = 'failed' AND last_error_code = 'http_400')
-		  FROM deliveries WHERE campaign_id = $1
-		   AND (recipient LIKE $2 || '%' OR recipient LIKE '%@' || $3)`,
-		cj.ID, domain.InvalidPhonePrefix, domain.InvalidEmailDomain).Scan(&invalid, &invalidFailed))
+		  FROM deliveries WHERE campaign_id = @campaign
+		   AND (recipient LIKE @prefix || '%' OR recipient LIKE '%@' || @domain)`,
+		map[string]any{"campaign": cj.ID, "prefix": domain.InvalidPhonePrefix, "domain": domain.InvalidEmailDomain}).Row().Scan(&invalid, &invalidFailed))
 	assert.GreaterOrEqual(t, invalid, 4)
 	assert.Equal(t, invalid, invalidFailed, "invalid recipients fail with http_400")
 	assert.Equal(t, queued, counts[domain.DeliverySent]+counts[domain.DeliveryFailed]+counts[domain.DeliverySkippedNoConsent])

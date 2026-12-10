@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/delivery"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
@@ -32,7 +32,7 @@ const step = 10 * time.Millisecond
 
 type world struct {
 	url       string
-	pool      *pgxpool.Pool
+	gdb       *gorm.DB
 	clk       *clock.Fake
 	campaigns repository.CampaignStore
 	store     repository.DeliveryStore
@@ -83,21 +83,22 @@ func deliveryConfig() config.DeliveryConfig {
 func newWorld(t *testing.T, n int) *world {
 	t.Helper()
 	ctx := context.Background()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	clk := clock.NewFake(t0)
-	w := &world{url: url, pool: pool, clk: clk, campaigns: repository.NewCampaignStore(pool),
-		store: repository.NewDeliveryStore(pool), logs: &syncBuffer{}}
+	w := &world{url: url, gdb: gdb, clk: clk, campaigns: repository.NewCampaignStore(gdb),
+		store: repository.NewDeliveryStore(gdb), logs: &syncBuffer{}}
 
 	var approver int64
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, created_at)
-		VALUES ('ayse@demo', 'Ayse', 'h', $1) RETURNING id`, t0).Scan(&w.owner))
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, created_at)
-		VALUES ('mehmet@demo', 'Mehmet', 'h', $1) RETURNING id`, t0).Scan(&approver))
-	_, err := pool.Exec(ctx, `INSERT INTO customers (id, first_name, last_name, email, phone, city, birth_date,
+	require.NoError(t, gdb.WithContext(ctx).Raw(`INSERT INTO users (email, name, password_hash, created_at)
+		VALUES ('ayse@demo', 'Ayse', 'h', ?) RETURNING id`, t0).Row().Scan(&w.owner))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`INSERT INTO users (email, name, password_hash, created_at)
+		VALUES ('mehmet@demo', 'Mehmet', 'h', ?) RETURNING id`, t0).Row().Scan(&approver))
+	err := gdb.WithContext(ctx).Exec(`INSERT INTO customers (id, first_name, last_name, email, phone, city, birth_date,
 			language, created_at, sms_consent, email_consent, consent_updated_at)
 		SELECT g, 'Ali', 'Musteri', 'c' || g || '@example.com', '+90533' || lpad(g::text, 7, '0'), 'Ankara',
-			'1990-01-01', 'tr', $1, true, true, $1 FROM generate_series(1, $2::int) g`, t0, n)
+			'1990-01-01', 'tr', @at, true, true, @at FROM generate_series(1, CAST(@n AS int)) g`,
+		map[string]any{"at": t0, "n": n}).Error
 	require.NoError(t, err)
 
 	c, err := w.campaigns.Create(ctx, domain.Campaign{CreatedBy: w.owner, Channels: []string{"sms"}, Brief: "b"},
@@ -203,7 +204,7 @@ func (w *world) runUntilDone(t *testing.T, d *delivery.Dispatcher, limit time.Du
 
 func (w *world) statuses(t *testing.T) map[string]int {
 	t.Helper()
-	rows, err := w.pool.Query(context.Background(), `SELECT status, count(*) FROM deliveries GROUP BY status`)
+	rows, err := w.gdb.Raw(`SELECT status, count(*) FROM deliveries GROUP BY status`).Rows()
 	require.NoError(t, err)
 	defer rows.Close()
 	out := map[string]int{}
@@ -244,8 +245,8 @@ type row struct {
 func (w *world) firstRow(t *testing.T) row {
 	t.Helper()
 	var r row
-	require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT id::text, status, coalesce(last_error_code, ''),
-		attempts, rate_limited_wait_ms FROM deliveries ORDER BY customer_id LIMIT 1`).
+	require.NoError(t, w.gdb.Raw(`SELECT id::text, status, coalesce(last_error_code, ''),
+		attempts, rate_limited_wait_ms FROM deliveries ORDER BY customer_id LIMIT 1`).Row().
 		Scan(&r.id, &r.status, &r.code, &r.attempts, &r.waitMs))
 	return r
 }
@@ -343,8 +344,8 @@ func TestDispatcher_429PausesChannel(t *testing.T) {
 
 	var paused, last time.Time
 	var ms, count int64
-	require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT paused_until, last_429_at, last_retry_after_ms,
-		rescheduled_count FROM channel_status WHERE channel = 'sms'`).Scan(&paused, &last, &ms, &count))
+	require.NoError(t, w.gdb.Raw(`SELECT paused_until, last_429_at, last_retry_after_ms,
+		rescheduled_count FROM channel_status WHERE channel = 'sms'`).Row().Scan(&paused, &last, &ms, &count))
 	assert.True(t, paused.Equal(t0.Add(3*time.Second)))
 	assert.True(t, last.Equal(t0))
 	assert.Equal(t, int64(3000), ms)
@@ -354,8 +355,8 @@ func TestDispatcher_429PausesChannel(t *testing.T) {
 	assert.Equal(t, map[string]int{"sent": 5}, w.statuses(t))
 	var attempts int
 	var waitMs int64
-	require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT attempts, rate_limited_wait_ms FROM deliveries
-		WHERE rate_limited_wait_ms > 0`).Scan(&attempts, &waitMs))
+	require.NoError(t, w.gdb.Raw(`SELECT attempts, rate_limited_wait_ms FROM deliveries
+		WHERE rate_limited_wait_ms > 0`).Row().Scan(&attempts, &waitMs))
 	assert.Equal(t, 1, attempts, "the 429 did not use up an attempt")
 	assert.Equal(t, int64(3000), waitMs)
 }
@@ -436,15 +437,15 @@ func TestDispatcher_429RetryAfterClippedToCap(t *testing.T) {
 	d := w.dispatcher(t, cfg, nil)
 	w.tick(t, d)
 	var paused time.Time
-	require.NoError(t, w.pool.QueryRow(context.Background(),
-		`SELECT paused_until FROM channel_status WHERE channel = 'sms'`).Scan(&paused))
+	require.NoError(t, w.gdb.Raw(
+		`SELECT paused_until FROM channel_status WHERE channel = 'sms'`).Row().Scan(&paused))
 	assert.True(t, paused.Equal(t0.Add(cfg.RetryAfterCap)), "paused until %s", paused)
 	assert.Equal(t, int64(cfg.RetryAfterCap/time.Millisecond), w.firstRow(t).waitMs)
 }
 
 func TestDispatcher_Permanent4xxNoRetry(t *testing.T) {
 	w := newWorld(t, 1)
-	_, err := w.pool.Exec(context.Background(), `UPDATE deliveries SET recipient = $1`, domain.InvalidPhonePrefix+"1234567")
+	err := w.gdb.Exec(`UPDATE deliveries SET recipient = $1`, domain.InvalidPhonePrefix+"1234567").Error
 	require.NoError(t, err)
 	d := w.dispatcher(t, deliveryConfig(), nil)
 	w.runUntilDone(t, d, time.Second)
@@ -503,7 +504,7 @@ func TestDispatcher_StopDuringFlightFinishesInFlight(t *testing.T) {
 
 func TestDispatcher_WithdrawnConsentSkipped(t *testing.T) {
 	w := newWorld(t, 3)
-	_, err := w.pool.Exec(context.Background(), `UPDATE customers SET sms_consent = false WHERE id = 1`)
+	err := w.gdb.Exec(`UPDATE customers SET sms_consent = false WHERE id = 1`).Error
 	require.NoError(t, err)
 	d := w.dispatcher(t, deliveryConfig(), nil)
 	w.runUntilDone(t, d, time.Second)
@@ -537,14 +538,14 @@ func TestDispatcher_LostLockStopsClaiming(t *testing.T) {
 	require.NotEmpty(t, w.sent(t))
 
 	var pid int32
-	require.NoError(t, w.pool.QueryRow(context.Background(),
+	require.NoError(t, w.gdb.Raw(
 		`SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
-		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&pid))
-	_, err := w.pool.Exec(context.Background(), `SELECT pg_terminate_backend($1)`, pid)
+		   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Row().Scan(&pid))
+	err := w.gdb.Exec(`SELECT pg_terminate_backend($1)`, pid).Error
 	require.NoError(t, err)
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, w.pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, pid).Scan(&n))
+		require.NoError(t, w.gdb.Raw(`SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, pid).Row().Scan(&n))
 		return n == 0
 	}, 5*time.Second, 10*time.Millisecond)
 
@@ -574,7 +575,7 @@ func TestDispatcher_LostLockStopsClaiming(t *testing.T) {
 
 func TestDispatcher_LogsMasked(t *testing.T) {
 	w := newWorld(t, 2)
-	_, err := w.pool.Exec(context.Background(), `UPDATE deliveries SET recipient = $1 WHERE customer_id = 1`, domain.InvalidPhonePrefix+"1234567")
+	err := w.gdb.Exec(`UPDATE deliveries SET recipient = $1 WHERE customer_id = 1`, domain.InvalidPhonePrefix+"1234567").Error
 	require.NoError(t, err)
 	w.setOverride(func(_, key, _ string) (mockprovider.Action, bool) {
 		return mockprovider.Action{Status: http.StatusServiceUnavailable}, true

@@ -12,7 +12,6 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
@@ -34,27 +33,18 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer ln.Close()
 
-	openCtx, cancel := context.WithTimeout(ctx, dbOpenTimeout)
-	pool, err := db.OpenPool(openCtx, cfg.DatabaseURL)
-	cancel()
-	if err != nil {
-		return err
-	}
-	defer pool.Close()
-
 	clk := clock.System{}
-	// Plan 20 gecisi: GORM baglantisi pgx havuzunun yanindadir (Task 6'da tek kalir).
 	g, closeDB, err := openDB(ctx, cfg, clk)
 	if err != nil {
 		return err
 	}
 	defer closeDB()
-	authSvc := service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool),
+	authSvc := service.NewAuthService(repository.NewUserStore(g), repository.NewSessionStore(g),
 		clk, cfg.Session.TTL, service.NewLoginLimiter(cfg.Auth.LoginAttemptsPerMin, clk))
 	llmClient := newLLMClient(cfg.LLM)
-	campaignStore := repository.NewCampaignStore(pool)
+	campaignStore := repository.NewCampaignStore(g)
 	campaigns := service.NewCampaignService(campaignStore,
-		service.NewAudienceService(repository.NewAudienceStore(pool), clk, cfg.Location),
+		service.NewAudienceService(repository.NewAudienceStore(g), clk, cfg.Location),
 		service.NewSegmentGenerator(llmClient, clk), service.NewContentGenerator(llmClient, clk), clk, log)
 
 	// Shutdown acik canli ozet akislarini kapatir; yoksa kapanis onlari bekler.
@@ -69,7 +59,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		SessionTTL:   cfg.Session.TTL,
 		CookieSecure: cfg.Session.CookieSecure,
 		Campaigns:    campaigns,
-		Stats:        service.NewStatsService(campaignStore, repository.NewStatsStore(pool), clk, cfg.Delivery.RatePerSec),
+		Stats:        service.NewStatsService(campaignStore, repository.NewStatsStore(g), clk, cfg.Delivery.RatePerSec),
 	}))
 	srv.RegisterOnShutdown(func() { close(streams) })
 

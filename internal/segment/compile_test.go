@@ -72,6 +72,9 @@ func TestCompile_ValuesNeverAppearInSQL(t *testing.T) {
 	for _, raw := range coverage {
 		q := segment.Compile(requireValid(t, []byte(raw)), asOf, time.UTC)
 		assert.NotRegexp(t, `['";\\]|--|/\*`, q.Where, "tirnak, noktali virgul ya da yorum yok")
+		// Sorgu GORM Raw ile calisir: '?' konumsal, '@' adlandirilmis yer tutucudur
+		// ve $n argumanlarini dusurur; derlenmis SQL ikisini de icermez.
+		assert.NotRegexp(t, `[?@]`, q.Where, "GORM yer tutucu karakteri yok")
 		for _, w := range wordRe.FindAllString(q.Where, -1) {
 			assert.True(t, sqlWords[w], "SQL'de beklenmeyen kelime %q: %s", w, q.Where)
 		}

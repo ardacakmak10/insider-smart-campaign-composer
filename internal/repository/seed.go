@@ -2,12 +2,10 @@ package repository
 
 import (
 	"context"
-	"math/big"
+	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 )
 
 // SeedCustomer, seed'in yazdigi bir musteridir. ID acikca verilir.
@@ -36,6 +34,10 @@ type SeedEvent struct {
 // anahtaridir (ornegin `make reseed` ile compose'un seed'i ust uste binerse).
 const seedLockID = 20261203
 
+// seedBatch toplu yazmada tek INSERT'teki satir sayisidir. En genis tablo
+// (customers, 12 kolon) icin 12.000 parametre: Postgres'in 65.535 sinirinin altinda.
+const seedBatch = 1000
+
 // SeedStore, seed'in tek transaction icinde calismasini saglar.
 type SeedStore interface {
 	// WithTx, fn'i bir transaction ve seed kilidi icinde calistirir. fn hata
@@ -49,80 +51,77 @@ type SeedTx interface {
 	// Reset, kullanicilari, musterileri ve onlara bagli her seyi siler.
 	Reset(ctx context.Context) error
 	InsertUser(ctx context.Context, email, name, hash string, createdAt time.Time) error
-	// CopyCustomers, musterileri toplu yazar ve id sequence'ini en buyuk id'ye ilerletir.
-	CopyCustomers(ctx context.Context, cs []SeedCustomer) error
-	CopyEvents(ctx context.Context, es []SeedEvent) error
+	// InsertCustomers, musterileri toplu yazar ve id sequence'ini en buyuk id'ye ilerletir.
+	InsertCustomers(ctx context.Context, cs []SeedCustomer) error
+	InsertEvents(ctx context.Context, es []SeedEvent) error
 }
 
-type seedStore struct{ pool *pgxpool.Pool }
+type seedStore struct{ db *gorm.DB }
 
-func NewSeedStore(pool *pgxpool.Pool) SeedStore { return &seedStore{pool: pool} }
+func NewSeedStore(db *gorm.DB) SeedStore { return &seedStore{db: db} }
 
 func (s *seedStore) WithTx(ctx context.Context, fn func(SeedTx) error) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, seedLockID); err != nil {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(?)`, seedLockID).Error; err != nil {
 			return err
 		}
 		return fn(seedTx{tx: tx})
 	})
 }
 
-type seedTx struct{ tx pgx.Tx }
+type seedTx struct{ tx *gorm.DB }
 
 func (s seedTx) HasUsers(ctx context.Context) (bool, error) {
-	var has bool
-	err := s.tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users)`).Scan(&has)
-	return has, err
+	var n int64
+	err := s.tx.WithContext(ctx).Model(&userRow{}).Limit(1).Count(&n).Error
+	return n > 0, err
 }
 
 func (s seedTx) Reset(ctx context.Context) error {
+	tx := s.tx.WithContext(ctx)
 	// CASCADE kampanyalari ve deliveries'i de siler. channel_status satirlari kalir,
 	// yalnizca 429 bilgisi sifirlanir.
-	if _, err := s.tx.Exec(ctx, `TRUNCATE users, sessions, customers, customer_events RESTART IDENTITY CASCADE`); err != nil {
+	if err := tx.Exec(`TRUNCATE users, sessions, customers, customer_events RESTART IDENTITY CASCADE`).Error; err != nil {
 		return err
 	}
-	_, err := s.tx.Exec(ctx, `UPDATE channel_status SET paused_until = NULL, last_429_at = NULL,
-		last_retry_after_ms = NULL, rescheduled_count = 0, updated_at = NULL`)
-	return err
+	return tx.Model(&channelStatusRow{}).Where("TRUE").Updates(map[string]any{
+		"paused_until": nil, "last_429_at": nil, "last_retry_after_ms": nil,
+		"rescheduled_count": 0, "updated_at": nil,
+	}).Error
 }
 
 func (s seedTx) InsertUser(ctx context.Context, email, name, hash string, createdAt time.Time) error {
-	_, err := s.tx.Exec(ctx,
-		`INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4)`,
-		email, name, hash, createdAt)
-	return err
+	return s.tx.WithContext(ctx).
+		Create(&userRow{Email: email, Name: name, PasswordHash: hash, CreatedAt: createdAt}).Error
 }
 
-func (s seedTx) CopyCustomers(ctx context.Context, cs []SeedCustomer) error {
-	_, err := s.tx.CopyFrom(ctx, pgx.Identifier{"customers"},
-		[]string{"id", "first_name", "last_name", "email", "phone", "city", "birth_date", "language",
-			"created_at", "sms_consent", "email_consent", "consent_updated_at"},
-		pgx.CopyFromSlice(len(cs), func(i int) ([]any, error) {
-			c := cs[i]
-			return []any{c.ID, c.FirstName, c.LastName, c.Email, c.Phone, c.City,
-				pgtype.Date{Time: c.BirthDate, Valid: true}, c.Language, c.CreatedAt,
-				c.SMSConsent, c.EmailConsent, c.ConsentUpdatedAt}, nil
-		}))
-	if err != nil {
+func (s seedTx) InsertCustomers(ctx context.Context, cs []SeedCustomer) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	rows := make([]customerRow, len(cs))
+	for i, c := range cs {
+		rows[i] = customerRow(c)
+	}
+	tx := s.tx.WithContext(ctx)
+	if err := tx.CreateInBatches(rows, seedBatch).Error; err != nil {
 		return err
 	}
 	// Id'ler acikca yazildi; sonradan eklenen musteri cakismasin diye sequence ilerletilir.
-	_, err = s.tx.Exec(ctx,
-		`SELECT setval(pg_get_serial_sequence('customers', 'id'), (SELECT max(id) FROM customers))
-		 WHERE EXISTS (SELECT 1 FROM customers)`)
-	return err
+	return tx.Exec(`SELECT setval(pg_get_serial_sequence('customers', 'id'), (SELECT max(id) FROM customers))`).Error
 }
 
-func (s seedTx) CopyEvents(ctx context.Context, es []SeedEvent) error {
-	_, err := s.tx.CopyFrom(ctx, pgx.Identifier{"customer_events"},
-		[]string{"customer_id", "type", "occurred_at", "amount"},
-		pgx.CopyFromSlice(len(es), func(i int) ([]any, error) {
-			e := es[i]
-			amount := pgtype.Numeric{}
-			if e.Type == "purchase" {
-				amount = pgtype.Numeric{Int: big.NewInt(e.AmountCents), Exp: -2, Valid: true}
-			}
-			return []any{e.CustomerID, e.Type, e.OccurredAt, amount}, nil
-		}))
-	return err
+func (s seedTx) InsertEvents(ctx context.Context, es []SeedEvent) error {
+	if len(es) == 0 {
+		return nil
+	}
+	rows := make([]customerEventRow, len(es))
+	for i, e := range es {
+		rows[i] = customerEventRow{CustomerID: e.CustomerID, Type: e.Type, OccurredAt: e.OccurredAt}
+		if e.Type == "purchase" {
+			amount := fmt.Sprintf("%d.%02d", e.AmountCents/100, e.AmountCents%100)
+			rows[i].Amount = &amount
+		}
+	}
+	return s.tx.WithContext(ctx).CreateInBatches(rows, seedBatch).Error
 }

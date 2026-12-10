@@ -2,11 +2,9 @@ package repository
 
 import (
 	"context"
-	"errors"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 )
@@ -21,37 +19,31 @@ type SessionStore interface {
 	DeleteExpired(ctx context.Context, tokenHash []byte, now time.Time) error
 }
 
-type sessionStore struct{ pool *pgxpool.Pool }
+type sessionStore struct{ db *gorm.DB }
 
-func NewSessionStore(pool *pgxpool.Pool) SessionStore { return &sessionStore{pool: pool} }
+func NewSessionStore(db *gorm.DB) SessionStore { return &sessionStore{db: db} }
 
 func (s *sessionStore) Create(ctx context.Context, userID int64, tokenHash []byte, expiresAt, now time.Time) error {
-	_, err := s.pool.Exec(ctx,
-		`INSERT INTO sessions (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)`,
-		userID, tokenHash, expiresAt, now)
-	return err
+	return s.db.WithContext(ctx).Omit("User").
+		Create(&sessionRow{UserID: userID, TokenHash: tokenHash, ExpiresAt: expiresAt, CreatedAt: now}).Error
 }
 
 func (s *sessionStore) UserByToken(ctx context.Context, tokenHash []byte, now time.Time) (domain.User, error) {
-	var u domain.User
-	err := s.pool.QueryRow(ctx,
-		`SELECT u.id, u.email, u.name
-		   FROM sessions s JOIN users u ON u.id = s.user_id
-		  WHERE s.token_hash = $1 AND s.expires_at > $2`, tokenHash, now).
-		Scan(&u.ID, &u.Email, &u.Name)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domain.User{}, ErrNotFound
+	var row sessionRow
+	err := s.db.WithContext(ctx).Joins("User").
+		Where("sessions.token_hash = ? AND sessions.expires_at > ?", tokenHash, now).
+		Take(&row).Error
+	if err != nil {
+		return domain.User{}, notFound(err)
 	}
-	return u, err
+	return row.User.domain(), nil
 }
 
 func (s *sessionStore) Delete(ctx context.Context, tokenHash []byte) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash)
-	return err
+	return s.db.WithContext(ctx).Where("token_hash = ?", tokenHash).Delete(&sessionRow{}).Error
 }
 
 func (s *sessionStore) DeleteExpired(ctx context.Context, tokenHash []byte, now time.Time) error {
-	_, err := s.pool.Exec(ctx,
-		`DELETE FROM sessions WHERE token_hash = $1 AND expires_at <= $2`, tokenHash, now)
-	return err
+	return s.db.WithContext(ctx).Where("token_hash = ? AND expires_at <= ?", tokenHash, now).
+		Delete(&sessionRow{}).Error
 }

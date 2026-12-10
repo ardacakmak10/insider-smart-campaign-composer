@@ -119,8 +119,8 @@ type variantRow struct {
 
 func variantRows(t *testing.T, e *env, id int64) []variantRow {
 	t.Helper()
-	rows, err := e.pool.Query(context.Background(), `SELECT d.customer_id, d.channel, d.variant, c.language, d.rendered_body
-		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1 ORDER BY d.customer_id`, id)
+	rows, err := e.gdb.Raw(`SELECT d.customer_id, d.channel, d.variant, c.language, d.rendered_body
+		FROM deliveries d JOIN customers c ON c.id = d.customer_id WHERE d.campaign_id = $1 ORDER BY d.customer_id`, id).Rows()
 	require.NoError(t, err)
 	defer rows.Close()
 	var out []variantRow

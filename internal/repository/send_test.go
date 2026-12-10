@@ -5,23 +5,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 )
 
 // approvedCampaign is an sms campaign of ayse with n customers, approved by mehmet.
-func approvedCampaign(t *testing.T, pool *pgxpool.Pool, n int) (repository.CampaignStore, domain.Campaign, int64, int64) {
+func approvedCampaign(t *testing.T, gdb *gorm.DB, n int) (repository.CampaignStore, domain.Campaign, int64, int64) {
 	t.Helper()
-	owner := insertUser(t, pool, "ayse@demo")
-	approver := insertUser(t, pool, "mehmet@demo")
+	owner := insertUser(t, gdb, "ayse@demo")
+	approver := insertUser(t, gdb, "mehmet@demo")
 	for range n {
-		addCustomer(t, pool, "Ali", "Ankara", true, true)
+		addCustomer(t, gdb, "Ali", "Ankara", true, true)
 	}
-	store, c := newCampaign(t, pool, owner, "sms")
+	store, c := newCampaign(t, gdb, owner, "sms")
 	c = pending(t, store, c)
 	c, err := store.Approve(context.Background(), approveInput(t, c, approver, t0))
 	require.NoError(t, err)
@@ -30,8 +30,8 @@ func approvedCampaign(t *testing.T, pool *pgxpool.Pool, n int) (repository.Campa
 
 func TestStart_ApprovedBecomesSending(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c, owner, approver := approvedCampaign(t, pool, 2)
+	gdb := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, gdb, 2)
 
 	at := t0.Add(time.Hour)
 	got, err := store.Start(ctx, c.ID, owner, at)
@@ -39,7 +39,7 @@ func TestStart_ApprovedBecomesSending(t *testing.T) {
 	assert.Equal(t, domain.StatusSending, got.Status)
 	assert.Equal(t, c.Version+1, got.Version)
 	var started time.Time
-	require.NoError(t, pool.QueryRow(ctx, `SELECT started_at FROM campaigns WHERE id = $1`, c.ID).Scan(&started))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT started_at FROM campaigns WHERE id = $1`, c.ID).Row().Scan(&started))
 	assert.True(t, started.Equal(at))
 	evs, _ := store.Events(ctx, c.ID)
 	assert.Equal(t, domain.EventStarted, evs[len(evs)-1].Type)
@@ -50,16 +50,16 @@ func TestStart_ApprovedBecomesSending(t *testing.T) {
 
 func TestStop_CancelsPendingKeepsInFlight(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c, owner, approver := approvedCampaign(t, pool, 3)
+	gdb := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, gdb, 3)
 
 	_, err := store.Stop(ctx, c.ID, owner, t0)
 	assert.ErrorIs(t, err, repository.ErrConflict, "only from sending")
 
 	_, err = store.Start(ctx, c.ID, approver, t0)
 	require.NoError(t, err)
-	_, err = pool.Exec(ctx, `UPDATE deliveries SET status = 'in_flight' WHERE id = (
-		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY customer_id LIMIT 1)`, c.ID)
+	err = gdb.WithContext(ctx).Exec(`UPDATE deliveries SET status = 'in_flight' WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY customer_id LIMIT 1)`, c.ID).Error
 	require.NoError(t, err)
 
 	at := t0.Add(time.Hour)
@@ -68,12 +68,12 @@ func TestStop_CancelsPendingKeepsInFlight(t *testing.T) {
 	assert.Equal(t, domain.StatusStopped, got.Status)
 	var stoppedBy int64
 	var stoppedAt time.Time
-	require.NoError(t, pool.QueryRow(ctx, `SELECT stopped_by, stopped_at FROM campaigns WHERE id = $1`, c.ID).Scan(&stoppedBy, &stoppedAt))
+	require.NoError(t, gdb.WithContext(ctx).Raw(`SELECT stopped_by, stopped_at FROM campaigns WHERE id = $1`, c.ID).Row().Scan(&stoppedBy, &stoppedAt))
 	assert.Equal(t, owner, stoppedBy)
 	assert.True(t, stoppedAt.Equal(at))
 
 	statuses := map[string]int{}
-	for _, d := range deliveries(t, pool, c.ID) {
+	for _, d := range deliveries(t, gdb, c.ID) {
 		statuses[d.Status]++
 	}
 	assert.Equal(t, map[string]int{"in_flight": 1, "cancelled": 2}, statuses)
@@ -84,11 +84,11 @@ func TestStop_CancelsPendingKeepsInFlight(t *testing.T) {
 
 func TestList_ProgressForSendingCampaigns(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c := sending(t, pool, 3)
-	_, draft := newCampaign(t, pool, c.CreatedBy, "email")
-	_, err := pool.Exec(ctx, `UPDATE deliveries SET status = 'sent' WHERE id = (
-		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID)
+	gdb := migratedDB(t)
+	store, c := sending(t, gdb, 3)
+	_, draft := newCampaign(t, gdb, c.CreatedBy, "email")
+	err := gdb.WithContext(ctx).Exec(`UPDATE deliveries SET status = 'sent' WHERE id = (
+		SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID).Error
 	require.NoError(t, err)
 
 	all, err := store.List(ctx, "")
@@ -107,8 +107,8 @@ func TestList_ProgressForSendingCampaigns(t *testing.T) {
 
 func TestGet_SendTimestamps(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c, owner, approver := approvedCampaign(t, pool, 1)
+	gdb := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, gdb, 1)
 	started := t0.Add(time.Minute)
 	_, err := store.Start(ctx, c.ID, approver, started)
 	require.NoError(t, err)
@@ -127,8 +127,8 @@ func TestGet_SendTimestamps(t *testing.T) {
 
 func TestSchedule_ApprovedBecomesScheduled(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c, owner, approver := approvedCampaign(t, pool, 2)
+	gdb := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, gdb, 2)
 	when := t0.Add(time.Hour)
 
 	got, err := store.Schedule(ctx, c.ID, owner, when, t0)
@@ -146,8 +146,8 @@ func TestSchedule_ApprovedBecomesScheduled(t *testing.T) {
 
 func TestStop_ScheduledCancelsAll(t *testing.T) {
 	ctx := context.Background()
-	pool := migratedDB(t)
-	store, c, owner, approver := approvedCampaign(t, pool, 3)
+	gdb := migratedDB(t)
+	store, c, owner, approver := approvedCampaign(t, gdb, 3)
 	_, err := store.Schedule(ctx, c.ID, approver, t0.Add(time.Hour), t0)
 	require.NoError(t, err)
 
@@ -157,5 +157,5 @@ func TestStop_ScheduledCancelsAll(t *testing.T) {
 	assert.Equal(t, domain.StatusStopped, got.Status)
 	require.NotNil(t, got.StoppedAt)
 	assert.True(t, got.StoppedAt.Equal(at))
-	assert.Equal(t, map[string]int{"cancelled": 3}, statusCounts(t, pool, c.ID))
+	assert.Equal(t, map[string]int{"cancelled": 3}, statusCounts(t, gdb, c.ID))
 }

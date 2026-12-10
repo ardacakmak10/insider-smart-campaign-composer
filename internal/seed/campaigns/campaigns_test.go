@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
@@ -22,7 +22,7 @@ import (
 )
 
 type env struct {
-	pool    *pgxpool.Pool
+	gdb     *gorm.DB
 	seeder  seed.Seeder
 	svc     *service.CampaignService
 	users   repository.UserStore
@@ -33,20 +33,20 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	url, pool := dbtest.New(t)
+	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
 	clk := clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
 	client := fake.Demo(0)
-	store := repository.NewCampaignStore(pool)
+	store := repository.NewCampaignStore(gdb)
 	svc := service.NewCampaignService(store,
-		service.NewAudienceService(repository.NewAudienceStore(pool), clk, time.UTC),
+		service.NewAudienceService(repository.NewAudienceStore(gdb), clk, time.UTC),
 		service.NewSegmentGenerator(client, clk), service.NewContentGenerator(client, clk), clk,
 		slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	return &env{
-		pool:    pool,
-		seeder:  seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234", Customers: seed.DefaultCustomers},
+		gdb:     gdb,
+		seeder:  seed.Seeder{Store: repository.NewSeedStore(gdb), Clock: clk, DemoPassword: "demo1234", Customers: seed.DefaultCustomers},
 		svc:     svc,
-		users:   repository.NewUserStore(pool),
+		users:   repository.NewUserStore(gdb),
 		store:   store,
 		clk:     clk,
 		context: context.Background(),
@@ -69,7 +69,7 @@ func (e *env) demo(t *testing.T) int {
 func (e *env) count(t *testing.T, table string) int {
 	t.Helper()
 	var n int
-	require.NoError(t, e.pool.QueryRow(e.context, "SELECT count(*) FROM "+table).Scan(&n))
+	require.NoError(t, e.gdb.WithContext(e.context).Raw("SELECT count(*) FROM "+table).Row().Scan(&n))
 	return n
 }
 
@@ -120,12 +120,12 @@ func TestSeed_ResetClearsCampaigns(t *testing.T) {
 	e := newEnv(t)
 	e.seedUsers(t, false)
 	e.demo(t)
-	_, err := e.pool.Exec(e.context, `UPDATE channel_status SET rescheduled_count = 5, paused_until = '2026-12-01T09:00:00Z'`)
+	err := e.gdb.WithContext(e.context).Exec(`UPDATE channel_status SET rescheduled_count = 5, paused_until = '2026-12-01T09:00:00Z'`).Error
 	require.NoError(t, err)
 	e.seedUsers(t, true)
 	var dirty int
-	require.NoError(t, e.pool.QueryRow(e.context,
-		`SELECT count(*) FROM channel_status WHERE rescheduled_count <> 0 OR paused_until IS NOT NULL`).Scan(&dirty))
+	require.NoError(t, e.gdb.WithContext(e.context).Raw(
+		`SELECT count(*) FROM channel_status WHERE rescheduled_count <> 0 OR paused_until IS NOT NULL`).Row().Scan(&dirty))
 	assert.Equal(t, 0, dirty, "reset kanal sayaclarini sifirlar")
 	for _, table := range []string{"campaigns", "campaign_events", "llm_generations", "deliveries"} {
 		assert.Equal(t, 0, e.count(t, table), table)
