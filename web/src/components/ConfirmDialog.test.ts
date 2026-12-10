@@ -60,3 +60,15 @@ it('traps Tab inside the dialog and handles Esc from the document', async () => 
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   await expect(p).resolves.toBe(false)
 })
+
+// Plan 17 final review: odak pencere disina ciksa bile (metne tiklama) Tab pencereye doner.
+it('brings Tab back into the dialog when focus is outside', async () => {
+  const { w, p } = open()
+  await flushPromises()
+  ;(document.activeElement as HTMLElement).blur()
+  expect(document.activeElement).toBe(document.body)
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+  expect(document.activeElement?.getAttribute('data-test')).toBe('confirm-cancel')
+  await w.get('[data-test="confirm-cancel"]').trigger('click')
+  await expect(p).resolves.toBe(false)
+})

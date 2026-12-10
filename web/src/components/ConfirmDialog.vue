@@ -8,9 +8,20 @@ import { t } from '../i18n'
 const cancelBtn = ref<HTMLButtonElement | null>(null)
 const okBtn = ref<HTMLButtonElement | null>(null)
 
-// Esc odak nerede olursa olsun vazgecer (odak pencereden ciksa bile).
+const dialog = ref<HTMLElement | null>(null)
+
+// Esc odak nerede olursa olsun vazgecer. Odak pencere disindayken (metne tiklama)
+// gelen Tab pencereye geri doner; arkadaki sayfaya gecilmez.
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && confirmState.request) resolveConfirm(false)
+  if (!confirmState.request) return
+  if (e.key === 'Escape') {
+    resolveConfirm(false)
+    return
+  }
+  if (e.key === 'Tab' && !dialog.value?.contains(document.activeElement)) {
+    e.preventDefault()
+    cancelBtn.value?.focus()
+  }
 }
 onMounted(() => document.addEventListener('keydown', onKey))
 onUnmounted(() => document.removeEventListener('keydown', onKey))
@@ -39,6 +50,7 @@ watch(
   <div v-if="confirmState.request" class="fixed inset-0 z-50 flex items-center justify-center p-4">
     <div class="absolute inset-0 bg-slate-900/40" data-test="confirm-backdrop" @click="resolveConfirm(false)" />
     <div
+      ref="dialog"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-title"
