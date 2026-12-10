@@ -320,6 +320,9 @@ func (s *campaignStore) Approve(ctx context.Context, in ApproveInput) (domain.Ca
 		if len(in.Variants) > 1 {
 			payload["variants"] = variants
 		}
+		if in.SMS != nil {
+			payload["sms"] = in.SMS
+		}
 		ev := NewEvent{ActorID: in.Actor, Type: domain.EventApproved, Payload: payload}
 		if err := insertEvent(ctx, tx, in.ID, ev, in.At); err != nil {
 			return err

@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -141,4 +142,51 @@ func TestApprove_EmptyChannelIsAudienceEmpty(t *testing.T) {
 	var ae *service.AudienceEmptyError
 	require.ErrorAs(t, err, &ae)
 	assert.Equal(t, domain.ChannelEmail, ae.Channel)
+}
+
+// approvedPayload onay olayinin payload'udur.
+func (e *env) approvedPayload(t *testing.T, id int64) map[string]any {
+	t.Helper()
+	evs, err := e.store.Events(context.Background(), id)
+	require.NoError(t, err)
+	for _, ev := range evs {
+		if ev.Type == domain.EventApproved {
+			var p map[string]any
+			require.NoError(t, json.Unmarshal(ev.Payload, &p))
+			return p
+		}
+	}
+	t.Fatal("onay olayi yok")
+	return nil
+}
+
+// D74: onay olayi SMS'in en kotu durumdaki parca sayisini ve toplam SMS ust sinirini tasir.
+// 80 Turkce karakter UCS-2'de 2 parcadir; toplam = SMS alicisi x 2.
+func TestApprove_EventCarriesSMSParts(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) {
+		c.EnsureContent("tr").SMSBody = s(strings.Repeat("ş", 80))
+	})
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
+	require.NoError(t, err)
+
+	p := e.approvedPayload(t, c.ID)
+	sms, ok := p["sms"].(map[string]any)
+	require.True(t, ok, "payload: %v", p)
+	byLang := sms["parts_by_language"].(map[string]any)
+	assert.Equal(t, float64(2), byLang["tr"])
+	assert.Equal(t, float64(2*c.Audience.Channels["sms"].Eligible), sms["total_max"])
+}
+
+func TestApprove_EmailOnlyHasNoSMSParts(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.submittedWith(t, []string{"email"}, func(c *domain.Campaign) {
+		ct := c.EnsureContent("tr")
+		ct.EmailSubject = s("Konu")
+		ct.EmailBody = s("Govde")
+	})
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
+	require.NoError(t, err)
+	_, ok := e.approvedPayload(t, c.ID)["sms"]
+	assert.False(t, ok)
 }
