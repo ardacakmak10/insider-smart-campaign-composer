@@ -1083,6 +1083,12 @@ mock-provider (healthz) → worker
   kurulamadıysa (`network`) istek sağlayıcıya ulaşmamıştır, `failed` kalır. `unknown` bitmiş sayılır:
   tekrar denenmez, kampanyanın bitişini engellemez; ilerleme ve dashboard'daki "Teslimi belirsiz"
   kartında görünür.
+- **Sınır:** Kural yalnızca **son** denemeye bakar. İlk deneme zaman aşımına, son deneme başka bir
+  hataya (ağ, 5xx) uğrarsa satır `failed` olur; oysa ilk deneme sağlayıcıya ulaşmış olabilir. Aynı
+  idempotency key ile sağlayıcı bunu çoğunlukla "zaten kabul edildi" diye cevaplar ve satır `sent`
+  olur; geriye kalan nadir durum bilerek takip edilmez.
+- **Arayüz:** "Teslimi belirsiz" canlı kartta, bitiş özetinde, son hatalarda ("cevap gelmedi; teslimi
+  belirsiz") ve A/B varyant tablosunda ayrı sayılır.
 - **Reddedilenler:** Hak bittikten sonra da denemek (100/s bütçesini ve sağlayıcıyı zorlar; aynı key
   ile güvenli olsa da sonsuz döngü riski); `failed` ile birleştirmek (operatör yanlış bilgilenir).
 
@@ -1092,7 +1098,11 @@ mock-provider (healthz) → worker
 - **Seçilen:** `MOCK_STATE_FILE` doluysa her kabul edilen key dosyaya satır olarak (`key`, `channel`,
   `message_id`) eklenir ve açılışta okunur; numaralama kaldığı yerden sürer. Dosyaya alıcı adresi ve
   metin yazılmaz. compose `mockstate` volume'unu bağlar; imaj dizini `nonroot` kullanıcısına aittir.
-  `DELETE /sent` dosyayı da boşaltır.
+  `DELETE /sent` dosyayı da boşaltır. Yazma ortasında çökme son satırı yarım bırakırsa açılışta o
+  yarım satır kesilir (yalnızca o tek key kaybolur, sonrakiler korunur).
+- **Sınır:** Dosya kabul edilen mesaj başına ~80 bayt büyür ve açılışta bütünüyle okunur; demo
+  ölçeğinde sorun değildir, `docker compose down -v` ya da `DELETE /sent` sıfırlar. Restart'tan sonra
+  `GET /sent` yalnızca yeni mesajları listeler (dosya metin tutmaz).
 - **Reddedilenler:** Postgres'te tablo (mock'u uygulamanın veritabanına bağlar); tam mesajı yazmak
   (kişisel veri diske düşer).
 
