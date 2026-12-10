@@ -47,6 +47,17 @@ func TestPublicConfig_IncludesDemoBriefs(t *testing.T) {
 		pub, body := publicJSON(t, env)
 		require.Len(t, pub.DemoBriefs, 5, "listed in both modes (D35)")
 		assert.Contains(t, body, `"demo_briefs":[{"id":"normal","title":`)
-		assert.NotContains(t, body, "segment", "only id, title and brief are public")
+		briefs, err := json.Marshal(pub.DemoBriefs)
+		require.NoError(t, err)
+		assert.NotContains(t, string(briefs), "segment", "only id, title and brief are public")
 	}
+}
+
+// D72: kural editoru katalogu /api/config'ten alir.
+func TestPublicConfig_ExposesSegmentCatalog(t *testing.T) {
+	pub, body := publicJSON(t, nil)
+	require.NotEmpty(t, pub.SegmentCatalog.Fields)
+	assert.Equal(t, "city", pub.SegmentCatalog.Fields[0].Name)
+	assert.Contains(t, body, `"segment_catalog":{"fields":[{"name":"city","ops":["eq","neq","in","not_in"],"kind":"string"`)
+	assert.Contains(t, body, `"within_days":[1,365]`)
 }

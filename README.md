@@ -60,7 +60,9 @@ make test
 
 Go testleri (gerçek Postgres'e karşı), frontend tip kontrolü ve frontend testleri container
 içinde çalışır. Makinede Go veya Node gerekmez, API key gerekmez. `make lint` golangci-lint ve
-ESLint'i, `make check` ikisini birlikte çalıştırır. `make e2e` stack'i ayrı bir projede kurup
+ESLint'i, `make check` ikisini birlikte çalıştırır. `make eval` brief → beklenen kural tablosunu
+(`internal/llm/fake/data/parser_eval.json`) uygulamanın segment yolundan geçirir; anahtar yoksa mock'la
+koşar, anahtar verilirse gerçek modele koşar ve ücret doğurur (bu teslimde gerçek modele koşulmadı, D75). `make e2e` stack'i ayrı bir projede kurup
 Playwright ile tarayıcıda giriş → brief → üretim → onay → gönderim akışını yürür. GitHub Actions
 her push ve pull request'te lint, test, smoke ve e2e'yi çalıştırır (`.github/workflows/test.yml`).
 
@@ -107,9 +109,15 @@ ekleyip satın almayan İstanbul'daki kullanıcılara %30 indirim") de çözül�
    üretim burada durur: Kitle kartında sarı bir uyarı çıkar, alt çubuk "1 anlaşılmayan kriter var"
    der. **Öneriyi kabul et**'e basın: segmente "son 90 günde en az 5 satın alma" eklenir, kitle
    daralır ve içerik kendiliğinden üretilir.
+   Kuralı elle de düzenleyebilirsiniz: Kitle kartındaki her koşul bir chip'tir. Chip'e basıp gün,
+   şehir, yaş ya da davranışı değiştirin, **Uygula** ve **Kuralı kaydet**'e basın; kitle yeniden
+   sayılır. **+ Koşul ekle** yeni koşul ekler; kural hiç yoksa (mock brief'te kriter bulamazsa)
+   kuralı sıfırdan kurabilirsiniz. Kuralda karşıladığınız bir anlaşılmayan ifadeyi **Kuralda
+   karşıladım, kaldır** ile kapatın; bu kayıt geçmişte görünür (D72).
 4. **Sonucu incele.** Ad, kitle ve içerik kartları brief'in altında görünür. İçerik kartında solda
    düzenlenebilir metin, sağda alıcının göreceği önizleme vardır (`{{first_name}}` → "Ayşe").
-   Sayaç her placeholder'ı en kötü durum uzunluğuyla sayar (SMS sınırı 160). Beğenmezseniz metni
+   Sayaç her placeholder'ı en kötü durum uzunluğuyla sayar (SMS sınırı 160) ve SMS'in kodlamasını
+   ve kaç parçaya bölüneceğini yazar (ör. "UCS-2 · 2 SMS"; Türkçe harf UCS-2'dir, D74). Beğenmezseniz metni
    düzeltin (alandan çıkınca kendiliğinden kaydedilir) ya da tekrar **Generate**'e basın: aynı
    brief'le yalnızca içerik yeniden yazılır, elle düzeltme kaybolacağı için önce sorulur.
    Kitlede İngilizce konuşan müşteri varsa kitle kartı dil kırılımını yazar (ör. "Türkçe 379 ·
@@ -118,13 +126,15 @@ ekleyip satın almayan İstanbul'daki kullanıcılara %30 indirim") de çözül�
    alıcı kendi dilindeki metni alır (D66). İçerik kartındaki **A/B testi**'ni açıp **Generate**'e
    basarsanız Claude her dilde iki farklı açıdan metin yazar (A ve B sekmeleri); onayda kitle
    ikiye bölünür ve canlı panel varyant başına sayıları gösterir (D67).
-5. **Onayla.** Alttaki **Onayla**'ya basın; kampanya onaylanır, içerik kilitlenir ve aynı
+5. **Onayla.** Alttaki **Onayla**'ya basın. Açılan pencere kanal ve dil başına alıcıları, izinsiz
+   hariç tutulanları, SMS kodlamasını ve en fazla kaç SMS gideceğini gösterir (D73). Onaylayınca
+   kampanya onaylanır, içerik kilitlenir ve aynı
    ekranda gönderim paneli açılır. Geçmişte "onaya gönderdi" ve "onayladı" satırları görünür.
    Buton onaylanamayan durumda pasiftir ve nedenini yanında yazar (ör. "Brief değişti;
    Generate'e basın.": kutudaki brief kaydedilenden farklıysa eski içerik onaylanamaz). Onay
    yarıda kalırsa (kampanya "Onay bekliyor"da) **Onayla** yeniden basılabilir.
-6. **Gönderimi başlat.** Onaylanan kampanyada **Şimdi başlat**'a basın ve
-   onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
+6. **Gönderimi başlat.** Onaylanan kampanyada **Şimdi başlat**'a basın; pencere kanal başına
+   alıcıyı, toplam mesajı ve gönderim zamanını gösterir, onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
    olacak şekilde gönderir. Kampanya ekranının üstünde canlı panel açılır: durum kartları
    (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi), kanal başına son 60
    saniyenin saniye saniye grafiği ve limiti, son hatalar (alıcılar maskeli) ve bağlantı
@@ -170,10 +180,16 @@ docker compose down -v && docker compose up -d --build
 
 ## AI ile geliştirme
 
-- [CLAUDE.md](CLAUDE.md): Claude'un bu repoda uyduğu kurallar.
-- `.claude/hooks/go-format.sh`: Go dosyası düzenlenince `gofmt` ve `go vet`.
-- `.claude/skills/add-dsl-field/`: Segment DSL'ine yeni alan, operatör ya da olay türü eklerken
-  dokunulacak yerlerin listesi (katalog, doğrulama, SQL derleyici, Türkçe açıklama, testler).
+- [CLAUDE.md](CLAUDE.md): Claude'un bu repoda uyduğu kurallar ve her kuralı zorlayan test, lint ya
+  da hook'un tablosu.
+- `.claude/settings.json`: gizli ayar dosyasına erişim, yıkıcı git ve PR merge yasak; bağımlılık
+  ekleme ve push kullanıcı onayı ister (D68).
+- `.claude/hooks/`: `guard-bash.sh` ve `guard-files.sh` yasaklı komut ve düzenlemeleri çalışmadan
+  durdurur (tablo testi `make test-hooks`); `go-format.sh` Go dosyası düzenlenince `gofmt` ve
+  `go vet`, `web-check.sh` Vue/TS dosyası düzenlenince ESLint ve `vue-tsc` çalıştırır (D69).
+- `.claude/skills/`: `add-dsl-field` (DSL'e alan, operatör ya da olay), `add-migration` (şema
+  değişikliği), `add-channel` (yeni kanal ya da sağlayıcı); dokunulacak yerler ve onları yakalayan
+  testler.
 - `docs/superpowers/`: Kod yazılmadan önce Claude ile birlikte yazılan tasarım (spec) ve uygulama
   planları; her özellik bir plan olarak, test önce yazılarak uygulandı.
 - Kullanılan AI aracı yalnızca Claude Code (masaüstü uygulaması). İçinde iki Claude Code eklentisi
@@ -212,6 +228,7 @@ docker compose down -v && docker compose up -d --build
 - Giriş denemesi sınırı api'nin belleğinde tutulur: api yeniden başlayınca sayaçlar sıfırlanır ve
   birden fazla api örneği arasında paylaşılmaz.
 - Segment DSL iki seviyeli; iç içe OR ve grup olumsuzlaması yok (D14).
+- Kural editöründe var olan VEYA grupları düzenlenir ama yeni VEYA grubu eklenemez (D72).
 - "Sepete ekleyip almayan" brief'inde satın almanın sepete eklemeden önce mi sonra mı olduğuna
   bakılmaz; olaylar arası sıra desteklenmiyor (D26).
 - Harcama tutarına, cinsiyete veya ürüne göre segment yok; bu ifadeler `unmapped`'a düşer (D41).

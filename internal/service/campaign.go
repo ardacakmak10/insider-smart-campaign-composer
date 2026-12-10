@@ -437,11 +437,20 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 	if !ok {
 		return domain.Campaign{}, ErrInvalidState
 	}
+	var sms *repository.SMSSummary
+	if slices.Contains(c.Channels, domain.ChannelSMS) {
+		l, err := s.aud.PlaceholderLengths(ctx, v)
+		if err != nil {
+			return domain.Campaign{}, err
+		}
+		sms = smsSummary(c, l)
+	}
 	out, err := s.store.Approve(ctx, repository.ApproveInput{
 		ID: c.ID, Actor: u.ID, Version: c.Version, At: at, Channels: c.Channels,
 		Audience:  s.aud.CompileAt(v, at),
 		Render:    renderer(c),
 		Languages: domain.RequiredLanguages(c.Audience), Variants: c.Variants(),
+		SMS: sms,
 	})
 	var empty *repository.EmptyAudienceError
 	if errors.As(err, &empty) {
@@ -492,6 +501,35 @@ func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDeliv
 		d.Body = content.Render(ct.SMSBody, v)
 		return d, checkLimit(slot+"."+content.FieldSMSBody, d.Body, content.MaxSMS)
 	}
+}
+
+// smsSummary her dilin SMS metninin (varyantlarin en kotusu) parca sayisini ve
+// toplam SMS ust sinirini hesaplar (D74). Bir dilin metni yoksa renderer gibi ilk
+// gereken dilin metni sayilir. Arayuzdeki onay ozeti ayni formulu kullanir.
+func smsSummary(c domain.Campaign, l content.Lengths) *repository.SMSSummary {
+	required := domain.RequiredLanguages(c.Audience)
+	partsOf := func(lang string) int {
+		n := 0
+		for _, v := range c.Variants() {
+			if ct := c.ContentAt(lang, v); ct != nil && ct.SMSBody != nil {
+				n = max(n, content.SMSParts(*ct.SMSBody, l).Parts)
+			}
+		}
+		return n
+	}
+	out := &repository.SMSSummary{PartsByLanguage: map[string]int{}}
+	if c.Audience == nil {
+		return out
+	}
+	for lang, n := range c.Audience.Channels[domain.ChannelSMS].ByLanguage {
+		p := partsOf(lang)
+		if p == 0 && len(required) > 0 {
+			p = partsOf(required[0])
+		}
+		out.PartsByLanguage[lang] = p
+		out.TotalMax += n * p
+	}
+	return out
 }
 
 // variantFor A/B bolmesidir: kampanya ve musteri no'sunun FNV-1a ozetinin son biti

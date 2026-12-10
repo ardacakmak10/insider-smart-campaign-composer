@@ -440,3 +440,19 @@ it('parses B paths', () => {
   expect(parsePath('tr.A.sms_body')).toBeNull()
   expect(parsePath('ab_test')).toBeNull()
 })
+
+// D72: kural PUT ile yazilir; anlasilmayan ifade surumle kapatilir.
+it('saves the segment rule and dismisses unmapped phrases with the loaded version', async () => {
+  const fn = vi.fn()
+  const s = await loaded(fn)
+  const rule = { conditions: [{ kind: 'attribute' as const, field: 'age', op: 'gte', value: 60 }] }
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, version: 4 } }))
+  await s.saveSegment(rule)
+  expect(fn.mock.calls[1]?.[0]).toBe('/api/campaigns/5/segment')
+  expect(fn.mock.calls[1]?.[1]?.method).toBe('PUT')
+  expect(JSON.parse(fn.mock.calls[1]?.[1]?.body)).toEqual({ version: 3, segment: rule })
+  fn.mockResolvedValueOnce(json(200, { campaign: { ...base, version: 5 } }))
+  await s.dismissUnmapped(0)
+  expect(fn.mock.calls[2]?.[0]).toBe('/api/campaigns/5/unmapped/0/dismiss')
+  expect(JSON.parse(fn.mock.calls[2]?.[1]?.body)).toEqual({ version: 4 })
+})

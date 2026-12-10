@@ -3,7 +3,6 @@ package fake_test
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,26 +10,17 @@ import (
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/content"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/eval"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
 )
 
-// evalCase data/parser_eval.json'un bir satiridir: brief ve beklenen kural seti
-// ya da beklenen hata (D71).
-type evalCase struct {
-	Name       string              `json:"name"`
-	Brief      string              `json:"brief"`
-	Conditions []segment.Condition `json:"conditions"`
-	Unmapped   []string            `json:"unmapped"`
-	Error      string              `json:"error"`
-}
-
-func loadEval(t *testing.T) []evalCase {
+// loadEval brief -> beklenen kural tablosunu (data/parser_eval.json) eval
+// paketinin yukleyicisiyle okur; tablo tek yerden okunur (D71, D75).
+func loadEval(t *testing.T) []eval.Case {
 	t.Helper()
-	b, err := os.ReadFile("data/parser_eval.json")
+	cases, err := eval.Cases()
 	require.NoError(t, err)
-	var cases []evalCase
-	require.NoError(t, json.Unmarshal(b, &cases))
 	require.GreaterOrEqual(t, len(cases), 20, "eval tablosu kucuk")
 	return cases
 }

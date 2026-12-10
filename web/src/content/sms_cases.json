@@ -1,0 +1,137 @@
+[
+ {
+  "name": "empty",
+  "text": "",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "gsm7",
+  "units": 0,
+  "parts": 0
+ },
+ {
+  "name": "gsm7_160",
+  "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "gsm7",
+  "units": 160,
+  "parts": 1
+ },
+ {
+  "name": "gsm7_161",
+  "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "gsm7",
+  "units": 161,
+  "parts": 2
+ },
+ {
+  "name": "gsm7_ext",
+  "text": "{}",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "gsm7",
+  "units": 4,
+  "parts": 1
+ },
+ {
+  "name": "gsm7_latin_accents",
+  "text": "Üöé ok",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "gsm7",
+  "units": 6,
+  "parts": 1
+ },
+ {
+  "name": "ucs2_turkish",
+  "text": "Merhaba Ayşe",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "ucs2",
+  "units": 12,
+  "parts": 1
+ },
+ {
+  "name": "ucs2_70",
+  "text": "şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "ucs2",
+  "units": 70,
+  "parts": 1
+ },
+ {
+  "name": "ucs2_71",
+  "text": "şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "ucs2",
+  "units": 71,
+  "parts": 2
+ },
+ {
+  "name": "ucs2_134",
+  "text": "şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "ucs2",
+  "units": 134,
+  "parts": 2
+ },
+ {
+  "name": "ucs2_135",
+  "text": "şşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşşş",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "ucs2",
+  "units": 135,
+  "parts": 3
+ },
+ {
+  "name": "emoji",
+  "text": "a😀",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "ucs2",
+  "units": 3,
+  "parts": 1
+ },
+ {
+  "name": "placeholder_forces_ucs2",
+  "text": "Hi {{first_name}}",
+  "first_name": 30,
+  "city": 20,
+  "encoding": "ucs2",
+  "units": 33,
+  "parts": 1
+ },
+ {
+  "name": "placeholder_city",
+  "text": "{{city}} {{first_name}}",
+  "first_name": 30,
+  "city": 20,
+  "encoding": "ucs2",
+  "units": 51,
+  "parts": 1
+ },
+ {
+  "name": "unknown_placeholder_is_text",
+  "text": "{{x}}",
+  "first_name": 30,
+  "city": 20,
+  "encoding": "gsm7",
+  "units": 9,
+  "parts": 1
+ },
+ {
+  "name": "euro_159",
+  "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa€",
+  "first_name": 0,
+  "city": 0,
+  "encoding": "gsm7",
+  "units": 160,
+  "parts": 1
+ }
+]

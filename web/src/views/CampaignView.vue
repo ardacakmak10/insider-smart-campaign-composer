@@ -7,7 +7,9 @@ import BriefBox from '../components/campaign/BriefBox.vue'
 import ChannelPicker from '../components/campaign/ChannelPicker.vue'
 import ContentEditor from '../components/campaign/ContentEditor.vue'
 import EventLog from '../components/campaign/EventLog.vue'
+import SegmentEditor from '../components/campaign/SegmentEditor.vue'
 import SegmentPanel from '../components/campaign/SegmentPanel.vue'
+import type { SegmentRule } from '../segment/conditions'
 import SendDashboard from '../components/campaign/SendDashboard.vue'
 import SendPanel from '../components/campaign/SendPanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -17,6 +19,8 @@ import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
 import { type ContentPath, type EditFields, fieldValue, languages, missingContent, parsePath, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
+import { useConfirm } from '../composables/useConfirm'
+import { approveSummary, withEdits } from '../content/summary'
 import { useDashboardStore } from '../stores/dashboard'
 
 const route = useRoute()
@@ -204,16 +208,50 @@ function dropSent(sent: Record<string, unknown>) {
   for (const [k, v] of Object.entries(sent)) if (edits[k as keyof typeof edits] === v) delete edits[k as keyof typeof edits]
 }
 
-function generate() {
+const { confirm } = useConfirm()
+const ask = (body: string, confirmLabel: string) => confirm({ title: t('confirm.title'), body, confirmLabel })
+
+async function generate() {
   // Var olan kitle ve icerik yeni brief'le yeniden uretilir; ayni brief'te yalnizca
-  // icerik yenilenir ve elle yapilan duzeltme kaybolur. Ikisinde de once sorulur.
+  // icerik yenilenir ve elle yapilan duzeltme kaybolur. Ikisinde de once sorulur (D73).
   if (briefChanged.value) {
-    if ((hasSegment.value || hasContent.value) && !window.confirm(t('composer.brief.replaceConfirm'))) return
-  } else if (hasContent.value && !window.confirm(t('composer.generate.regenerateConfirm'))) return
+    if ((hasSegment.value || hasContent.value) && !(await ask(t('composer.brief.replaceConfirm'), t('confirm.regenerate')))) return
+  } else if (hasContent.value && !(await ask(t('composer.generate.regenerateConfirm'), t('confirm.regenerate')))) return
   void run(flow)
 }
 
-const send = () => run(() => guarded((sent, signal) => composer.send(sent, signal)))
+// Onayla once ozet gosteren pencereyle sorar (D73); ozet ekranda gorunen (gonderilecek)
+// icerikten kurulur.
+async function send() {
+  const cur = c.value
+  if (!cur) return
+  const ok = await confirm({ title: t('summary.approveTitle'), body: t('summary.approveBody'), confirmLabel: t('confirm.approve'), summary: approveSummary(withEdits(cur, values.value, ab.value)) })
+  if (ok) await run(() => guarded((sent, signal) => composer.send(sent, signal)))
+}
+
+// Kural elle kaydedilir (D72). rule_invalid'in alan hatalari ilgili chip'in altinda
+// gosterilir; genel mesaj her hatada oldugu gibi ust kisimdadir.
+const ruleErrors = ref<Record<string, string> | null>(null)
+const saveRule = (rule: SegmentRule) => run(async () => {
+  await pendingSave
+  ruleErrors.value = null
+  try {
+    await composer.saveSegment(rule)
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'rule_invalid') ruleErrors.value = e.fields
+    throw e
+  }
+})
+
+// Anlasilmayan ifade kuralda karsilaninca acikca kapatilir (D72, D5).
+async function dismiss(i: number) {
+  const phrase = unmapped.value[i]?.phrase ?? ''
+  if (!(await ask(t('composer.segment.dismissConfirm', { phrase }), t('confirm.dismiss')))) return
+  await run(async () => {
+    await pendingSave
+    await composer.dismissUnmapped(i)
+  })
+}
 
 // Oneri kabul edilince anlasilmayan kalmadiysa icerik kendiliginden uretilir; onaya gitmez.
 const accept = (i: number) => run(async () => {
@@ -349,17 +387,28 @@ onMounted(async () => {
           <p v-else id="campaign-name" class="text-sm text-slate-800">{{ c.name || t('list.untitled') }}</p>
         </section>
 
-        <section v-if="hasSegment" class="card flex flex-col gap-5 p-6">
+        <section v-if="hasSegment || editable" class="card flex flex-col gap-5 p-6">
           <h2 class="text-lg font-semibold">{{ t('composer.audience.title') }}</h2>
           <SegmentPanel
+            v-if="hasSegment || unmapped.length"
             :description="c.segment_description"
             :has-segment="hasSegment"
             :unmapped="unmapped"
             :readonly="!editable"
             :busy="busy || streaming"
             @accept="accept"
+            @dismiss="dismiss"
           />
-          <AudienceBox :channels="c.channels" :counts="c.audience?.channels ?? null" />
+          <SegmentEditor
+            v-if="config.segmentCatalog"
+            :rule="(c.segment as SegmentRule | null)"
+            :catalog="config.segmentCatalog"
+            :readonly="!editable"
+            :busy="busy || streaming"
+            :errors="ruleErrors"
+            @save="saveRule"
+          />
+          <AudienceBox v-if="hasSegment" :channels="c.channels" :counts="c.audience?.channels ?? null" />
         </section>
 
         <section v-if="hasSegment || hasContent || streaming" class="card flex flex-col gap-4 p-6">

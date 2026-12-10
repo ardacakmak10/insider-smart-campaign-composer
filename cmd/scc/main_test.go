@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
 )
 
 func noEnv(string) string { return "" }
@@ -118,4 +120,14 @@ func TestRun_DemoUsage(t *testing.T) {
 		assert.Equal(t, 2, run(context.Background(), args, env, &out), "%v", args)
 		assert.Contains(t, out.String(), "withdraw-consent", "%v: usage names the demo command", args)
 	}
+}
+
+// D75: scc eval tabloyu mock'la kosar, satir satir yazar ve hepsi gecince 0 doner.
+func TestRunEval_MockPassesAll(t *testing.T) {
+	var out bytes.Buffer
+	code := runEval(context.Background(), &out, fake.Demo(0))
+	assert.Equal(t, 0, code, out.String())
+	assert.Contains(t, out.String(), "PASS case_sample")
+	assert.Contains(t, out.String(), "SKIP demo_injection")
+	assert.Contains(t, out.String(), "toplam: 18 gecti, 0 kaldi, 5 atlandi")
 }

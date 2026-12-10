@@ -43,6 +43,7 @@
     "submit_blocked": "Kampanya onaya gönderilemiyor; eksikleri tamamlayın.",
     "segment_invalid": "Brief'ten geçerli bir segment çıkarılamadı. Brief'i daha açık yazıp tekrar deneyin.",
     "suggestion_invalid": "Bu öneri segmente eklenemiyor.",
+    "rule_invalid": "Kural geçersiz: işaretli koşulu düzeltin.",
     "mock_unsupported_brief": "Mock modu brief'te kitleyi seçen bir kriter bulamadı. Şehir, dil, yaş, üyelik süresi ya da \"son N günde sepete ekleyen / ürün görüntüleyen / satın alan\" gibi bir davranış yazın.",
     "llm_refused": "Model bu brief için içerik üretmeyi reddetti. Brief'i değiştirip tekrar deneyin.",
     "llm_truncated": "Modelin cevabı yarıda kaldı. Tekrar deneyin.",
@@ -215,7 +216,9 @@
       "none": "Henüz segment yok. Brief'i yazıp Generate'e basın.",
       "unmapped": "Anlaşılmayan: “{phrase}”",
       "accept": "Öneriyi kabul et",
-      "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip Generate'e basın."
+      "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip Generate'e basın.",
+      "dismiss": "Kuralda karşıladım, kaldır",
+      "dismissConfirm": "\"{phrase}\" ifadesi kuralda karşılandı sayılıp listeden kaldırılacak. Bu işlem geçmişte görünür."
     },
     "audience": {
       "title": "Kitle",
@@ -234,6 +237,11 @@
       "retrying": "İçerik kontrolden geçmedi, yeniden deneniyor…",
       "counter": "En kötü durumda {n} / {max}",
       "overLimit": "Karakter sınırı aşılıyor.",
+      "smsParts": "{encoding} · {parts} SMS",
+      "encoding": {
+        "gsm7": "GSM-7",
+        "ucs2": "UCS-2"
+      },
       "sms_body": "SMS metni",
       "email_subject": "E-posta konusu",
       "email_body": "E-posta metni",
@@ -274,5 +282,98 @@
       "paused": "gönderimi duraklattı",
       "resumed": "gönderime devam etti"
     }
+  },
+  "rule": {
+    "title": "Kural",
+    "empty": "Henüz kural yok. Brief'i yazıp Generate'e basın ya da kuralı kendiniz kurun.",
+    "add": "+ Koşul ekle",
+    "save": "Kuralı kaydet",
+    "apply": "Uygula",
+    "cancel": "Vazgeç",
+    "remove": "Koşulu sil",
+    "dirty": "Kaydedilmemiş değişiklik var.",
+    "or": "VEYA",
+    "kind": {
+      "attribute": "Özellik",
+      "event": "Davranış"
+    },
+    "mode": {
+      "did": "yapanlar",
+      "did_not": "yapmayanlar"
+    },
+    "labels": {
+      "kind": "Tür",
+      "field": "Alan",
+      "op": "Koşul",
+      "value": "Değer",
+      "from": "En az",
+      "to": "En çok",
+      "event": "Davranış",
+      "mode": "Durum",
+      "days": "Son kaç gün",
+      "count": "En az kaç kez"
+    },
+    "field": {
+      "city": "Şehir",
+      "language": "Dil",
+      "age": "Yaş",
+      "membership_days": "Üyelik süresi (gün)"
+    },
+    "op": {
+      "eq": "=",
+      "neq": "≠",
+      "in": "şunlardan biri:",
+      "not_in": "şunlar dışında:",
+      "gte": "≥",
+      "lte": "≤",
+      "between": "arasında"
+    },
+    "between": "{field} {from}–{to} arası",
+    "language": {
+      "tr": "Türkçe",
+      "en": "İngilizce"
+    },
+    "event": {
+      "product_view": "ürün görüntüleme",
+      "cart_add": "sepete ekleme",
+      "purchase": "satın alma"
+    },
+    "eventChip": {
+      "did": "Son {days} günde en az {count} kez {event}",
+      "did_not": "Son {days} günde hiç {event} yok"
+    }
+  },
+  "confirm": {
+    "title": "Emin misiniz?",
+    "cancel": "Vazgeç",
+    "start": "Başlat",
+    "schedule": "Zamanla",
+    "cancelSchedule": "Zamanlamayı iptal et",
+    "pause": "Duraklat",
+    "stop": "İptal et",
+    "regenerate": "Yeniden üret",
+    "dismiss": "Kaldır",
+    "approve": "Onayla"
+  },
+  "summary": {
+    "recipients": "{channel} · {language}",
+    "people": "{n} kişi",
+    "excluded": "İzinsiz hariç",
+    "excludedValue": "{channel} {n}",
+    "smsEncoding": "SMS kodlaması",
+    "smsEncodingValue": "{encoding} · en fazla {parts} parça",
+    "smsTotal": "Toplam SMS",
+    "smsTotalValue": "en fazla {n} SMS",
+    "subject": "E-posta konusu",
+    "subjectValue": "en kötü durumda {n} / 80 karakter",
+    "ab": "A/B testi",
+    "abValue": "Açık: alıcılar iki varyanta bölünür",
+    "messages": "Toplam mesaj",
+    "when": "Gönderim zamanı",
+    "now": "Hemen",
+    "approveTitle": "Kampanya onaylansın mı?",
+    "approveBody": "Onayladıktan sonra içerik değiştirilemez.",
+    "startTitle": "Gönderim başlasın mı?",
+    "scheduleTitle": "Gönderim zamanlansın mı?"
   }
 }

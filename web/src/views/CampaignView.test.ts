@@ -1,10 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { autoConfirm } from '../testing/confirm'
+import { confirmState } from '../composables/useConfirm'
 import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
 import { createAppRouter } from '../router'
 import { useComposerStore } from '../stores/composer'
+import { useConfigStore } from '../stores/config'
+import { catalog } from '../segment/catalog.fixture'
 import { FakeEventSource } from '../testing/eventsource'
 import { json, routeFetch } from '../testing/fetch'
 import CampaignView from './CampaignView.vue'
@@ -14,6 +18,9 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
 })
 afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  autoConfirm(vi.fn((_m?: string) => true))
+})
 
 const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor', 'approver'] }
 const can = { id: 3, email: 'can@demo', name: 'Can', roles: ['editor'] }
@@ -220,16 +227,16 @@ it('blocks sending when the brief changed and says why', async () => {
 
 // Review Focus 2
 it('asks before regenerating the content and sends nothing when cancelled', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => false))
+  const confirm = autoConfirm(vi.fn((_m?: string) => false))
   const w = await setup(ayse, {})
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
-  expect(window.confirm).toHaveBeenCalledWith(tr.composer.generate.regenerateConfirm)
+  expect(confirm).toHaveBeenCalledWith(tr.composer.generate.regenerateConfirm)
   expect(methodCalls(w)).toEqual([])
 })
 
 it('regenerates only the content when confirmed', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = await setup(ayse, {}, {
     'POST /api/campaigns/5/content': () =>
       new Response('event: done\ndata: {"valid":true,"version":4}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
@@ -274,12 +281,12 @@ it('continues with content after accepting the suggestion but does not send', as
 })
 
 it('asks before replacing existing work and sends nothing when cancelled', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => false))
+  const confirm = autoConfirm(vi.fn((_m?: string) => false))
   const w = await setup(ayse, {})
   await w.get('[data-test="brief"]').setValue('Baska brief')
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
-  expect(window.confirm).toHaveBeenCalledWith(tr.composer.brief.replaceConfirm)
+  expect(confirm).toHaveBeenCalledWith(tr.composer.brief.replaceConfirm)
   expect(w.fn.mock.calls.filter(([, i]) => i?.method)).toEqual([])
 })
 
@@ -346,7 +353,7 @@ it('shows start to an approver and the owner, and not to an editor', async () =>
 
 it('asks before starting and sends nothing when cancelled', async () => {
   const confirm = vi.fn((_message?: string) => false)
-  vi.stubGlobal('confirm', confirm)
+  autoConfirm(confirm)
   const w = await setup(mehmet, { status: 'approved' }, {
     'POST /api/campaigns/5/start': () => json(200, { campaign: { ...base, status: 'sending' } }),
   })
@@ -364,7 +371,7 @@ it('asks before starting and sends nothing when cancelled', async () => {
 
 // D65
 it('pauses and resumes from the send panel and keeps the live panel open', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = await setup(ayse, { status: 'sending' }, {
     'POST /api/campaigns/5/pause': () => json(200, { campaign: { ...base, version: 4, status: 'paused' } }),
     'POST /api/campaigns/5/resume': () => json(200, { campaign: { ...base, version: 5, status: 'sending' } }),
@@ -380,7 +387,7 @@ it('pauses and resumes from the send panel and keeps the live panel open', async
 })
 
 it('cancels a paused campaign after confirming', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = await setup(ayse, { status: 'paused' }, {
     'POST /api/campaigns/5/stop': () => json(200, { campaign: { ...base, version: 4, status: 'stopped' } }),
   })
@@ -458,7 +465,7 @@ it('shows audience_empty with the channel', async () => {
 // Final review, Minor 3: when another approver started it first, the screen
 // shows the error and the campaign's real state instead of a stale Start button.
 it('reloads the campaign after a 409 on start', async () => {
-  vi.stubGlobal('confirm', vi.fn(() => true))
+  autoConfirm(vi.fn(() => true))
   let gets = 0
   const w = await setup(mehmet, {}, {
     'GET /api/campaigns/5': () => json(200, { campaign: { ...base, status: gets++ === 0 ? 'approved' : 'sending' } }),
@@ -611,7 +618,7 @@ it('keeps the fields read-only while the flow runs', async () => {
   const w = await setup(ayse, { segment: null }, {
     'POST /api/campaigns/5/segment': (() => seg.promise) as unknown as () => Response,
   })
-  vi.stubGlobal('confirm', vi.fn(() => true))
+  autoConfirm(vi.fn(() => true))
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
   expect(w.get('[data-test="name"]').attributes('readonly')).toBeDefined()
@@ -763,4 +770,83 @@ it('blocks Onayla on a pending campaign when A/B is switched on and B is empty',
   await b.trigger('input')
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
   expect(methodCalls(w)).toEqual([])
+})
+
+// D72: kural editoru katalogu config store'dan alir.
+async function withCatalog(w: Awaited<ReturnType<typeof setup>>) {
+  useConfigStore().segmentCatalog = catalog
+  await flushPromises()
+  return w
+}
+
+const age30 = { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 30 }] }
+
+it('saves an edited rule with PUT', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: age30 }, {
+    'PUT /api/campaigns/5/segment': () => json(200, { campaign: { ...base, version: 4, segment: { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 40 }] } } }),
+  }))
+  await w.get('[data-test="chip-0"]').trigger('click')
+  await w.get('[data-test="form-number"]').setValue('40')
+  await w.get('[data-test="apply-condition"]').trigger('click')
+  await w.get('[data-test="save-segment"]').trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toContain('PUT /api/campaigns/5/segment')
+})
+
+it('shows a rule_invalid field error next to its chip', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: age30 }, {
+    'PUT /api/campaigns/5/segment': () => json(422, { error: { code: 'rule_invalid', message: 'm', fields: { 'conditions[0].value': 'out of range' } } }),
+  }))
+  await w.get('[data-test="chip-0"]').trigger('click')
+  await w.get('[data-test="form-number"]').setValue('200')
+  await w.get('[data-test="apply-condition"]').trigger('click')
+  await w.get('[data-test="save-segment"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test="chip-error-0"]').text()).toContain('out of range')
+  expect(w.text()).toContain(tr.errors.rule_invalid)
+})
+
+it('dismisses an unmapped phrase after confirming', async () => {
+  const confirm = autoConfirm(vi.fn((_m?: string) => true))
+  const w = await withCatalog(await setup(ayse, { unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: null }] }, {
+    'POST /api/campaigns/5/unmapped/0/dismiss': () => json(200, { campaign: { ...base, version: 4, unmapped: [] } }),
+  }))
+  await w.get('[data-test="dismiss-0"]').trigger('click')
+  await flushPromises()
+  expect(confirm).toHaveBeenCalledWith(tr.composer.segment.dismissConfirm.replace('{phrase}', 'VIP'))
+  expect(methodCalls(w)).toContain('POST /api/campaigns/5/unmapped/0/dismiss')
+})
+
+it('offers to build a rule when a draft has none', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: null, contents: [] }))
+  expect(w.find('[data-test="segment-empty"]').exists()).toBe(true)
+  expect(w.find('[data-test="add-condition"]').exists()).toBe(true)
+})
+
+// D73: Onayla ozet gosteren pencereyle sorar; vazgecilince hicbir istek gitmez.
+it('asks with a summary before approving and sends nothing when cancelled', async () => {
+  const confirm = autoConfirm(vi.fn((_m?: string) => false))
+  const w = await setup(ayse, {})
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(confirm).toHaveBeenCalledWith(tr.summary.approveBody)
+  expect(methodCalls(w)).toEqual([])
+})
+
+// Final review Important 2: onay ozeti gonderilecek icerikten kurulur; alan odaktan
+// cikmadan (kaydedilmeden) uzatilan SMS de sayilir.
+it('builds the approve summary from unsaved edits', async () => {
+  let summary: { label: string; value: string }[] | undefined
+  autoConfirm(vi.fn(() => {
+    summary = confirmState.request?.summary
+    return false
+  }))
+  const w = await setup(ayse, {})
+  const el = w.get('textarea[data-test="field-sms_body"]')
+  ;(el.element as HTMLTextAreaElement).value = '\u015f'.repeat(150)
+  await el.trigger('input')
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  const parts = summary?.find((r) => r.label === tr.summary.smsEncoding)?.value
+  expect(parts).toBe(tr.summary.smsEncodingValue.replace('{encoding}', 'UCS-2').replace('{parts}', '3'))
 })

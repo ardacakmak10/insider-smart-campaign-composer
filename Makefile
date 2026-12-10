@@ -1,6 +1,6 @@
 TEST_COMPOSE := docker compose -f compose.test.yaml
 
-.PHONY: up down reseed demo-withdraw-consent check lint lint-go lint-web test test-backend test-frontend test-hooks smoke e2e
+.PHONY: up down reseed demo-withdraw-consent eval check lint lint-go lint-web test test-backend test-frontend test-hooks smoke e2e
 
 # Iki hedef ayni compose projesini (scc-test) kullanir ve sonunda kapatir;
 # make -j ile paralel calisirlarsa birbirinin container'ini kapatabilirler.
@@ -36,6 +36,13 @@ lint-go:
 
 lint-web:
 	@$(TEST_COMPOSE) run --rm web-lint; status=$$?; $(TEST_COMPOSE) down --remove-orphans >/dev/null 2>&1; exit $$status
+
+# Brief -> beklenen kural tablosunu (internal/llm/fake/data/parser_eval.json)
+# api imajiyla ve api'nin LLM ayarlariyla kosar (D75). Anahtar yoksa mock'la.
+# DIKKAT: ayar dosyasinda ANTHROPIC_API_KEY varsa gercek modele gider ve ucretlidir.
+# Imaj (scc:local) migrate servisinden derlenir; veritabani gerekmez.
+eval:
+	docker compose build migrate >/dev/null && docker compose run --rm --no-deps api eval
 
 test: test-backend test-frontend test-hooks
 

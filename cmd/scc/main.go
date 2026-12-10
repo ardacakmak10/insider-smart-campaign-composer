@@ -24,7 +24,7 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/logger"
 )
 
-const usage = "kullanim: scc <api|worker|migrate|seed [--reset]|demo withdraw-consent <kampanya-id> [sayi]|healthcheck <url>>"
+const usage = "kullanim: scc <api|worker|migrate|seed [--reset]|demo withdraw-consent <kampanya-id> [sayi]|healthcheck <url>|eval>"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -51,6 +51,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 			return 1
 		}
 		return 0
+	case "eval":
+		// Veritabani gerekmez; LLM ayarlari api servisiyle aynidir (D75).
+		cfg, err := config.Load(getenv)
+		if err != nil {
+			fmt.Fprintln(stderr, "scc: config hatali:", err)
+			return 1
+		}
+		return runEval(ctx, os.Stdout, newLLMClient(cfg.LLM))
 	case "api", "worker", "migrate", "seed", "demo":
 		var demo withdrawArgs
 		if args[0] == "demo" {

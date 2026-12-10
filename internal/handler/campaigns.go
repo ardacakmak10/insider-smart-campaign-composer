@@ -38,6 +38,8 @@ func (a campaignAPI) routes(r chi.Router) {
 		r.Get("/events", a.events)
 		r.Post("/segment", a.versioned(a.svc.GenerateSegment))
 		r.Post("/segment/suggestions/{index}/accept", a.acceptSuggestion)
+		r.Put("/segment", a.editSegment)
+		r.Post("/unmapped/{index}/dismiss", a.dismissUnmapped)
 		r.Post("/content", a.content)
 		r.Post("/content/confirm", a.versioned(a.svc.ConfirmContent))
 		r.Post("/submit", a.versioned(a.svc.Submit))
@@ -219,6 +221,63 @@ func (a campaignAPI) acceptSuggestion(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := UserFrom(r.Context())
 	c, err := a.svc.AcceptSuggestion(r.Context(), u, id, index, *in.Version)
+	if err != nil {
+		writeServiceError(w, a.log, err)
+		return
+	}
+	a.respond(w, r, http.StatusOK, c.ID)
+}
+
+// editSegment kurali elle yazar (D72). Dogrulama service'te (segment.Parse).
+func (a campaignAPI) editSegment(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		Version *int            `json:"version"`
+		Segment json.RawMessage `json:"segment"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	fields := map[string]string{}
+	if in.Version == nil {
+		fields["version"] = "zorunlu"
+	}
+	if len(in.Segment) == 0 || string(in.Segment) == "null" {
+		fields["segment"] = "zorunlu"
+	}
+	if len(fields) > 0 {
+		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", fields)
+		return
+	}
+	u, _ := UserFrom(r.Context())
+	c, err := a.svc.EditSegment(r.Context(), u, id, *in.Version, in.Segment)
+	if err != nil {
+		writeServiceError(w, a.log, err)
+		return
+	}
+	a.respond(w, r, http.StatusOK, c.ID)
+}
+
+// dismissUnmapped anlasilmayan bir ifadeyi kapatir (D72).
+func (a campaignAPI) dismissUnmapped(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	index, err := strconv.Atoi(chi.URLParam(r, "index"))
+	if err != nil {
+		WriteError(w, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
+		return
+	}
+	var in versionBody
+	if !readVersion(w, r, &in) {
+		return
+	}
+	u, _ := UserFrom(r.Context())
+	c, err := a.svc.DismissUnmapped(r.Context(), u, id, index, *in.Version)
 	if err != nil {
 		writeServiceError(w, a.log, err)
 		return

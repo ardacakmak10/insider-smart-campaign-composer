@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useConfirm, type SummaryRow } from '../../composables/useConfirm'
+import { startSummary } from '../../content/summary'
 import { t } from '../../i18n'
 import { canStop, scheduleBlockReason, startBlockReason } from '../../permissions'
 import type { User } from '../../stores/auth'
@@ -22,28 +24,32 @@ let tick: ReturnType<typeof setInterval> | undefined
 onMounted(() => (tick = setInterval(() => (now.value = new Date()), 30_000)))
 onUnmounted(() => clearInterval(tick))
 const scheduleBlock = computed(() => scheduleBlockReason(scheduleAt.value, now.value))
+const { confirm } = useConfirm()
+const ask = (body: string, confirmLabel: string, summary?: SummaryRow[], title = t('confirm.title')) =>
+  confirm({ title, body, confirmLabel, summary })
 
 const fmt = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-function start() {
-  if (window.confirm(t('send.startConfirm'))) emit('start')
+async function start() {
+  if (await ask(t('send.startConfirm'), t('confirm.start'), startSummary(props.campaign), t('summary.startTitle'))) emit('start')
 }
 
-function schedule() {
-  if (window.confirm(t('send.scheduleConfirm'))) emit('start', new Date(scheduleAt.value).toISOString())
+async function schedule() {
+  const at = new Date(scheduleAt.value).toISOString()
+  if (await ask(t('send.scheduleConfirm'), t('confirm.schedule'), startSummary(props.campaign, at), t('summary.scheduleTitle'))) emit('start', at)
 }
 
-function cancelSchedule() {
-  if (window.confirm(t('send.cancelScheduleConfirm'))) emit('stop')
+async function cancelSchedule() {
+  if (await ask(t('send.cancelScheduleConfirm'), t('confirm.cancelSchedule'))) emit('stop')
 }
 
-function pause() {
-  if (window.confirm(t('send.pauseConfirm'))) emit('pause')
+async function pause() {
+  if (await ask(t('send.pauseConfirm'), t('confirm.pause'))) emit('pause')
 }
 
-function cancel() {
-  if (window.confirm(t('send.cancelConfirm'))) emit('stop')
+async function cancel() {
+  if (await ask(t('send.cancelConfirm'), t('confirm.stop'))) emit('stop')
 }
 </script>
 

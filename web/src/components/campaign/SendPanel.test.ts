@@ -1,8 +1,14 @@
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { autoConfirm } from '../../testing/confirm'
 import tr from '../../i18n/tr.json'
 import type { User } from '../../stores/auth'
 import SendPanel from './SendPanel.vue'
+
+// Varsayilan: onay penceresi evet der; vazgecen testler kendi cevabini verir.
+beforeEach(() => {
+  autoConfirm(vi.fn((_m?: string) => true))
+})
 
 const mehmet: User = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
 const ayse: User = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
@@ -44,7 +50,7 @@ it('says why a past time cannot be scheduled', async () => {
 
 // Review Focus 4.
 it('sends the local time as UTC after confirming', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = panel()
   await w.get('[data-test="schedule-at"]').setValue('2026-12-05T10:00')
   expect(w.find('[data-test="schedule-reason"]').exists()).toBe(false)
@@ -62,7 +68,7 @@ it('shows the scheduled time and lets the owner cancel it', () => {
 
 it('asks to cancel the schedule without warning about sent messages', async () => {
   const confirm = vi.fn((_m?: string) => true)
-  vi.stubGlobal('confirm', confirm)
+  autoConfirm(confirm)
   const w = panel(ayse, { status: 'scheduled', scheduled_at: '2026-12-05T07:00:00Z' })
   await w.get('[data-test="stop"]').trigger('click')
   expect(confirm).toHaveBeenCalledWith(tr.send.cancelScheduleConfirm)
@@ -80,7 +86,7 @@ it('offers only pause while sending', () => {
 
 it('asks before pausing', async () => {
   const confirm = vi.fn((_m?: string) => true)
-  vi.stubGlobal('confirm', confirm)
+  autoConfirm(confirm)
   const w = panel(ayse, { status: 'sending' })
   await w.get('[data-test="pause"]').trigger('click')
   expect(confirm).toHaveBeenCalledWith(tr.send.pauseConfirm)
@@ -99,7 +105,7 @@ it('offers resume and cancel when paused', async () => {
 
 it('asks before cancelling and emits stop', async () => {
   const confirm = vi.fn((_m?: string) => false)
-  vi.stubGlobal('confirm', confirm)
+  autoConfirm(confirm)
   const w = panel(ayse, { status: 'paused' })
   await w.get('[data-test="cancel"]').trigger('click')
   expect(confirm).toHaveBeenCalledWith(tr.send.cancelConfirm)

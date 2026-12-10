@@ -155,3 +155,26 @@ it('emits the toggle and marks the variant that has an error', async () => {
   await w.get('input[data-test="ab-toggle"]').setValue(false)
   expect(w.emitted('update:ab')?.[0]).toEqual([false])
 })
+
+// SMS kodlamasi ve parca sayisi (D74): Turkce harf UCS-2, placeholder en kotu durumda UCS-2.
+it('shows the SMS encoding and parts next to the counter', () => {
+  expect(editor('Merhaba').get('[data-test="sms-parts"]').text()).toBe('GSM-7 \u00b7 1 SMS')
+  expect(editor('\u015f\u015f\u015f').get('[data-test="sms-parts"]').text()).toBe('UCS-2 \u00b7 1 SMS')
+  expect(editor('\u015f'.repeat(71)).get('[data-test="sms-parts"]').text()).toBe('UCS-2 \u00b7 2 SMS')
+  expect(editor('Hi {{first_name}}').get('[data-test="sms-parts"]').text()).toBe('UCS-2 \u00b7 1 SMS')
+})
+
+it('shows no SMS parts on the email tab', () => {
+  const w = mount(ContentEditor, {
+    props: {
+      channels: ['email'],
+      languages: ['tr'],
+      counts: null,
+      values: { 'tr.email_subject': 'a', 'tr.email_body': 'b' },
+      max: { first_name: 18, city: 10 },
+      readonly: false,
+      errors: null,
+    },
+  })
+  expect(w.find('[data-test="sms-parts"]').exists()).toBe(false)
+})

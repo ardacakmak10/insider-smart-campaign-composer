@@ -36,6 +36,13 @@ type NewDelivery struct {
 }
 
 // ApproveInput onay ve satir olusturma icin gerekenlerdir.
+// SMSSummary SMS'in en kotu durumdaki parca sayisi (dil basina, varyantlarin
+// en yuksegi) ve toplam SMS ust siniridir: sum(dildeki SMS alicisi x parca) (D74).
+type SMSSummary struct {
+	PartsByLanguage map[string]int `json:"parts_by_language"`
+	TotalMax        int            `json:"total_max"`
+}
+
 type ApproveInput struct {
 	ID      int64
 	Actor   int64
@@ -52,6 +59,8 @@ type ApproveInput struct {
 	// yalnizca bunlari alir (D67).
 	Languages []string
 	Variants  []string
+	// SMS onay olayina yazilan SMS parca ozetidir (D74); SMS kanali yoksa nil.
+	SMS *SMSSummary
 }
 
 // ErrEmptyAudience secili bir kanalda izinli alici olmadiginda doner.

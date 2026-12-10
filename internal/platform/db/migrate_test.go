@@ -334,3 +334,35 @@ func TestMigration0007_DefaultsVariantA(t *testing.T) {
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM campaign_contents WHERE campaign_id = $1`, id).Scan(&n))
 	assert.Equal(t, 1, n, "down B satirlarini siler")
 }
+
+// D72: kural duzenleme ve anlasilmayan ifadeyi kapatma olaylari 0008'den sonra yazilabilir.
+func TestMigration0008_AllowsSegmentEditEvents(t *testing.T) {
+	ctx := context.Background()
+	url, pool := dbtest.New(t)
+
+	source, err := iofs.New(migrations.FS, ".")
+	require.NoError(t, err)
+	m, err := migrate.NewWithSourceInstance("iofs", source, "pgx5://"+strings.TrimPrefix(url, "postgres://"))
+	require.NoError(t, err)
+	defer m.Close()
+	require.NoError(t, m.Migrate(7))
+
+	var userID, id int64
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO users (email, name, password_hash, roles, created_at)
+		 VALUES ('a@demo', 'A', 'x', '{editor}', '2026-12-03T09:00:00Z') RETURNING id`).Scan(&userID))
+	require.NoError(t, pool.QueryRow(ctx,
+		`INSERT INTO campaigns (created_by, created_at, updated_at, channels, status)
+		 VALUES ($1, '2026-12-03T09:00:00Z', '2026-12-03T09:00:00Z', '{sms}', 'draft') RETURNING id`, userID).Scan(&id))
+	insert := func(typ string) error {
+		_, err := pool.Exec(ctx, `INSERT INTO campaign_events (campaign_id, actor_id, type, payload, created_at)
+			VALUES ($1, $2, $3, '{}', '2026-12-03T09:00:00Z')`, id, userID, typ)
+		return err
+	}
+	require.Error(t, insert("segment_edited"))
+
+	require.NoError(t, m.Migrate(8))
+	require.NoError(t, insert("segment_edited"))
+	require.NoError(t, insert("unmapped_dismissed"))
+	require.Error(t, insert("unknown_event"))
+}
