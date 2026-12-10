@@ -121,3 +121,23 @@ it('shows deliveries with an unknown outcome in their own card', () => {
   expect(card.text()).toContain(tr.dashboard.cards.unknown)
   expect(card.text()).toContain('2')
 })
+
+// Plan 17 final review: teslimi belirsiz satirlar bitis ozetinde ve son hatalarda
+// kendi adiyla gorunur; "kalici hata" denmez (D76).
+it('lists unknown deliveries in the end summary', () => {
+  const w = mountWith(stats({ status: 'completed', ended_at: '2026-12-04T10:01:00Z', unknown: 3 }))
+  expect(w.get('[data-test="summary"]').text()).toContain(`${tr.dashboard.summary.unknown}: 3`)
+})
+
+it('does not call an unknown delivery a permanent error', () => {
+  const w = mountWith(stats({ recent_errors: [{ at: asOf, channel: 'sms', to: '+90***67', code: 'timeout', status: 'unknown', attempts: 3, next_attempt_at: null }] }))
+  const row = w.get('[data-test="error-row"]').text()
+  expect(row).toContain(t('dashboard.unknown', { code: t('dashboard.code.timeout'), attempt: 3 }))
+  expect(row).not.toContain('kal\u0131c\u0131')
+})
+
+it('shows unknown deliveries per variant', () => {
+  const w = mountWith(stats({ by_variant: [{ variant: 'A', sent: 5, failed: 1, queued: 0, unknown: 2 }] }))
+  expect(w.get('[data-test="variant-table"]').text()).toContain(tr.dashboard.variants.unknown)
+  expect(w.get('[data-test="variant-row"]').text()).toContain('2')
+})

@@ -53,6 +53,8 @@ export interface VariantStats {
   failed: number
   // queued henuz sonuclanmamis (bekleyen ya da yolda) satirlardir.
   queued: number
+  // Teslimi belirsiz satirlar (D76); eski sunucu gondermezse yok sayilir.
+  unknown?: number
 }
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'

@@ -52,6 +52,9 @@ function errorText(e: RecentError): string {
       return t('dashboard.inFlight', p)
     case 'cancelled':
       return t('dashboard.cancelled', p)
+    case 'unknown':
+      // Son denemede de zaman asimi: saglayiciya ulasmis olabilir (D76).
+      return t('dashboard.unknown', p)
     default:
       return t('dashboard.failed', p)
   }
@@ -92,6 +95,7 @@ const duration = computed(() => {
       <span>{{ t('dashboard.summary.failed') }}: <b class="tabular-nums">{{ stats.failed }}</b></span>
       <span>{{ t('dashboard.summary.skipped') }}: <b class="tabular-nums">{{ stats.skipped_no_consent }}</b></span>
       <span>{{ t('dashboard.summary.cancelled') }}: <b class="tabular-nums">{{ stats.cancelled }}</b></span>
+      <span v-if="stats.unknown">{{ t('dashboard.summary.unknown') }}: <b class="tabular-nums">{{ stats.unknown }}</b></span>
       <span>{{ t('dashboard.summary.duration') }}: <b data-test="duration" class="tabular-nums">{{ duration }}</b></span>
     </div>
 
@@ -146,6 +150,7 @@ const duration = computed(() => {
             <th class="py-1 text-right font-medium">{{ t('dashboard.variants.sent') }}</th>
             <th class="py-1 text-right font-medium">{{ t('dashboard.variants.failed') }}</th>
             <th class="py-1 text-right font-medium">{{ t('dashboard.variants.queued') }}</th>
+            <th class="py-1 text-right font-medium">{{ t('dashboard.variants.unknown') }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
@@ -154,6 +159,7 @@ const duration = computed(() => {
             <td class="py-1.5 text-right text-emerald-700">{{ v.sent }}</td>
             <td class="py-1.5 text-right text-rose-700">{{ v.failed }}</td>
             <td class="py-1.5 text-right">{{ v.queued }}</td>
+            <td class="py-1.5 text-right text-amber-700">{{ v.unknown ?? 0 }}</td>
           </tr>
         </tbody>
       </table>

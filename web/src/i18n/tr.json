@@ -79,7 +79,6 @@
     "title": "Gönderim",
     "ready": "Kampanya onaylandı; gönderim başlatılmayı bekliyor.",
     "start": "Gönderimi başlat",
-    "startConfirm": "Gönderim başlasın mı? Mesajlar izinli alıcılara hemen gitmeye başlar.",
     "sending": "Gönderim sürüyor",
     "pause": "Duraklat",
     "pauseConfirm": "Gönderim duraklatılsın mı? Yoldaki birkaç mesaj yine de gidebilir.",
@@ -92,7 +91,6 @@
     "startNow": "Şimdi başlat",
     "schedule": "Zamanla",
     "scheduleAt": "Gönderim saati",
-    "scheduleConfirm": "Gönderim seçilen saatte kendiliğinden başlasın mı?",
     "scheduled": "Zamanlandı: {at}",
     "cancelScheduleConfirm": "Zamanlama iptal edilsin mi? Henüz hiçbir mesaj gönderilmedi; iptal edilen kampanya yeniden zamanlanamaz."
   },
@@ -135,7 +133,8 @@
       "failed": "Başarısız",
       "skipped": "İzin yok",
       "cancelled": "İptal",
-      "duration": "Toplam süre"
+      "duration": "Toplam süre",
+      "unknown": "Teslimi belirsiz"
     },
     "variants": {
       "title": "Varyantlar",
@@ -143,8 +142,10 @@
       "sent": "Gönderildi",
       "failed": "Başarısız",
       "queued": "Bekliyor",
-      "noWinner": "Kazanan seçimi yok: sağlayıcı açılma/tıklama verisi vermiyor."
-    }
+      "noWinner": "Kazanan seçimi yok: sağlayıcı açılma/tıklama verisi vermiyor.",
+      "unknown": "Belirsiz"
+    },
+    "unknown": "{code} · {attempt}. denemede de cevap gelmedi; teslimi belirsiz"
   },
   "status": {
     "draft": "Taslak",

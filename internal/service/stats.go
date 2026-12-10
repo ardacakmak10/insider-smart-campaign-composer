@@ -49,7 +49,7 @@ func (s *StatsService) Get(ctx context.Context, id int64) (domain.CampaignStats,
 		for _, v := range c.Variants() {
 			n := st.ByVariant[v]
 			out.ByVariant = append(out.ByVariant, domain.VariantStats{Variant: v, Sent: n["sent"], Failed: n["failed"],
-				Queued: n["pending"] + n["in_flight"]})
+				Queued: n["pending"] + n["in_flight"], Unknown: n["unknown"]})
 		}
 	}
 	if out.EndedAt == nil {

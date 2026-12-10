@@ -33,6 +33,8 @@ type VariantStats struct {
 	Sent    int    `json:"sent"`
 	Failed  int    `json:"failed"`
 	Queued  int    `json:"queued"`
+	// Unknown teslimi belirsiz satirlardir (D76).
+	Unknown int `json:"unknown"`
 }
 
 // ChannelStats bir kanalin son 60 sn'lik gonderimi ve 429 durumudur.
