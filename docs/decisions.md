@@ -1137,16 +1137,24 @@ mock-provider (healthz) → worker
 - **Migration'lar:** 10 SQL dosyası birebir aynı şemayı kuran 10 GORM Migrator adımına çevrildi
   (`migrations/000N_ad.go`, `upN`/`downN`); çalıştırıcı `internal/platform/db`'dedir ve sürümü
   `schema_migrations`'ta tutar (eski kurulumlar olduğu gibi benimsenir). Golden şema dökümü
-  değişmedi. "Uygulanmış migration düzenlenmez" kuralı ve guard'ı geçiş süresince kaldırıldı;
-  geçiş bitince geri eklenecek.
+  değişmedi. "Uygulanmış migration düzenlenmez" kuralı geçiş süresince kaldırıldı ve geçişin
+  sonunda yeni yola göre geri geldi: `guard-files.sh` commit'lenmiş `migrations/000N_*.go`
+  adımının düzenlenmesini engeller, `TestAppliedMigrationsAreNotEdited` adımların SHA-256
+  özetini sabitler.
 - **HTTP:** API, worker'ın ops uçları ve mock sağlayıcı Fiber v3 uygulamasıdır; `net/http`
-  sunucusu, `ServeMux` ve chi kalmadı. URL'ler, JSON gövdeleri, durum kodları ve tek hata formatı
+  sunucusu, `ServeMux` ve chi kalmadı. Tek istisna `/metrics`: Prometheus'un `promhttp`
+  handler'ı Fiber'in `adaptor`'üyle Fiber içinde sunulur (ayrı sunucu değildir). URL'ler, JSON gövdeleri, durum kodları ve tek hata formatı
   aynı.
 - **Bilinçli davranış farkları:**
   - 1 MB'ı aşan gövde artık api'de `413 payload_too_large` olarak tek hata formatında döner.
-  - fasthttp istemcinin gittiğini haber vermez: bir SSE akışı kopan istemciyi bir sonraki
-    yazımında (en geç bir heartbeat, 15 sn) fark eder ve kapanır; kapanışı loga yazar.
-    Kapanışta açık akışlar beklenmez.
+  - fasthttp istemcinin gittiğini haber vermez ve Fiber'in `c.Context()`'i kendiliğinden iptal
+    olmaz. Bir SSE akışı kopan istemciyi bir sonraki yazımında (en geç bir heartbeat, 15 sn) fark
+    eder ve kapanır; kapanışı loga yazar. SSE olmayan bir istek (ör. segment üretimi) istemci
+    gidince durmaz, LLM çağrısı `LLM_TIMEOUT`'a kadar sürebilir ve sonucu yazılır.
+  - Kapanışta `/api` isteklerinin context'i iptal edilir (`shutdownContext`): süren LLM
+    çağrıları, içerik akışı ve canlı özet akışı beklenmeden biter.
+  - fasthttp başlıkları ilk gövde parçasıyla gönderir; SSE akışı açılınca bir `: open` yorumu
+    yazar ki istemci akışın açıldığını ilk LLM parçasını beklemeden görsün.
   - Oturum çerezi `Max-Age=0` yerine geçmiş `Expires` ile silinir (fasthttp sıfır `Max-Age`
     yazmaz).
   - Mock sağlayıcıda kayıp mesaj beklemesi istemci gidince değil, kapanışta kesilir.

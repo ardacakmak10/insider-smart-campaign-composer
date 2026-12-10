@@ -251,7 +251,7 @@ func TestStreamSSE_PanicIsLoggedAndStreamCloses(t *testing.T) {
 	rec := do(t, app, httptest.NewRequest(http.MethodGet, "/x", nil))
 
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "event: x\ndata: 1\n\n", rec.Body.String(), "akisa hata govdesi eklenmemeli")
+	assert.Equal(t, ": open\n\nevent: x\ndata: 1\n\n", rec.Body.String(), "akisa hata govdesi eklenmemeli")
 	assert.Contains(t, logs.String(), "akis ortasinda")
 	assert.Contains(t, logs.String(), `"stack"`)
 }

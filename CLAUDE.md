@@ -54,8 +54,8 @@ CI (`.github/workflows/test.yml`) lint, test, smoke ve e2e'yi ayrı job'larda ko
 - Hiçbir SQL `now()` kullanmaz; zaman parametre olarak geçilir (D27).
 - LLM çıktısı asla SQL olarak çalıştırılmaz: LLM yalnızca segment DSL'i üretir, SQL'i doğrulanmış
   DSL'den derleyici üretir.
-- Migration'lar `migrations/` altında numaralı GORM Migrator adımlarıdır (`000N_ad.go`, `upN`/`downN`). "Uygulanmış migration düzenlenmez"
-  kuralı plan 20 (Fiber + GORM geçişi) boyunca kaldırıldı; geçiş bitince geri eklenecek.
+- Migration'lar `migrations/` altında numaralı GORM Migrator adımlarıdır (`000N_ad.go`,
+  `upN`/`downN`). Yalnızca eklenir; uygulanmış bir adım düzenlenmez.
 
 ## Frontend
 
@@ -123,7 +123,7 @@ testler:
 
 - `guard-bash.sh` (PreToolUse, Bash): `.env` erişimi, yıkıcı git, `gh pr merge` ve üretilen
   klasörler dışında `rm -rf` engellenir (çıkış 2). Engellenirse kullanıcıya sor.
-- `guard-files.sh` (PreToolUse, Edit/Write): `.env` düzenlenmez (migration koruması plan 20 boyunca kaldırıldı).
+- `guard-files.sh` (PreToolUse, Edit/Write): `.env` ve commit'lenmiş migration adımı düzenlenmez.
 - `go-format.sh` (PostToolUse): `.go` düzenlenince `gofmt -w` ve o paketin `go vet`'i.
 - `web-check.sh` (PostToolUse): `web/` altında `.vue/.ts/.js` düzenlenince o dosyaya ESLint ve
   projeye `vue-tsc`.
@@ -141,7 +141,7 @@ arkasına bunlardan birini koy.
 | SQL yalnızca repository'de | `TestSQLOnlyInRepositoryLayer` (`internal/repocheck`) |
 | SQL'de `now()` yok | `TestSQL_DoesNotUseDatabaseClock` (`internal/repository`) |
 | İş kodunda `time.Now` yok | `golangci-lint` `forbidigo` (`.golangci.yml`) |
-| Migration'lar çift ve ardışık | `TestMigrationsArePairedAndSequential` |
+| Uygulanmış migration düzenlenmez | `guard-files.sh`, `TestAppliedMigrationsAreNotEdited`, `TestMigrationsArePairedAndSequential` |
 | Prompt değişince sürüm artar | `TestPrompts_DoNotChangeWithoutVersionBump` (`internal/llm`) |
 | Component/view API'yi doğrudan çağırmaz | ESLint `no-restricted-imports` / `no-restricted-globals` (`web/eslint.config.js`) |
 | Bağımlılık onaysız eklenmez | `TestDependenciesAreApproved` ve `permissions.ask` (`go.mod`, `web/package.json`, `npm install`, `go get`) |

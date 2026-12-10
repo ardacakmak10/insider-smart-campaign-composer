@@ -14,14 +14,17 @@ Adımlar `migrations.All()`'da sıralanır; `scc migrate` bunları `internal/pla
 veritabanı binary'deki son sürümün gerisindeyse `readyz`'de hazır değildir
 (`internal/service/readiness.go`). AutoMigrate kullanılmaz.
 
-"Uygulanmış migration düzenlenmez" kuralı plan 20 boyunca kaldırıldı; geri eklenince bu
-skill'e yazılacak. O zamana kadar da eski adımları değiştirmek yerine yeni adım ekle.
+Uygulanmış bir adım düzenlenmez: kurulu veritabanları değişikliği hiç görmez. Her değişiklik
+yeni bir adımdır. Commit'lenmiş adımı düzenlemeyi `guard-files.sh` engeller; özetleri
+`internal/repocheck/testdata/migrations.sha256`'da sabittir ve yeni adımın satırı oraya eklenir
+(`TestAppliedMigrationsAreNotEdited` eksik satırı yazdırır).
 
 ## Kurallar ve onları zorlayan yer
 
 | Kural | Zorlayan |
 |---|---|
 | Her numaranın dosyası var, numaralar ardışık, dosya `upN` ve `downN`'i tanımlar | `TestMigrationsArePairedAndSequential` (`internal/repocheck`), `TestMigrations_StepsAreSequentialWithUpAndDown` |
+| Uygulanmış adım düzenlenmez | `guard-files.sh`, `TestAppliedMigrationsAreNotEdited` (`internal/repocheck/testdata/migrations.sha256`) |
 | Kurulan şema golden dökümle birebir aynı | `TestSchema_MatchesGolden` (`internal/platform/db/testdata/schema.golden`) |
 | Up -> down -> up temiz çalışır ve aynı şemayı kurar | `TestMigrations_UpDownUp` |
 | Şemada ve adımlarda `now()` yok; zaman parametreyle gelir (D27) | `TestSQL_DoesNotUseDatabaseClock` |

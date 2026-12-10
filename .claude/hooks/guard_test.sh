@@ -59,7 +59,8 @@ bash_case 2 'make down; rm -rf ../dist'
 
 file_case 2 "$PROJECT/.env"
 file_case 0 "$PROJECT/.env.example"
-file_case 0 "$PROJECT/migrations/0001_identity.go"
+file_case 2 "$PROJECT/migrations/0001_identity.go"
+file_case 0 "$PROJECT/migrations/9999_new.go"
 file_case 0 "$PROJECT/internal/service/campaigns.go"
 
 [ $failed -eq 0 ] && echo "ok    hook guard testleri"

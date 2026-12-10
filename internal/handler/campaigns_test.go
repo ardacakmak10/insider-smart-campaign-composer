@@ -193,7 +193,8 @@ type sseEvent struct {
 	Data  map[string]any
 }
 
-// parseSSE reads every event of a text/event-stream body; comments are counted.
+// parseSSE reads every event of a text/event-stream body; heartbeat comments
+// (": ping") are counted, the opening comment is not.
 func parseSSE(t *testing.T, r io.Reader) ([]sseEvent, int) {
 	t.Helper()
 	var out []sseEvent
@@ -203,8 +204,9 @@ func parseSSE(t *testing.T, r io.Reader) ([]sseEvent, int) {
 	for sc.Scan() {
 		line := sc.Text()
 		switch {
-		case strings.HasPrefix(line, ":"):
+		case line == ": ping":
 			pings++
+		case strings.HasPrefix(line, ":"):
 		case strings.HasPrefix(line, "event: "):
 			cur.Event = strings.TrimPrefix(line, "event: ")
 		case strings.HasPrefix(line, "data: "):
@@ -449,4 +451,67 @@ func TestTRJSONHasEveryEventType(t *testing.T) {
 	for _, typ := range domain.EventTypes() {
 		assert.NotEmpty(t, tr.Events.Types[typ], typ)
 	}
+}
+
+// blockSegment blocks the segment call until its context ends.
+type blockSegment struct {
+	llm.Client
+	started chan struct{}
+}
+
+func (b blockSegment) GenerateSegment(ctx context.Context, _ llm.SegmentRequest) (llm.Response, error) {
+	close(b.started)
+	<-ctx.Done()
+	return llm.Response{}, ctx.Err()
+}
+
+// Fiber (fasthttp) istegin context'ini kendisi iptal etmez; kapanista suren
+// LLM cagrilari durmalidir, yoksa kapanis LLM_TIMEOUT kadar bekler.
+func TestShutdown_CancelsInFlightRequest(t *testing.T) {
+	done := make(chan struct{})
+	block := blockSegment{Client: fake.Demo(0), started: make(chan struct{})}
+	a := newAppWith(t, block, func(d *handler.Deps) { d.Shutdown = done })
+	c := login(t, a.h, "ayse@demo")
+	cj := decodeCampaign(t, a.call(t, c, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms"}, "brief": demoBriefText(t, "normal")}))
+
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		a.call(t, c, http.MethodPost, fmt.Sprintf("/campaigns/%d/segment", cj.ID), map[string]int{"version": cj.Version})
+	}()
+	<-block.started
+	close(done)
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the request kept running after shutdown began")
+	}
+}
+
+// Icerik akisi da kapanista biter (canli ozet akisi gibi).
+func TestContentSSE_EndsOnShutdown(t *testing.T) {
+	done := make(chan struct{})
+	a := newAppWith(t, blockAfterFirst{fake.Demo(0)}, func(d *handler.Deps) { d.SSEHeartbeat, d.Shutdown = time.Hour, done })
+	c := login(t, a.h, "ayse@demo")
+	cj := a.draftWithSegment(t, c, demoBriefText(t, "normal"), "sms")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", startServer(t, a.h)+fmt.Sprintf("/api/campaigns/%d/content", cj.ID),
+		strings.NewReader(fmt.Sprintf(`{"version":%d}`, cj.Version)))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(c)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	r := bufio.NewReader(res.Body)
+	_, err = r.ReadString('\n')
+	require.NoError(t, err)
+
+	close(done)
+	start := time.Now()
+	_, err = io.ReadAll(r)
+	require.NoError(t, err, "the stream ends cleanly, not by the client timeout")
+	assert.Less(t, time.Since(start), 2*time.Second)
 }

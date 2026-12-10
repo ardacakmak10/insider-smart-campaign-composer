@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -65,7 +66,7 @@ func NewRouter(d Deps) *fiber.App {
 
 	// Recover, AccessLog'un icinde de calisir: panik olan istek de 500
 	// statusuyle access loga duser. Distaki Recover /api disini korur.
-	api := app.Group("/api", AccessLog(d.Logger), Recover(d.Logger), RequireJSON)
+	api := app.Group("/api", AccessLog(d.Logger), Recover(d.Logger), shutdownContext(d.Shutdown), RequireJSON)
 	api.Get("/config", getConfig(d.Config))
 	api.Post("/auth/login", login(d.Auth, d.SessionTTL, d.CookieSecure, d.Logger))
 
@@ -88,4 +89,22 @@ func NewOpsRouter(ready service.ReadinessChecker, reg *prometheus.Registry, log 
 	app.Get("/readyz", readyz(ready))
 	app.Get("/metrics", metricsHandler(reg))
 	return app
+}
+
+// shutdownContext istegin context'ini kapanista iptal edilen bir context yapar.
+// Fiber (fasthttp) istemci gidince context'i iptal etmez; c.Context() varsayilan
+// olarak context.Background()'dir. Boylece en azindan kapanista suren LLM
+// cagrilari ve icerik akislari durur, kapanis LLM_TIMEOUT kadar beklemez.
+// Istemcinin gitmesi yalniz akislarda, bir sonraki yazimda fark edilir (D81).
+func shutdownContext(done <-chan struct{}) fiber.Handler {
+	ctx := context.Background()
+	if done != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		go func() { <-done; cancel() }()
+	}
+	return func(c fiber.Ctx) error {
+		c.SetContext(ctx)
+		return c.Next()
+	}
 }

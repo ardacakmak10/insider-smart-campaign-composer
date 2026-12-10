@@ -82,6 +82,9 @@ func (s *sseWriter) heartbeat(ctx context.Context, every time.Duration) (stop fu
 // da run donunce iptal edilir. Akistaki panik loglanir ve akis kapanir; hata
 // govdesi eklenmez ve surec dusmez.
 func streamSSE(c fiber.Ctx, log *slog.Logger, heartbeat time.Duration, run func(ctx context.Context, s *sseWriter)) error {
+	// base handler'dan sonra da gecerlidir: istege degil kapanisa baglidir
+	// (shutdownContext); fiber.Ctx ise handler donunce yeniden kullanilir.
+	base := c.Context()
 	c.Set(fiber.HeaderContentType, "text/event-stream")
 	c.Set(fiber.HeaderCacheControl, "no-cache")
 	c.Set("X-Accel-Buffering", "no")
@@ -90,7 +93,7 @@ func streamSSE(c fiber.Ctx, log *slog.Logger, heartbeat time.Duration, run func(
 		// Kapanis satiri: istemci gidince ya da kapanista akisin gercekten
 		// bittigi buradan gorulur (yol kisisel veri tasimaz, D47).
 		defer log.Info("sse akisi kapandi", "path", path, "request_id", requestID)
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(base)
 		defer cancel()
 		s := &sseWriter{w: w, cancel: cancel}
 		defer func() {
@@ -99,8 +102,10 @@ func streamSSE(c fiber.Ctx, log *slog.Logger, heartbeat time.Duration, run func(
 					"stack", string(debug.Stack()))
 			}
 		}()
-		// Basliklar ilk flush ile gider: istemci akisin acildigini hemen gorur.
-		if s.write("") != nil {
+		// fasthttp basliklari ilk govde parcasiyla gonderir; bos flush yetmez.
+		// Bir yorum satiri istemciye akisin acildigini hemen gosterir (SSE
+		// istemcileri yorumlari atlar).
+		if s.write(": open\n\n") != nil {
 			return
 		}
 		stop := s.heartbeat(ctx, heartbeat)
