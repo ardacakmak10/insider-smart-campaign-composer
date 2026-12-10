@@ -23,8 +23,8 @@ async function setup(path: string, responses: Response[]) {
   const pinia = createPinia()
   setActivePinia(pinia)
   useConfigStore().demoAccounts = [
-    { email: 'ayse@demo', name: 'Ayse Yilmaz', roles: ['editor'], purpose: 'Editor hesabi' },
-    { email: 'mehmet@demo', name: 'Mehmet Kaya', roles: ['approver'], purpose: 'Approver hesabi' },
+    { email: 'ayse@demo', name: 'Ayse Yilmaz', purpose: 'Editor hesabi' },
+    { email: 'mehmet@demo', name: 'Mehmet Kaya', purpose: 'Approver hesabi' },
   ]
   const router = createAppRouter(createMemoryHistory())
   await router.push(path)
@@ -55,7 +55,7 @@ it('shows the Turkish message for invalid_credentials', async () => {
 })
 
 it('goes to the redirect target after login', async () => {
-  const ok = json(200, { user: { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] } })
+  const ok = json(200, { user: { id: 1, email: 'ayse@demo', name: 'Ayse' } })
   const { wrapper, router } = await setup('/login?redirect=%2F%3Fsekme%3Dtaslak', [ok])
   await wrapper.get('input[type="email"]').setValue('ayse@demo')
   await wrapper.get('input[type="password"]').setValue('demo1234')
@@ -66,7 +66,7 @@ it('goes to the redirect target after login', async () => {
 })
 
 it('ignores an external redirect target after login', async () => {
-  const ok = json(200, { user: { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] } })
+  const ok = json(200, { user: { id: 1, email: 'ayse@demo', name: 'Ayse' } })
   const { wrapper, router } = await setup('/login?redirect=%2F%2Fevil.example', [ok])
   await wrapper.get('input[type="email"]').setValue('ayse@demo')
   await wrapper.get('input[type="password"]').setValue('demo1234')

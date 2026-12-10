@@ -50,7 +50,13 @@ func TestMigrationStatus_FreshDBIsBehind(t *testing.T) {
 func TestUsersRolesCheck_RejectsUnknownRole(t *testing.T) {
 	ctx := context.Background()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	// Rol kolonu 0010'da kalkti (D79); kisit 0009'a kadarki semada test edilir.
+	source, err := iofs.New(migrations.FS, ".")
+	require.NoError(t, err)
+	m, err := migrate.NewWithSourceInstance("iofs", source, "pgx5://"+strings.TrimPrefix(url, "postgres://"))
+	require.NoError(t, err)
+	defer m.Close()
+	require.NoError(t, m.Migrate(9))
 
 	insert := func(email, roles string) error {
 		_, err := pool.Exec(ctx,
@@ -72,8 +78,8 @@ func TestUsersEmail_IsUniqueAndLowercase(t *testing.T) {
 
 	insert := func(email string) error {
 		_, err := pool.Exec(ctx,
-			`INSERT INTO users (email, name, password_hash, roles, created_at)
-			 VALUES ($1, 'Test', 'x', '{editor}', '2026-12-03T09:00:00Z')`, email)
+			`INSERT INTO users (email, name, password_hash, created_at)
+			 VALUES ($1, 'Test', 'x', '2026-12-03T09:00:00Z')`, email)
 		return err
 	}
 
@@ -89,8 +95,8 @@ func TestUsersPasswordHash_RejectsEmpty(t *testing.T) {
 	require.NoError(t, db.MigrateUp(url, migrations.FS))
 
 	_, err := pool.Exec(ctx,
-		`INSERT INTO users (email, name, password_hash, roles, created_at)
-		 VALUES ('a@demo', 'Test', '', '{editor}', '2026-12-03T09:00:00Z')`)
+		`INSERT INTO users (email, name, password_hash, created_at)
+		 VALUES ('a@demo', 'Test', '', '2026-12-03T09:00:00Z')`)
 	assert.Error(t, err, "bos sifre ozeti reddedilmeli")
 }
 
@@ -180,8 +186,8 @@ func TestMigrations_CampaignTables(t *testing.T) {
 
 	var userID int64
 	require.NoError(t, pool.QueryRow(ctx,
-		`INSERT INTO users (email, name, password_hash, roles, created_at)
-		 VALUES ('a@demo', 'A', 'x', '{editor}', '2026-12-03T09:00:00Z') RETURNING id`).Scan(&userID))
+		`INSERT INTO users (email, name, password_hash, created_at)
+		 VALUES ('a@demo', 'A', 'x', '2026-12-03T09:00:00Z') RETURNING id`).Scan(&userID))
 
 	insert := func(status, channels string) error {
 		_, err := pool.Exec(ctx,
@@ -365,4 +371,30 @@ func TestMigration0008_AllowsSegmentEditEvents(t *testing.T) {
 	require.NoError(t, insert("segment_edited"))
 	require.NoError(t, insert("unmapped_dismissed"))
 	require.Error(t, insert("unknown_event"))
+}
+
+// D79: rol kolonu kalkar; kullanici e-posta, ad ve sifreyle yazilir. Geri alinca
+// herkes editor+approver olur (tek hesapli demoda esdeger).
+func TestMigration0010_DropsRoles(t *testing.T) {
+	ctx := context.Background()
+	url, pool := dbtest.New(t)
+	source, err := iofs.New(migrations.FS, ".")
+	require.NoError(t, err)
+	m, err := migrate.NewWithSourceInstance("iofs", source, "pgx5://"+strings.TrimPrefix(url, "postgres://"))
+	require.NoError(t, err)
+	defer m.Close()
+	require.NoError(t, m.Migrate(10))
+
+	_, err = pool.Exec(ctx, `INSERT INTO users (email, name, password_hash, created_at)
+		VALUES ('a@demo', 'A', 'x', '2026-12-03T09:00:00Z')`)
+	require.NoError(t, err)
+	var n int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
+		WHERE table_name = 'users' AND column_name = 'roles'`).Scan(&n))
+	assert.Zero(t, n)
+
+	require.NoError(t, m.Migrate(9))
+	var roles []string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT roles FROM users WHERE email = 'a@demo'`).Scan(&roles))
+	assert.Equal(t, []string{"editor", "approver"}, roles)
 }

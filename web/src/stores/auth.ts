@@ -2,13 +2,11 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ApiError, apiFetch } from '../api/client'
 
-export type Role = 'editor' | 'approver'
 
 export interface User {
   id: number
   email: string
   name: string
-  roles: Role[]
 }
 
 // useAuthStore, oturumdaki kullaniciyi tutar. Oturum token'i HttpOnly cookie'dedir;

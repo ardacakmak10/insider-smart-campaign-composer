@@ -24,7 +24,7 @@ it('redirects anonymous user to /login with redirect param', async () => {
 
 it('lets a logged-in user through and sends them away from /login', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
-    json(200, { user: { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] } })))
+    json(200, { user: { id: 1, email: 'ayse@demo', name: 'Ayse' } })))
   const router = createAppRouter(createMemoryHistory())
 
   await router.push('/')
@@ -51,7 +51,7 @@ it('ignores external redirect targets after login', () => {
 // Final review Important 3: onay penceresi sayfa degisince vazgecilmis sayilir;
 // X'in penceresi Y kampanyasina uygulanamaz (D73).
 it('cancels an open confirm dialog when the route changes', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { user: { id: 1, email: 'ayse@demo', name: 'A', roles: ['editor'] } })))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { user: { id: 1, email: 'ayse@demo', name: 'A' } })))
   const router = createAppRouter(createMemoryHistory())
   await router.push('/campaigns/5')
   const p = useConfirm().confirm({ title: 'T', confirmLabel: 'OK' })

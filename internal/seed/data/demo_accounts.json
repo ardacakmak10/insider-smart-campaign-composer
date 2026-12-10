@@ -2,7 +2,6 @@
   {
     "email": "ayse@demo",
     "name": "Ayşe Yılmaz",
-    "roles": ["editor", "approver"],
     "purpose": "Kampanyayı oluşturur, onaylar ve gönderimi başlatır."
   }
 ]

@@ -81,28 +81,21 @@ func randomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
-// AddUsers, seed'deki tek demo hesabina ek olarak rol testleri icin can@demo
-// (editor), mehmet@demo (approver) ve zeynep@demo (editor+approver) hesaplarini
-// verilen sifreyle ekler (D64).
+// AddUsers, seed'deki tek demo hesabina ek olarak sahiplik testleri icin can@demo,
+// mehmet@demo ve zeynep@demo hesaplarini verilen sifreyle ekler. Rol yoktur (D79):
+// bu hesaplar baskasinin kampanyasini goruntuler ama duzenleyemez ve karar veremez.
 func AddUsers(t *testing.T, pool *pgxpool.Pool, password string) {
 	t.Helper()
 	hash, err := auth.HashPassword(password)
 	if err != nil {
 		t.Fatalf("dbtest: sifre hash'lenemedi: %v", err)
 	}
-	users := []struct {
-		email string
-		roles []string
-	}{
-		{"can@demo", []string{"editor"}},
-		{"mehmet@demo", []string{"approver"}},
-		{"zeynep@demo", []string{"editor", "approver"}},
-	}
+	users := []string{"can@demo", "mehmet@demo", "zeynep@demo"}
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, u := range users {
+	for _, email := range users {
 		if _, err := pool.Exec(context.Background(),
-			`INSERT INTO users (email, name, password_hash, roles, created_at) VALUES ($1, $2, $3, $4, $5)`,
-			u.email, u.email, hash, u.roles, at); err != nil {
+			`INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4)`,
+			email, email, hash, at); err != nil {
 			t.Fatalf("dbtest: kullanici eklenemedi: %v", err)
 		}
 	}

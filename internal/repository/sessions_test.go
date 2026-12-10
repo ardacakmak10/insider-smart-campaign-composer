@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 )
 
@@ -17,7 +16,7 @@ func hash(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
 
 func TestSessionStore_UserByTokenHonorsExpiry(t *testing.T) {
 	pool := migratedDB(t)
-	uid := insertUser(t, pool, "ayse@demo", domain.RoleEditor)
+	uid := insertUser(t, pool, "ayse@demo")
 	s := repository.NewSessionStore(pool)
 	ctx := context.Background()
 	require.NoError(t, s.Create(ctx, uid, hash(1), t0.Add(time.Hour), t0))
@@ -25,7 +24,6 @@ func TestSessionStore_UserByTokenHonorsExpiry(t *testing.T) {
 	u, err := s.UserByToken(ctx, hash(1), t0)
 	require.NoError(t, err)
 	assert.Equal(t, uid, u.ID)
-	assert.Equal(t, []string{"editor"}, u.Roles)
 
 	_, err = s.UserByToken(ctx, hash(1), t0.Add(2*time.Hour))
 	assert.ErrorIs(t, err, repository.ErrNotFound, "suresi dolmus oturum bulunmamali")
@@ -36,7 +34,7 @@ func TestSessionStore_UserByTokenHonorsExpiry(t *testing.T) {
 
 func TestSessionStore_DeleteRemovesOnlyThatSession(t *testing.T) {
 	pool := migratedDB(t)
-	uid := insertUser(t, pool, "ayse@demo", domain.RoleEditor)
+	uid := insertUser(t, pool, "ayse@demo")
 	s := repository.NewSessionStore(pool)
 	ctx := context.Background()
 	require.NoError(t, s.Create(ctx, uid, hash(1), t0.Add(time.Hour), t0))
@@ -52,7 +50,7 @@ func TestSessionStore_DeleteRemovesOnlyThatSession(t *testing.T) {
 
 func TestSessionStore_DeleteExpiredKeepsLiveSession(t *testing.T) {
 	pool := migratedDB(t)
-	uid := insertUser(t, pool, "ayse@demo", domain.RoleEditor)
+	uid := insertUser(t, pool, "ayse@demo")
 	s := repository.NewSessionStore(pool)
 	ctx := context.Background()
 	require.NoError(t, s.Create(ctx, uid, hash(1), t0.Add(time.Hour), t0))

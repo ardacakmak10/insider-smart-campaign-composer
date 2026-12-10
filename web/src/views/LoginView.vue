@@ -79,7 +79,6 @@ async function submit() {
           >
             <span class="flex items-baseline justify-between gap-2">
               <strong class="font-medium text-slate-900">{{ a.name }}</strong>
-              <span class="text-xs text-slate-500">{{ a.roles.map((r) => t(`roles.${r}`)).join(', ') }}</span>
             </span>
             <span class="text-slate-600">{{ a.email }}</span>
             <span class="text-slate-500">{{ a.purpose }}</span>

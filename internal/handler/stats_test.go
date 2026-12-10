@@ -33,9 +33,9 @@ type statsJSON struct {
 
 func TestStatsHandler_OKAnd404(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	ayse, mehmet, can := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo"), login(t, a.h, "can@demo")
-	cj := a.approvedVia(t, ayse, mehmet)
-	require.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	ayse, can := login(t, a.h, "ayse@demo"), login(t, a.h, "can@demo")
+	cj := a.approvedVia(t, ayse)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 
 	rec := a.call(t, can, http.MethodGet, path(cj.ID, "/stats"), nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -93,9 +93,9 @@ func nextEvent(t *testing.T, r *bufio.Reader) sseEvent {
 
 func (a *app) startedVia(t *testing.T) (campaignJSON, *http.Cookie) {
 	t.Helper()
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
-	cj := a.approvedVia(t, ayse, mehmet)
-	require.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	return cj, ayse
 }
 
@@ -191,9 +191,9 @@ func TestStatsStream_NotFoundIsJSON(t *testing.T) {
 // Review Focus 5: a scheduled campaign's stream keeps asking, so the page sees it start.
 func TestStatsStream_ScheduledKeepsPolling(t *testing.T) {
 	a := streamApp(t, 20*time.Millisecond, time.Hour)
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
-	cj := a.approvedVia(t, ayse, mehmet)
-	rec := a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": handlerT0.Add(time.Hour).Format(time.RFC3339)})
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse)
+	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": handlerT0.Add(time.Hour).Format(time.RFC3339)})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	srv := httptest.NewServer(a.h)
 	t.Cleanup(srv.Close)
@@ -209,7 +209,7 @@ func TestStatsStream_ScheduledKeepsPolling(t *testing.T) {
 func TestStatsStream_PausedKeepsPolling(t *testing.T) {
 	a := streamApp(t, 20*time.Millisecond, time.Hour)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil).Code)
 	srv := httptest.NewServer(a.h)
@@ -228,8 +228,8 @@ func TestStatsStream_EndsOnShutdown(t *testing.T) {
 	a := newAppWith(t, fake.Demo(0), func(d *handler.Deps) {
 		d.StatsInterval, d.SSEHeartbeat, d.Shutdown = time.Hour, time.Hour, done
 	})
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
-	cj := a.approvedVia(t, ayse, mehmet)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse)
 	srv := httptest.NewServer(a.h)
 	t.Cleanup(srv.Close)
 

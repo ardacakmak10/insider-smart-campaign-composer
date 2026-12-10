@@ -48,7 +48,7 @@ type SeedTx interface {
 	HasUsers(ctx context.Context) (bool, error)
 	// Reset, kullanicilari, musterileri ve onlara bagli her seyi siler.
 	Reset(ctx context.Context) error
-	InsertUser(ctx context.Context, email, name, hash string, roles []string, createdAt time.Time) error
+	InsertUser(ctx context.Context, email, name, hash string, createdAt time.Time) error
 	// CopyCustomers, musterileri toplu yazar ve id sequence'ini en buyuk id'ye ilerletir.
 	CopyCustomers(ctx context.Context, cs []SeedCustomer) error
 	CopyEvents(ctx context.Context, es []SeedEvent) error
@@ -86,10 +86,10 @@ func (s seedTx) Reset(ctx context.Context) error {
 	return err
 }
 
-func (s seedTx) InsertUser(ctx context.Context, email, name, hash string, roles []string, createdAt time.Time) error {
+func (s seedTx) InsertUser(ctx context.Context, email, name, hash string, createdAt time.Time) error {
 	_, err := s.tx.Exec(ctx,
-		`INSERT INTO users (email, name, password_hash, roles, created_at) VALUES ($1, $2, $3, $4, $5)`,
-		email, name, hash, roles, createdAt)
+		`INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4)`,
+		email, name, hash, createdAt)
 	return err
 }
 

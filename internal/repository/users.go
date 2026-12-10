@@ -24,8 +24,8 @@ func (s *userStore) ByEmail(ctx context.Context, email string) (domain.User, str
 	var u domain.User
 	var hash string
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, email, name, roles, password_hash FROM users WHERE email = $1`, email).
-		Scan(&u.ID, &u.Email, &u.Name, &u.Roles, &hash)
+		`SELECT id, email, name, password_hash FROM users WHERE email = $1`, email).
+		Scan(&u.ID, &u.Email, &u.Name, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.User{}, "", ErrNotFound
 	}
@@ -35,8 +35,8 @@ func (s *userStore) ByEmail(ctx context.Context, email string) (domain.User, str
 func (s *userStore) ByID(ctx context.Context, id int64) (domain.User, error) {
 	var u domain.User
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, email, name, roles FROM users WHERE id = $1`, id).
-		Scan(&u.ID, &u.Email, &u.Name, &u.Roles)
+		`SELECT id, email, name FROM users WHERE id = $1`, id).
+		Scan(&u.ID, &u.Email, &u.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.User{}, ErrNotFound
 	}

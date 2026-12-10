@@ -19,7 +19,7 @@ import (
 
 const lease = 30 * time.Second
 
-// sending is an sms campaign with n recipients that an approver has started.
+// sending is an sms campaign with n recipients that has been started.
 func sending(t *testing.T, pool *pgxpool.Pool, n int) (repository.CampaignStore, domain.Campaign) {
 	t.Helper()
 	store, c, _, approver := approvedCampaign(t, pool, n)

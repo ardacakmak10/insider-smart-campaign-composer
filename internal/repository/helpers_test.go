@@ -23,13 +23,13 @@ func migratedDB(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-func insertUser(t *testing.T, pool *pgxpool.Pool, email string, roles ...string) int64 {
+func insertUser(t *testing.T, pool *pgxpool.Pool, email string) int64 {
 	t.Helper()
 	var id int64
 	err := pool.QueryRow(context.Background(),
-		`INSERT INTO users (email, name, password_hash, roles, created_at)
-		 VALUES ($1, $2, 'hash-'||$1, $3, $4) RETURNING id`,
-		email, "Test "+email, roles, t0).Scan(&id)
+		`INSERT INTO users (email, name, password_hash, created_at)
+		 VALUES ($1, $2, 'hash-'||$1, $3) RETURNING id`,
+		email, "Test "+email, t0).Scan(&id)
 	require.NoError(t, err)
 	return id
 }

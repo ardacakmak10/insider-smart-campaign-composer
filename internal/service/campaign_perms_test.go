@@ -8,12 +8,10 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 )
 
-// TestPermissions_MatrixD21 is the D21 table, column by column.
-func TestPermissions_MatrixD21(t *testing.T) {
+// D79: rol yok. Herkes olusturur; duzenleme, karar, baslatma ve durdurma
+// kampanyanin sahibinindir ("kampanyayi yazan onaylar ve baslatir", D64).
+func TestPermissions_OwnerDecides(t *testing.T) {
 	const owner, other = 1, 2
-	editor := []string{domain.RoleEditor}
-	approver := []string{domain.RoleApprover}
-	lead := []string{domain.RoleEditor, domain.RoleApprover}
 	c := domain.Campaign{CreatedBy: owner}
 
 	type row struct{ create, edit, decide, start, stop bool }
@@ -21,11 +19,8 @@ func TestPermissions_MatrixD21(t *testing.T) {
 		user domain.User
 		want row
 	}{
-		"editor, owner":        {domain.User{ID: owner, Roles: editor}, row{true, true, false, false, true}},
-		"editor, not owner":    {domain.User{ID: other, Roles: editor}, row{true, false, false, false, false}},
-		"approver only":        {domain.User{ID: other, Roles: approver}, row{false, false, true, true, true}},
-		"team lead, owner":     {domain.User{ID: owner, Roles: lead}, row{true, true, true, true, true}},
-		"team lead, not owner": {domain.User{ID: other, Roles: lead}, row{true, false, true, true, true}},
+		"owner":     {domain.User{ID: owner}, row{true, true, true, true, true}},
+		"not owner": {domain.User{ID: other}, row{true, false, false, false, false}},
 	}
 	for name, tc := range cases {
 		got := row{canCreate(tc.user), canEdit(tc.user, c), canDecide(tc.user, c), canStart(tc.user, c), canStop(tc.user, c)}

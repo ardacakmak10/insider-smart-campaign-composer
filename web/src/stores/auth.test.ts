@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { useAuthStore } from './auth'
 
-const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse Yilmaz', roles: ['editor'] }
+const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse Yilmaz' }
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -49,7 +49,7 @@ it('fetchMe stores the current user', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { user: ayse })))
   const auth = useAuthStore()
   await auth.fetchMe()
-  expect(auth.user?.roles).toEqual(['editor'])
+  expect(auth.user).toEqual(ayse)
 })
 
 it('logout clears user even if the request fails', async () => {

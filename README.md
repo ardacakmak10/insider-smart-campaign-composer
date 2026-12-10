@@ -38,9 +38,12 @@ göstermek için hazır cevaplarını alır.
 yazar. Şifresi `demo1234`'tür (`.env`'de `SEED_DEMO_PASSWORD` ile değiştirilebilir). Giriş
 ekranında hesaba tıklamak e-posta alanını doldurur. Tüm akış bu hesapla yapılır (D64).
 
-| Hesap | Rol | Ne için |
-|---|---|---|
-| `ayse@demo` | Editör + Onaylayıcı | Kampanyayı oluşturur, onaylar ve gönderimi başlatır. |
+| Hesap | Ne için |
+|---|---|
+| `ayse@demo` | Kampanyayı oluşturur, onaylar ve gönderimi başlatır. |
+
+Rol yoktur (D79): giriş yapan herkes kampanya oluşturur ve tüm kampanyaları görür; düzenleme,
+onay, ret, başlatma ve durdurma yalnızca kampanyayı yazana açıktır.
 
 Seed ayrıca Ayşe'nin iki demo kampanyasını onay bekler durumda yazar: "Sepet hatırlatması" ve
 "VIP sepet hatırlatması". Seed her açılışta çalışır ama veri varsa dokunmaz

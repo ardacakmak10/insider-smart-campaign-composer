@@ -82,8 +82,8 @@ func deliveries(t *testing.T, pool *pgxpool.Pool, campaignID int64) []deliveryRo
 func TestApprove_CreatesDeliveriesForSelectedChannelsWithConsent(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	both := addCustomer(t, pool, "Ali", "Ankara", true, true)
 	addCustomer(t, pool, "Veli", "Izmir", false, true) // no sms consent
 	store, c := newCampaign(t, pool, owner, "sms")
@@ -120,8 +120,8 @@ func TestApprove_CreatesDeliveriesForSelectedChannelsWithConsent(t *testing.T) {
 func TestApprove_BothChannelsRenderSubjectForEmail(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	id := addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms", "email")
 	c = pending(t, store, c)
@@ -141,8 +141,8 @@ func TestApprove_BothChannelsRenderSubjectForEmail(t *testing.T) {
 func TestApprove_RenderErrorRollsBack(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	addCustomer(t, pool, "Veli", "Izmir", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
@@ -173,8 +173,8 @@ func TestApprove_RenderErrorRollsBack(t *testing.T) {
 func TestApprove_EmptyChannelRollsBack(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, false) // nobody has email consent
 	store, c := newCampaign(t, pool, owner, "sms", "email")
 	c = pending(t, store, c)
@@ -193,8 +193,8 @@ func TestApprove_EmptyChannelRollsBack(t *testing.T) {
 func TestApprove_ConflictWritesNoDeliveries(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
@@ -208,9 +208,9 @@ func TestApprove_ConflictWritesNoDeliveries(t *testing.T) {
 
 func TestApprove_ConcurrentOneWinsOneSetOfRows(t *testing.T) {
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	a1 := insertUser(t, pool, "mehmet@demo", "approver")
-	a2 := insertUser(t, pool, "zeynep@demo", "editor", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	a1 := insertUser(t, pool, "mehmet@demo")
+	a2 := insertUser(t, pool, "zeynep@demo")
 	for i := range 20 {
 		addCustomer(t, pool, fmt.Sprintf("Musteri%d", i), "Ankara", true, true)
 	}
@@ -242,8 +242,8 @@ func TestApprove_ConcurrentOneWinsOneSetOfRows(t *testing.T) {
 func TestApprove_SnapshotStillWritten(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
@@ -265,8 +265,8 @@ func TestApprove_SnapshotStillWritten(t *testing.T) {
 func TestApprove_SnapshotOnlyUsedRows(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c.EnsureContentAt("tr", domain.VariantB).SMSBody = sp("B metni")
@@ -288,8 +288,8 @@ func TestApprove_SnapshotOnlyUsedRows(t *testing.T) {
 func TestApprove_WritesDeliveryVariant(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	a := addCustomer(t, pool, "Ali", "Ankara", true, false)
 	addCustomer(t, pool, "Veli", "Ankara", true, false)
 	store, c := newCampaign(t, pool, owner, "sms")

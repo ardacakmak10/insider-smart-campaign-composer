@@ -30,23 +30,20 @@ import (
 var handlerT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 // newAuthRouter, gercek AuthService ve Postgres ile kurulmus router doner.
-// Kullanicilar: ayse@demo (editor), zeynep@demo (editor, approver); sifre demo1234.
+// Kullanicilar: ayse@demo, zeynep@demo; sifre demo1234. Rol yok (D79).
 func newAuthRouter(t *testing.T, perMin int) http.Handler {
 	t.Helper()
 	url, pool := dbtest.New(t)
 	require.NoError(t, db.MigrateUp(url, migrations.FS))
 	h, err := auth.HashPassword("demo1234")
 	require.NoError(t, err)
-	for _, u := range []struct {
-		email, name string
-		roles       []string
-	}{
-		{"ayse@demo", "Ayse", []string{"editor"}},
-		{"zeynep@demo", "Zeynep", []string{"editor", "approver"}},
+	for _, u := range []struct{ email, name string }{
+		{"ayse@demo", "Ayse"},
+		{"zeynep@demo", "Zeynep"},
 	} {
 		_, err := pool.Exec(context.Background(),
-			`INSERT INTO users (email, name, password_hash, roles, created_at) VALUES ($1, $2, $3, $4, $5)`,
-			u.email, u.name, h, u.roles, handlerT0)
+			`INSERT INTO users (email, name, password_hash, created_at) VALUES ($1, $2, $3, $4)`,
+			u.email, u.name, h, handlerT0)
 		require.NoError(t, err)
 	}
 	cfg, err := config.Load(func(string) string { return "" })
@@ -113,15 +110,14 @@ func TestLogin_SetsHardenedCookie(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), c.Value, "token govdede olmamali")
 	var body struct {
 		User struct {
-			ID    int64    `json:"id"`
-			Email string   `json:"email"`
-			Name  string   `json:"name"`
-			Roles []string `json:"roles"`
+			ID    int64  `json:"id"`
+			Email string `json:"email"`
+			Name  string `json:"name"`
 		} `json:"user"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	assert.Equal(t, "ayse@demo", body.User.Email)
-	assert.Equal(t, []string{"editor"}, body.User.Roles)
+	assert.NotContains(t, rec.Body.String(), `"roles"`, "rol yok (D79)")
 }
 
 func TestLogin_WrongPasswordIs401InvalidCredentials(t *testing.T) {
@@ -175,20 +171,18 @@ func TestMe_RequiresSession(t *testing.T) {
 	assert.Equal(t, "unauthenticated", decodeError(t, rec).Error.Code)
 }
 
-func TestMe_ReturnsUserWithRoles(t *testing.T) {
+func TestMe_ReturnsUser(t *testing.T) {
 	h := newAuthRouter(t, 10)
 	c := login(t, h, "zeynep@demo")
 	rec := do(t, h, meReq(c))
 	require.Equal(t, http.StatusOK, rec.Code)
 	var body struct {
 		User struct {
-			Email string   `json:"email"`
-			Roles []string `json:"roles"`
+			Email string `json:"email"`
 		} `json:"user"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	assert.Equal(t, "zeynep@demo", body.User.Email)
-	assert.Equal(t, []string{"editor", "approver"}, body.User.Roles)
 }
 
 func TestLogout_ThenMeIs401(t *testing.T) {

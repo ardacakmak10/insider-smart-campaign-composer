@@ -16,8 +16,8 @@ import (
 // approvedCampaign is an sms campaign of ayse with n customers, approved by mehmet.
 func approvedCampaign(t *testing.T, pool *pgxpool.Pool, n int) (repository.CampaignStore, domain.Campaign, int64, int64) {
 	t.Helper()
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	for range n {
 		addCustomer(t, pool, "Ali", "Ankara", true, true)
 	}

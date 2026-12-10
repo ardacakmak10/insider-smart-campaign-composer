@@ -80,10 +80,9 @@ func TestConfigEndpoint_ListsDemoAccountsWithoutPasswords(t *testing.T) {
 
 	var body struct {
 		DemoAccounts []struct {
-			Email   string   `json:"email"`
-			Name    string   `json:"name"`
-			Roles   []string `json:"roles"`
-			Purpose string   `json:"purpose"`
+			Email   string `json:"email"`
+			Name    string `json:"name"`
+			Purpose string `json:"purpose"`
 		} `json:"demo_accounts"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))

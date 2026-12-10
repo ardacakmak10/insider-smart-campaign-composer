@@ -64,7 +64,7 @@ func assertError(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 
 func TestFlow_HappyPath(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	ayse := login(t, a.h, "ayse@demo")
 
 	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms", "email"}}))
 	assert.Equal(t, "draft", cj.Status)
@@ -77,11 +77,11 @@ func TestFlow_HappyPath(t *testing.T) {
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodGet, path(cj.ID, ""), nil))
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
 	assert.Equal(t, "pending_approval", cj.Status)
-	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
+	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
 	assert.Equal(t, "approved", cj.Status)
 
 	assert.Equal(t, []string{"created", "edited", "segment_generated", "content_generated", "submitted", "approved"},
-		eventsOf(t, a, mehmet, cj.ID))
+		eventsOf(t, a, ayse, cj.ID))
 }
 
 func TestFlow_D21Matrix(t *testing.T) {
@@ -90,17 +90,20 @@ func TestFlow_D21Matrix(t *testing.T) {
 	mehmet, zeynep := login(t, a.h, "mehmet@demo"), login(t, a.h, "zeynep@demo")
 
 	ayses := a.submitted(t, ayse)
-	// Approver rolu olmayan (yalnizca editor) onaylayamaz.
-	assertError(t, a.call(t, can, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)), 403, "forbidden")
+	// D79: rol yok; baskasinin kampanyasina kimse karar veremez.
+	for _, other := range []*http.Cookie{can, mehmet, zeynep} {
+		assertError(t, a.call(t, other, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)), 403, "forbidden")
+	}
 
-	// Sahibi approver ise kendi kampanyasini onaylar ve reddeder (D64).
+	// Sahibi kendi kampanyasini onaylar ve reddeder (D64).
 	zeyneps := a.submitted(t, zeynep)
 	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(zeyneps.ID, "/approve"), ver(zeyneps)).Code)
 	rejected := a.submitted(t, zeynep)
 	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(rejected.ID, "/reject"), map[string]any{"version": rejected.Version, "reason": "r"}).Code)
-	assert.Equal(t, http.StatusOK, a.call(t, zeynep, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)).Code)
+	assert.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(ayses.ID, "/approve"), ver(ayses)).Code)
 
-	assertError(t, a.call(t, mehmet, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms"}}), 403, "forbidden")
+	// Giris yapmis herkes kampanya olusturur.
+	assert.Equal(t, http.StatusCreated, a.call(t, mehmet, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms"}}).Code)
 
 	draft := decodeCampaign(t, a.call(t, ayse, http.MethodPost, "/campaigns", map[string]any{"channels": []string{"sms"}}))
 	assertError(t, a.call(t, can, http.MethodPatch, path(draft.ID, ""), map[string]any{"version": draft.Version, "name": "x"}), 403, "forbidden")
@@ -231,12 +234,13 @@ func TestFlow_Staleness(t *testing.T) {
 func TestFlow_ConcurrentApprove(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	approvers := []*http.Cookie{login(t, a.h, "mehmet@demo"), login(t, a.h, "zeynep@demo")}
+	// Sahibin iki eszamanli istegi (iki sekme): yalnizca biri onaylar (D79).
+	tabs := []*http.Cookie{ayse, login(t, a.h, "ayse@demo")}
 	cj := a.submitted(t, ayse)
 
-	codes := make([]int, len(approvers))
+	codes := make([]int, len(tabs))
 	var wg sync.WaitGroup
-	for i, c := range approvers {
+	for i, c := range tabs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -262,9 +266,9 @@ func TestFlow_SameVersionTwoEdits(t *testing.T) {
 
 func TestFlow_ApprovedContentLocked(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	ayse := login(t, a.h, "ayse@demo")
 	cj := a.submitted(t, ayse)
-	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
+	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
 	assertError(t, a.call(t, ayse, http.MethodPatch, path(cj.ID, ""), map[string]any{"version": cj.Version, "contents": []map[string]any{{"language": "tr", "sms_body": "degisti"}}}), 409, "invalid_state")
 	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/segment"), ver(cj)), 409, "invalid_state")
 }
@@ -289,16 +293,16 @@ func TestFlow_NoPersonalDataInResponses(t *testing.T) {
 
 func TestFlow_DecideNeedsTheReviewedVersion(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	ayse := login(t, a.h, "ayse@demo")
 	reviewed := a.submitted(t, ayse)
 
-	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/approve"), map[string]any{}), 422, "validation_error")
-	assertError(t, a.call(t, mehmet, http.MethodPost, path(reviewed.ID, "/reject"), map[string]string{"reason": "r"}), 422, "validation_error")
+	assertError(t, a.call(t, ayse, http.MethodPost, path(reviewed.ID, "/approve"), map[string]any{}), 422, "validation_error")
+	assertError(t, a.call(t, ayse, http.MethodPost, path(reviewed.ID, "/reject"), map[string]string{"reason": "r"}), 422, "validation_error")
 
 	cj := decodeCampaign(t, a.call(t, ayse, http.MethodPatch, path(reviewed.ID, ""), map[string]any{"version": reviewed.Version, "contents": []map[string]any{{"language": "tr", "sms_body": "yeni metin"}}}))
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
-	assertError(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(reviewed)), 409, "version_conflict")
-	assert.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code)
+	assertError(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/approve"), ver(reviewed)), 409, "version_conflict")
+	assert.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/approve"), ver(cj)).Code)
 }
 
 // A/B (D67): PATCH ab_test'i ve contents[].variant'i okur; bilinmeyen varyant 422.

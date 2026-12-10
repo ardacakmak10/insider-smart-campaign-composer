@@ -2,26 +2,20 @@ package service
 
 import "github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 
-// Yetki iki ayri sorudur: rol ve sahiplik (D21, D33). Goruntuleme herkese
-// aciktir; bu yuzden fonksiyonu yok.
+// Yetki yalnizca sahipliktir (D79; rol yok). Goruntuleme herkese aciktir; bu
+// yuzden fonksiyonu yok. "Kampanyayi yazan onaylar ve baslatir" (D64).
 
-func canCreate(u domain.User) bool { return u.HasRole(domain.RoleEditor) }
+// canCreate: giris yapmis herkes kampanya olusturur.
+func canCreate(domain.User) bool { return true }
 
 // canEdit: duzenleme, uretim ve onaya gonderme yalnizca sahibinindir.
-func canEdit(u domain.User, c domain.Campaign) bool {
-	return u.HasRole(domain.RoleEditor) && c.CreatedBy == u.ID
-}
+func canEdit(u domain.User, c domain.Campaign) bool { return c.CreatedBy == u.ID }
 
-// canDecide: onay, ret ve gonderimi baslatma approver rolunundur. Sahibi de
-// karar verebilir: dort goz kurali D64 ile kalkti.
-func canDecide(u domain.User, _ domain.Campaign) bool {
-	return u.HasRole(domain.RoleApprover)
-}
+// canDecide: onay ve ret sahibinindir.
+func canDecide(u domain.User, c domain.Campaign) bool { return c.CreatedBy == u.ID }
 
-// canStart: gonderimi baslatma onay ile ayni hucrelerdir (D21).
-func canStart(u domain.User, c domain.Campaign) bool { return canDecide(u, c) }
+// canStart: gonderimi baslatma ve zamanlama sahibinindir.
+func canStart(u domain.User, c domain.Campaign) bool { return c.CreatedBy == u.ID }
 
-// canStop: gonderimi durdurma sahibin ya da herhangi bir approver'indir (D22).
-func canStop(u domain.User, c domain.Campaign) bool {
-	return c.CreatedBy == u.ID || u.HasRole(domain.RoleApprover)
-}
+// canStop: duraklatma, devam ettirme ve iptal sahibinindir.
+func canStop(u domain.User, c domain.Campaign) bool { return c.CreatedBy == u.ID }

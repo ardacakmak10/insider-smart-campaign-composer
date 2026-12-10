@@ -92,10 +92,10 @@ func newWorld(t *testing.T, n int) *world {
 		store: repository.NewDeliveryStore(pool), logs: &syncBuffer{}}
 
 	var approver int64
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, roles, created_at)
-		VALUES ('ayse@demo', 'Ayse', 'h', '{editor}', $1) RETURNING id`, t0).Scan(&w.owner))
-	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, roles, created_at)
-		VALUES ('mehmet@demo', 'Mehmet', 'h', '{approver}', $1) RETURNING id`, t0).Scan(&approver))
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, created_at)
+		VALUES ('ayse@demo', 'Ayse', 'h', $1) RETURNING id`, t0).Scan(&w.owner))
+	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO users (email, name, password_hash, created_at)
+		VALUES ('mehmet@demo', 'Mehmet', 'h', $1) RETURNING id`, t0).Scan(&approver))
 	_, err := pool.Exec(ctx, `INSERT INTO customers (id, first_name, last_name, email, phone, city, birth_date,
 			language, created_at, sms_consent, email_consent, consent_updated_at)
 		SELECT g, 'Ali', 'Musteri', 'c' || g || '@example.com', '+90533' || lpad(g::text, 7, '0'), 'Ankara',

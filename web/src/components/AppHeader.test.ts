@@ -13,7 +13,7 @@ function mountHeader(mode: 'mock' | 'anthropic', loggedIn = false) {
   setActivePinia(pinia)
   useConfigStore().llmMode = mode
   if (loggedIn) {
-    useAuthStore().user = { id: 4, email: 'zeynep@demo', name: 'Zeynep Arslan', roles: ['editor', 'approver'] }
+    useAuthStore().user = { id: 4, email: 'zeynep@demo', name: 'Zeynep Arslan' }
   }
   const router = createRouter({
     history: createMemoryHistory(),
@@ -33,7 +33,7 @@ it('hides mock tag in anthropic mode', () => {
   expect(mountHeader('anthropic').wrapper.text()).not.toContain('Mock LLM modu')
 })
 
-it('shows the user and roles, and logs out to /login', async () => {
+it('shows the user name, and logs out to /login', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
   const { wrapper, router } = mountHeader('mock', true)
   expect(wrapper.text()).toContain('Zeynep Arslan')

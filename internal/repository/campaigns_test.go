@@ -31,7 +31,7 @@ func newCampaign(t *testing.T, pool *pgxpool.Pool, owner int64, channels ...stri
 func TestCampaigns_CreateGetRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
+	owner := insertUser(t, pool, "ayse@demo")
 	store, c := newCampaign(t, pool, owner, "sms", "email")
 
 	assert.Equal(t, 1, c.Version)
@@ -78,7 +78,7 @@ func TestCampaigns_CreateGetRoundTrip(t *testing.T) {
 
 func TestCampaigns_NullFieldsStayNull(t *testing.T) {
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
+	owner := insertUser(t, pool, "ayse@demo")
 	store, c := newCampaign(t, pool, owner, "sms")
 	got, err := store.Get(context.Background(), c.ID)
 	require.NoError(t, err)
@@ -92,7 +92,7 @@ func TestCampaigns_NullFieldsStayNull(t *testing.T) {
 func TestCampaigns_SaveStaleVersionIsConflict(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
+	owner := insertUser(t, pool, "ayse@demo")
 	store, c := newCampaign(t, pool, owner, "sms")
 
 	c.Name = "x"
@@ -110,7 +110,7 @@ func TestCampaigns_SaveStaleVersionIsConflict(t *testing.T) {
 
 func TestCampaigns_ConcurrentSaveOneWins(t *testing.T) {
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
+	owner := insertUser(t, pool, "ayse@demo")
 	store, c := newCampaign(t, pool, owner, "sms")
 
 	errs := make([]error, 2)
@@ -153,7 +153,7 @@ func pending(t *testing.T, store repository.CampaignStore, c domain.Campaign) do
 func TestCampaigns_DecideOwnerMatches(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "zeynep@demo", "editor", "approver")
+	owner := insertUser(t, pool, "zeynep@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
@@ -167,8 +167,8 @@ func TestCampaigns_DecideOwnerMatches(t *testing.T) {
 func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
@@ -199,8 +199,8 @@ func TestCampaigns_ApproveSnapshotFromRow(t *testing.T) {
 func TestCampaigns_RejectWritesReason(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 
@@ -215,9 +215,9 @@ func TestCampaigns_RejectWritesReason(t *testing.T) {
 
 func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	a1 := insertUser(t, pool, "mehmet@demo", "approver")
-	a2 := insertUser(t, pool, "zeynep@demo", "editor", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	a1 := insertUser(t, pool, "mehmet@demo")
+	a2 := insertUser(t, pool, "zeynep@demo")
 	addCustomer(t, pool, "Ali", "Ankara", true, true)
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
@@ -254,7 +254,7 @@ func TestCampaigns_ConcurrentApproveOneWins(t *testing.T) {
 func TestCampaigns_ListFiltersStatus(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
+	owner := insertUser(t, pool, "ayse@demo")
 	store, c1 := newCampaign(t, pool, owner, "sms")
 	_, c2 := newCampaign(t, pool, owner, "email")
 	pending(t, store, c1)
@@ -277,7 +277,7 @@ func TestCampaigns_ListFiltersStatus(t *testing.T) {
 func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
+	owner := insertUser(t, pool, "ayse@demo")
 	store, c := newCampaign(t, pool, owner, "sms")
 
 	atts := []llm.Attempt{
@@ -304,12 +304,12 @@ func TestCampaigns_AddGenerationsAppendOnly(t *testing.T) {
 	assert.Equal(t, "invalid", status)
 }
 
-// The approver decides on the version they reviewed (D53).
+// The decision is made on the version that was reviewed (D53).
 func TestCampaigns_DecideStaleVersionIsConflict(t *testing.T) {
 	ctx := context.Background()
 	pool := migratedDB(t)
-	owner := insertUser(t, pool, "ayse@demo", "editor")
-	approver := insertUser(t, pool, "mehmet@demo", "approver")
+	owner := insertUser(t, pool, "ayse@demo")
+	approver := insertUser(t, pool, "mehmet@demo")
 	store, c := newCampaign(t, pool, owner, "sms")
 	c = pending(t, store, c)
 

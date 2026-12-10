@@ -117,10 +117,10 @@ func (a *app) eventList(t *testing.T, c *http.Cookie, id int64) []eventJSON {
 // Section 15: login -> segment -> content -> submit -> approve -> start -> completed.
 func TestSendingFlow_EndToEnd(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
+	ayse := login(t, a.h, "ayse@demo")
 	cj := a.ready(t, ayse, "normal", "sms", "email")
 	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/submit"), ver(cj)))
-	cj = decodeCampaign(t, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
+	cj = decodeCampaign(t, a.call(t, ayse, http.MethodPost, path(cj.ID, "/approve"), ver(cj)))
 	queued := a.deliveryCounts(t, cj.ID)[domain.DeliveryPending]
 	require.Positive(t, queued)
 	// The seed has about 1% invalid recipients, often none in one segment; two
@@ -135,7 +135,7 @@ func TestSendingFlow_EndToEnd(t *testing.T) {
 	require.NoError(t, err)
 
 	w := a.startWorker(t, 16)
-	require.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Eventually(t, func() bool { return a.statusOf(t, ayse, cj.ID) == "completed" },
 		15*time.Second, 50*time.Millisecond, "the campaign completes")
 
@@ -177,8 +177,8 @@ func TestSendingFlow_EndToEnd(t *testing.T) {
 
 func TestSendingFlow_StopMidway(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
-	ayse, mehmet := login(t, a.h, "ayse@demo"), login(t, a.h, "mehmet@demo")
-	cj := a.approvedVia(t, ayse, mehmet)
+	ayse := login(t, a.h, "ayse@demo")
+	cj := a.approvedVia(t, ayse)
 
 	w := a.startWorker(t, 4)
 	// A slow provider: the override runs under the provider's lock, so requests
@@ -187,7 +187,7 @@ func TestSendingFlow_StopMidway(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 		return mockprovider.Action{}, false
 	})
-	require.Equal(t, http.StatusOK, a.call(t, mehmet, http.MethodPost, path(cj.ID, "/start"), nil).Code)
+	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Eventually(t, func() bool { return len(w.sent(t)) >= 5 }, 10*time.Second, 10*time.Millisecond)
 
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/stop"), nil)
@@ -205,11 +205,11 @@ func TestSendingFlow_StopMidway(t *testing.T) {
 	assert.Equal(t, "stopped", a.statusOf(t, ayse, cj.ID), "a stopped campaign never completes")
 }
 
-// The owner with the approver role approves and starts their own campaign (D64).
-func TestSendingFlow_OwnerApproverStartsOwn(t *testing.T) {
+// The owner approves and starts their own campaign (D64, D79).
+func TestSendingFlow_OwnerStartsOwn(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	zeynep := login(t, a.h, "zeynep@demo")
-	cj := a.approvedVia(t, zeynep, zeynep)
+	cj := a.approvedVia(t, zeynep)
 
 	rec := a.call(t, zeynep, http.MethodPost, path(cj.ID, "/start"), nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -220,7 +220,7 @@ func TestSendingFlow_OwnerApproverStartsOwn(t *testing.T) {
 func TestSendingFlow_PauseThenResume(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 
 	w := a.startWorker(t, 4)
 	w.provider.SetOverride(func(_, _, _ string) (mockprovider.Action, bool) {
@@ -264,7 +264,7 @@ func TestSendingFlow_PauseThenResume(t *testing.T) {
 func TestSendingFlow_PauseThenCancel(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse := login(t, a.h, "ayse@demo")
-	cj := a.approvedVia(t, ayse, ayse)
+	cj := a.approvedVia(t, ayse)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil).Code)
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/stop"), nil)

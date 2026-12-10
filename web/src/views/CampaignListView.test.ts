@@ -13,9 +13,9 @@ const row = { id: 3, name: 'Sepet', created_by: 1, created_by_name: 'Ayse Yilmaz
   channels: ['sms'], audience: { as_of: '', channels: { sms: { eligible: 412, excluded_no_consent: 31 } } },
   updated_at: '2026-12-04T10:00:00Z' }
 
-async function setup(roles: string[]) {
+async function setup() {
   const fn = routeFetch({
-    'GET /api/me': () => json(200, { user: { id: 9, email: 'x@demo', name: 'X', roles } }),
+    'GET /api/me': () => json(200, { user: { id: 9, email: 'x@demo', name: 'X' } }),
     'GET /api/campaigns': () => json(200, { campaigns: [row] }),
     'GET /api/campaigns?status=pending_approval': () => json(200, { campaigns: [row] }),
   })
@@ -29,7 +29,7 @@ async function setup(roles: string[]) {
 }
 
 it('lists campaigns and filters by status', async () => {
-  const { wrapper, fn } = await setup(['editor'])
+  const { wrapper, fn } = await setup()
   expect(wrapper.text()).toContain('Sepet')
   expect(wrapper.text()).toContain(tr.status.pending_approval)
   expect(wrapper.text()).toContain('412')
@@ -39,11 +39,10 @@ it('lists campaigns and filters by status', async () => {
   expect(fn.mock.calls.map((c) => c[0])).toContain('/api/campaigns?status=pending_approval')
 })
 
-it('shows the new campaign button only to editors', async () => {
-  const editor = await setup(['editor'])
-  expect(editor.wrapper.find('[data-test="new-campaign"]').exists()).toBe(true)
-  const approver = await setup(['approver'])
-  expect(approver.wrapper.find('[data-test="new-campaign"]').exists()).toBe(false)
+// D79: rol yok; giris yapmis herkes kampanya olusturur.
+it('shows the new campaign button to any signed-in user', async () => {
+  const { wrapper } = await setup()
+  expect(wrapper.find('[data-test="new-campaign"]').exists()).toBe(true)
 })
 
 it('shows progress as a percentage and stops polling when leaving', async () => {
@@ -51,7 +50,7 @@ it('shows progress as a percentage and stops polling when leaving', async () => 
   try {
     const sending = { ...row, id: 4, status: 'sending', progress: { total: 3, done: 2 } }
     const fn = routeFetch({
-      'GET /api/me': () => json(200, { user: { id: 9, email: 'x@demo', name: 'X', roles: ['editor'] } }),
+      'GET /api/me': () => json(200, { user: { id: 9, email: 'x@demo', name: 'X' } }),
       'GET /api/campaigns': () => json(200, { campaigns: [sending, row] }),
     })
     const pinia = createPinia()

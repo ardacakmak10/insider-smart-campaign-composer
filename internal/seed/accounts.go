@@ -12,10 +12,9 @@ import (
 
 // Account, bir demo hesabidir. Sifre burada yoktur: hepsi SEED_DEMO_PASSWORD'u kullanir.
 type Account struct {
-	Email   string   `json:"email"`
-	Name    string   `json:"name"`
-	Roles   []string `json:"roles"`
-	Purpose string   `json:"purpose"`
+	Email   string `json:"email"`
+	Name    string `json:"name"`
+	Purpose string `json:"purpose"`
 }
 
 //go:embed data/demo_accounts.json
@@ -33,10 +32,5 @@ func mustParseAccounts(b []byte) []Account {
 
 // DemoAccounts, gomulu demo hesaplarinin bir kopyasini doner.
 func DemoAccounts() []Account {
-	out := make([]Account, len(demoAccounts))
-	for i, a := range demoAccounts {
-		a.Roles = slices.Clone(a.Roles)
-		out[i] = a
-	}
-	return out
+	return slices.Clone(demoAccounts)
 }
