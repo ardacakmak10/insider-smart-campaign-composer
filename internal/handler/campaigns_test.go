@@ -272,7 +272,7 @@ func TestTRJSONHasEveryErrorCode(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(b, &tr))
 	for _, code := range []string{"forbidden", "not_found", "version_conflict", "invalid_state", "submit_blocked",
-		"segment_invalid", "suggestion_invalid", "mock_unsupported_brief", "llm_refused", "llm_truncated",
+		"segment_invalid", "suggestion_invalid", "rule_invalid", "mock_unsupported_brief", "llm_refused", "llm_truncated",
 		"llm_unavailable", "llm_timeout", "internal", "validation_error", "render_too_long", "audience_empty"} {
 		assert.NotEmpty(t, tr.Errors[code], code)
 	}
@@ -290,7 +290,7 @@ func TestCampaignRoutes_RequireAuth(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	for _, r := range []struct{ method, path string }{
 		{"GET", "/campaigns"}, {"POST", "/campaigns"}, {"GET", "/campaigns/1"}, {"PATCH", "/campaigns/1"},
-		{"POST", "/campaigns/1/segment"}, {"POST", "/campaigns/1/content"}, {"POST", "/campaigns/1/approve"},
+		{"POST", "/campaigns/1/segment"}, {"PUT", "/campaigns/1/segment"}, {"POST", "/campaigns/1/unmapped/0/dismiss"}, {"POST", "/campaigns/1/content"}, {"POST", "/campaigns/1/approve"},
 		{"GET", "/campaigns/1/events"},
 	} {
 		rec := a.call(t, nil, r.method, r.path, map[string]int{"version": 1})

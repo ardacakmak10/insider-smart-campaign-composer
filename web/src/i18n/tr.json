@@ -43,6 +43,7 @@
     "submit_blocked": "Kampanya onaya gönderilemiyor; eksikleri tamamlayın.",
     "segment_invalid": "Brief'ten geçerli bir segment çıkarılamadı. Brief'i daha açık yazıp tekrar deneyin.",
     "suggestion_invalid": "Bu öneri segmente eklenemiyor.",
+    "rule_invalid": "Kural geçersiz: işaretli koşulu düzeltin.",
     "mock_unsupported_brief": "Mock modu brief'te kitleyi seçen bir kriter bulamadı. Şehir, dil, yaş, üyelik süresi ya da \"son N günde sepete ekleyen / ürün görüntüleyen / satın alan\" gibi bir davranış yazın.",
     "llm_refused": "Model bu brief için içerik üretmeyi reddetti. Brief'i değiştirip tekrar deneyin.",
     "llm_truncated": "Modelin cevabı yarıda kaldı. Tekrar deneyin.",

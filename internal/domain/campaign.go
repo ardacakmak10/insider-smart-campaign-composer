@@ -42,13 +42,17 @@ const (
 	EventCompleted          = "completed"
 	EventPaused             = "paused"
 	EventResumed            = "resumed"
+	// Kural elle duzenlendi ve anlasilmayan ifade kapatildi (D72).
+	EventSegmentEdited     = "segment_edited"
+	EventUnmappedDismissed = "unmapped_dismissed"
 )
 
 // EventTypes bilinen olay turleridir; migration'daki CHECK listesiyle ayni sirada.
 func EventTypes() []string {
 	return []string{EventCreated, EventSegmentGenerated, EventSuggestionAccepted, EventContentGenerated,
 		EventContentConfirmed, EventEdited, EventSubmitted, EventApproved, EventRejected,
-		EventScheduled, EventStarted, EventStopped, EventCompleted, EventPaused, EventResumed}
+		EventScheduled, EventStarted, EventStopped, EventCompleted, EventPaused, EventResumed,
+		EventSegmentEdited, EventUnmappedDismissed}
 }
 
 // Campaign bir kampanyanin API'de gorunen halidir. Alici bilgisi icermez.

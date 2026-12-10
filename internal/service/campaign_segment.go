@@ -130,6 +130,74 @@ func (s *CampaignService) AcceptSuggestion(ctx context.Context, u domain.User, i
 		Payload: map[string]any{"phrase": item.Phrase}})
 }
 
+// RuleInvalidError: elle yazilan kural katalogla uyusmuyor (D72). Kampanya degismez.
+type RuleInvalidError struct {
+	Errors segment.Errors
+}
+
+func (e *RuleInvalidError) Error() string {
+	return fmt.Sprintf("kural gecersiz: %d hata", len(e.Errors))
+}
+
+// EditSegment kurali elle yazar (D72). Kural LLM ciktisiyla ayni dogrulamadan
+// (segment.Parse) gecer; SQL'i yine derleyici uretir. Segment yokken de calisir:
+// pazarlamaci kurali sifirdan kurabilir. Anlasilmayan ifadeler silinmez; onlari
+// pazarlamaci DismissUnmapped ile acikca kapatir (D5).
+func (s *CampaignService) EditSegment(ctx context.Context, u domain.User, id int64, version int, raw json.RawMessage) (domain.Campaign, error) {
+	orig, err := s.editable(ctx, u, id, version)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	v, errs := segment.Parse(raw)
+	if len(errs) > 0 {
+		return domain.Campaign{}, &RuleInvalidError{Errors: errs}
+	}
+	c := orig
+	if c.Segment, err = json.Marshal(v); err != nil {
+		return domain.Campaign{}, err
+	}
+	if len(c.Unmapped) == 0 || string(c.Unmapped) == "null" {
+		c.Unmapped = json.RawMessage(`[]`)
+	}
+	if err := s.afterSegmentChange(ctx, &c); err != nil {
+		return domain.Campaign{}, err
+	}
+	return s.save(ctx, c, orig, repository.NewEvent{ActorID: u.ID, Type: domain.EventSegmentEdited,
+		Payload: map[string]any{"conditions": len(v.Segment().Conditions)}})
+}
+
+// DismissUnmapped anlasilmayan bir ifadeyi kapatir: pazarlamaci ifadeyi kurali
+// elle duzenleyerek karsiladigini onaylar (D72). Kapatma bir insan eylemidir ve
+// olay olarak gecmise yazilir; sessiz atlama yoktur (D5).
+func (s *CampaignService) DismissUnmapped(ctx context.Context, u domain.User, id int64, index, version int) (domain.Campaign, error) {
+	orig, err := s.editable(ctx, u, id, version)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	var items []json.RawMessage
+	if len(orig.Unmapped) > 0 {
+		if err := json.Unmarshal(orig.Unmapped, &items); err != nil {
+			return domain.Campaign{}, fmt.Errorf("unmapped okunamadi: %w", err)
+		}
+	}
+	if index < 0 || index >= len(items) {
+		return domain.Campaign{}, &ValidationError{Fields: map[string]string{"index": "boyle bir anlasilmayan ifade yok"}}
+	}
+	var item struct {
+		Phrase string `json:"phrase"`
+	}
+	if err := json.Unmarshal(items[index], &item); err != nil {
+		return domain.Campaign{}, fmt.Errorf("unmapped okunamadi: %w", err)
+	}
+	c := orig
+	rest := append(items[:index:index], items[index+1:]...)
+	if c.Unmapped, err = json.Marshal(rest); err != nil {
+		return domain.Campaign{}, err
+	}
+	return s.save(ctx, c, orig, repository.NewEvent{ActorID: u.ID, Type: domain.EventUnmappedDismissed,
+		Payload: map[string]any{"phrase": item.Phrase}})
+}
+
 // afterSegmentChange segment degisince aciklamayi ve kitleyi yeniler; icerik
 // varsa "eski" isaretler ve yeni kitlenin uzunluklarina gore yeniden dogrular (D36, D20).
 func (s *CampaignService) afterSegmentChange(ctx context.Context, c *domain.Campaign) error {

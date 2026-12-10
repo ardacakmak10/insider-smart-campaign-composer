@@ -110,6 +110,7 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 	var blocked *service.SubmitBlockedError
 	var segInvalid *service.SegmentInvalidError
 	var sugInvalid *service.SuggestionInvalidError
+	var ruleInvalid *service.RuleInvalidError
 	var renderLimit *service.RenderLimitError
 	var audEmpty *service.AudienceEmptyError
 	switch {
@@ -128,6 +129,8 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 		WriteError(w, http.StatusUnprocessableEntity, "submit_blocked", "Kampanya onaya gonderilemez", blocked.Reasons)
 	case errors.As(err, &segInvalid):
 		WriteError(w, http.StatusUnprocessableEntity, "segment_invalid", "Brief'ten gecerli bir segment cikarilamadi", segmentFields(segInvalid.Errors))
+	case errors.As(err, &ruleInvalid):
+		WriteError(w, http.StatusUnprocessableEntity, "rule_invalid", "Kural gecersiz", segmentFields(ruleInvalid.Errors))
 	case errors.As(err, &sugInvalid):
 		WriteError(w, http.StatusUnprocessableEntity, "suggestion_invalid", "Oneri segmente eklenemez", segmentFields(sugInvalid.Errors))
 	case errors.As(err, &renderLimit):

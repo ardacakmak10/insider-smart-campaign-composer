@@ -85,9 +85,9 @@ func readMigration(t *testing.T, name string) string {
 
 // The latest CHECK lists (0005 adds paused, D65) match the domain lists.
 func TestStatusesAndEvents_MatchMigrationCheck(t *testing.T) {
-	sql := readMigration(t, "0005_pause.up.sql")
-	assert.Equal(t, domain.Statuses(), addedCheckList(t, sql, "status"))
-	assert.Equal(t, domain.EventTypes(), addedCheckList(t, sql, "type"))
+	// Durum listesi en son 0005'te, olay listesi en son 0008'de (D72) degisti.
+	assert.Equal(t, domain.Statuses(), addedCheckList(t, readMigration(t, "0005_pause.up.sql"), "status"))
+	assert.Equal(t, domain.EventTypes(), addedCheckList(t, readMigration(t, "0008_segment_edit_events.up.sql"), "type"))
 }
 
 func TestRequiredLanguages(t *testing.T) {
