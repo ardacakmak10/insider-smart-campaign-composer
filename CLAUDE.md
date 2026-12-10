@@ -23,6 +23,8 @@ container'da çalıştırır. Yerelde Go/Node varsa hook'lar onu kullanır.
 - `make test-hooks`: `.claude/hooks` guard'larının tablo testi (`guard_test.sh`).
 - `make smoke`: stack'i ayrı bir projede (port 18000) kurup HTTP üzerinden uçtan uca kontrol eder;
   loglara kişisel veri düşmediğini de doğrular. nginx veya compose değişince çalıştır.
+- `make eval`: brief → beklenen kural tablosunu (`internal/llm/fake/data/parser_eval.json`)
+  api imajında ve api'nin LLM ayarlarıyla koşar; anahtar yoksa mock'la (D75).
 - `make e2e`: stack'i ayrı bir projede (port 18200) kurar ve Playwright ile tarayıcıda giriş ->
   brief -> üretim -> onay -> gönderim -> dashboard akışını yürür (`web/e2e/`). Arayüz akışını
   değiştiren bir işten sonra çalıştır.
