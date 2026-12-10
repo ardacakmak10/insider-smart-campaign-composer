@@ -111,7 +111,8 @@
       "retrying": "Yeniden denenecek",
       "failed": "Başarısız",
       "skipped": "İzin geri çekildi",
-      "cancelled": "İptal"
+      "cancelled": "İptal",
+      "unknown": "Teslimi belirsiz"
     },
     "rate": "{channel} · son 60 sn ortalama {avg} msg/sn · limit {limit}",
     "paused": "⏳ {channel}: sağlayıcı 429 döndü (Retry-After) → kanal {sec} sn bekliyor, sonra devam edecek",

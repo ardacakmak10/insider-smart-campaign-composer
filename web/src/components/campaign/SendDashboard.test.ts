@@ -113,3 +113,11 @@ it('shows the variant table only when by_variant has rows', () => {
   expect(rows[1]?.text()).toContain('39')
   expect(w.get('[data-test="variant-table"]').text()).toContain(tr.dashboard.variants.noWinner)
 })
+
+// D76: teslimi belirsiz satirlar ayri bir kartta gorunur.
+it('shows deliveries with an unknown outcome in their own card', () => {
+  const w = mountWith(stats({ unknown: 2 }))
+  const card = w.get('[data-test="card-unknown"]')
+  expect(card.text()).toContain(tr.dashboard.cards.unknown)
+  expect(card.text()).toContain('2')
+})

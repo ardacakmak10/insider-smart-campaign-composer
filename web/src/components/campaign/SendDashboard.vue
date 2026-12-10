@@ -17,6 +17,8 @@ const cards = computed(() => [
   { key: 'failed', label: t('dashboard.cards.failed'), value: props.stats.failed },
   { key: 'skipped', label: t('dashboard.cards.skipped'), value: props.stats.skipped_no_consent },
   { key: 'cancelled', label: t('dashboard.cards.cancelled'), value: props.stats.cancelled },
+  // Son denemede de zaman asimi: saglayiciya ulasmis olabilir (D76).
+  { key: 'unknown', label: t('dashboard.cards.unknown'), value: props.stats.unknown ?? 0 },
 ])
 
 const channelName = (ch: string) => t(`channels.${ch}`)

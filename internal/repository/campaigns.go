@@ -183,7 +183,7 @@ func (s *campaignStore) addProgress(ctx context.Context, cs []domain.Campaign) e
 		return nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT campaign_id, count(*),
-		count(*) FILTER (WHERE status IN ('sent', 'failed', 'skipped_no_consent', 'cancelled'))
+		count(*) FILTER (WHERE status IN ('sent', 'failed', 'skipped_no_consent', 'cancelled', 'unknown'))
 		FROM deliveries WHERE campaign_id = ANY($1) GROUP BY campaign_id`, ids)
 	if err != nil {
 		return err

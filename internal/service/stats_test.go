@@ -148,3 +148,17 @@ func TestStats_ByVariantEmptyWhenABOff(t *testing.T) {
 	assert.NotNil(t, st.ByVariant)
 	assert.Empty(t, st.ByVariant)
 }
+
+// D76: teslimi belirsiz satirlar ayri sayilir; kuyrukta ya da basarisizda gorunmez.
+func TestStats_CountsUnknownSeparately(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.started(t)
+	_, err := e.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
+		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID)
+	require.NoError(t, err)
+	got, err := e.stats().Get(context.Background(), c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Unknown)
+	assert.Equal(t, 0, got.Failed)
+	assert.Equal(t, got.Total-1, got.Queued)
+}

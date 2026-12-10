@@ -56,6 +56,8 @@ type DeliveryStore interface {
 	MarkSent(ctx context.Context, id, claimID, messageID string, now time.Time) (bool, error)
 	MarkRetry(ctx context.Context, id, claimID string, next time.Time, code, msg string, now time.Time) (bool, error)
 	MarkFailed(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error)
+	// MarkUnknown teslimi belirsiz yazar (D76): son denemede de zaman asimi.
+	MarkUnknown(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error)
 	// Reschedule429 satiri next'te tekrar denenmek uzere birakir; deneme
 	// sayilmaz (attempts - 1) ve rate_limited_wait_ms waitMs kadar artar (D10).
 	Reschedule429(ctx context.Context, id, claimID string, next time.Time, waitMs int64, now time.Time) (bool, error)
@@ -188,6 +190,11 @@ func (s *deliveryStore) MarkRetry(ctx context.Context, id, claimID string, next 
 
 func (s *deliveryStore) MarkFailed(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error) {
 	return s.settle(ctx, `status = 'failed', locked_until = NULL,
+		last_error_code = $3, last_error = $4, updated_at = $5`, id, claimID, code, msg, now)
+}
+
+func (s *deliveryStore) MarkUnknown(ctx context.Context, id, claimID, code, msg string, now time.Time) (bool, error) {
+	return s.settle(ctx, `status = 'unknown', locked_until = NULL,
 		last_error_code = $3, last_error = $4, updated_at = $5`, id, claimID, code, msg, now)
 }
 

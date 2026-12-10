@@ -5,21 +5,23 @@ import "time"
 // CampaignStats bir kampanyanin dashboard ozetidir (bolum 8, D24, D38, D39).
 // Alici her zaman maskelidir (D23).
 type CampaignStats struct {
-	CampaignID       int64          `json:"campaign_id"`
-	Status           string         `json:"status"`
-	AsOf             time.Time      `json:"as_of"`
-	StartedAt        *time.Time     `json:"started_at"`
-	EndedAt          *time.Time     `json:"ended_at"`
-	Total            int            `json:"total"`
-	Sent             int            `json:"sent"`
-	Queued           int            `json:"queued"`
-	Retrying         int            `json:"retrying"`
-	InFlight         int            `json:"in_flight"`
-	Failed           int            `json:"failed"`
-	SkippedNoConsent int            `json:"skipped_no_consent"`
-	Cancelled        int            `json:"cancelled"`
-	Channels         []ChannelStats `json:"channels"`
-	RecentErrors     []RecentError  `json:"recent_errors"`
+	CampaignID       int64      `json:"campaign_id"`
+	Status           string     `json:"status"`
+	AsOf             time.Time  `json:"as_of"`
+	StartedAt        *time.Time `json:"started_at"`
+	EndedAt          *time.Time `json:"ended_at"`
+	Total            int        `json:"total"`
+	Sent             int        `json:"sent"`
+	Queued           int        `json:"queued"`
+	Retrying         int        `json:"retrying"`
+	InFlight         int        `json:"in_flight"`
+	Failed           int        `json:"failed"`
+	SkippedNoConsent int        `json:"skipped_no_consent"`
+	Cancelled        int        `json:"cancelled"`
+	// Unknown teslimi belirsiz satirlardir (D76).
+	Unknown      int            `json:"unknown"`
+	Channels     []ChannelStats `json:"channels"`
+	RecentErrors []RecentError  `json:"recent_errors"`
 	// ByVariant A/B acikken varyant basina sayimdir; kapaliyken bos dizi (D67).
 	ByVariant []VariantStats `json:"by_variant"`
 }

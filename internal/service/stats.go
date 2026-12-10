@@ -41,6 +41,7 @@ func (s *StatsService) Get(ctx context.Context, id int64) (domain.CampaignStats,
 		Sent: st.Counts["sent"], Retrying: st.Retrying, Queued: st.Counts["pending"] - st.Retrying,
 		InFlight: st.Counts["in_flight"], Failed: st.Counts["failed"],
 		SkippedNoConsent: st.Counts["skipped_no_consent"], Cancelled: st.Counts["cancelled"],
+		Unknown:  st.Counts["unknown"],
 		Channels: make([]domain.ChannelStats, 0, len(st.Channels)), RecentErrors: make([]domain.RecentError, 0, len(st.RecentErrors)),
 		ByVariant: []domain.VariantStats{},
 	}
