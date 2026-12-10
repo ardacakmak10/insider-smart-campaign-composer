@@ -1,0 +1,27 @@
+# golangci-lint (D69). `make lint` Docker imajiyla calistirir; go.mod'a girmez.
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - forbidigo
+  settings:
+    forbidigo:
+      forbid:
+        # CLAUDE.md "Katmanlar": zaman clock.Clock'tan gelir (D27).
+        - pattern: ^time\.Now$
+          msg: "is kodunda time.Now kullanilmaz; clock.Clock enjekte et (CLAUDE.md)"
+  exclusions:
+    # Close/Flush/Fprint hatalarinin kontrol edilmemesi (defer x.Close()) serbest.
+    presets:
+      - std-error-handling
+    rules:
+      # Clock'un kendi uygulamasi ve testler serbest.
+      - path: internal/platform/clock/
+        linters: [forbidigo]
+      - path: _test\.go
+        linters: [forbidigo]
+
+formatters:
+  enable:
+    - gofmt

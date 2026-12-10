@@ -6,7 +6,7 @@ import type { Channel } from '../../stores/campaigns'
 import type { ContentValues } from './ContentEditor.vue'
 
 // ContentPreview metni alicinin gorecegi gibi, ornek ad ve sehirle gosterir.
-const props = defineProps<{ channel: Channel; values: ContentValues }>()
+defineProps<{ channel: Channel; values: ContentValues }>()
 
 const sample = computed(() => ({ first_name: t('composer.preview.firstName'), city: t('composer.preview.city') }))
 const show = (v: string | null) => (v ? previewText(v, sample.value) : '')

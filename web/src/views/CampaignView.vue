@@ -163,10 +163,6 @@ function describe(e: unknown): string {
   return errorText(e)
 }
 
-function clearEdits() {
-  for (const k of Object.keys(edits)) delete edits[k as keyof typeof edits]
-}
-
 const setChannels = (chs: Channel[]) => run(async () => {
   await pendingSave
   await composer.patch({ channels: chs })

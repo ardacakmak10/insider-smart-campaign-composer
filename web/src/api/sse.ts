@@ -41,7 +41,7 @@ export async function postSSE(
     const l = raw.endsWith('\r') ? raw.slice(0, -1) : raw
     if (l === '') {
       if (event !== '') {
-        let parsed: unknown = null
+        let parsed: unknown
         try {
           parsed = data === '' ? null : JSON.parse(data)
         } catch {

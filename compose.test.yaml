@@ -37,7 +37,26 @@ services:
       - webmodules:/app/node_modules
     command: ["sh", "-c", "npm ci --no-fund --no-audit && npx vue-tsc --noEmit && npx vitest run"]
 
+  go-lint:
+    image: golangci/golangci-lint:v2.16.0
+    working_dir: /src
+    volumes:
+      - .:/src
+      - gomod:/go/pkg/mod
+      - gocache:/root/.cache/go-build
+      - golangcicache:/root/.cache/golangci-lint
+    command: ["golangci-lint", "run", "./..."]
+
+  web-lint:
+    image: node:26.14.0-alpine
+    working_dir: /app
+    volumes:
+      - ./web:/app
+      - webmodules:/app/node_modules
+    command: ["sh", "-c", "npm ci --no-fund --no-audit && npx eslint ."]
+
 volumes:
+  golangcicache:
   webmodules:
   gomod:
   gocache:

@@ -8,17 +8,26 @@ Kararlar: [DECISIONS.md](DECISIONS.md).
 ## Komutlar
 
 Gereken tek şey Docker. Go veya Node kurulu olmak zorunda değil; `make` hedefleri her şeyi
-container'da çalıştırır. Yerelde Go varsa hook onu kullanır.
+container'da çalıştırır. Yerelde Go/Node varsa hook'lar onu kullanır.
 
 - `make up`: uygulamayı derleyip başlatır (`http://localhost:8000`). `make down` durdurur.
   Servisler: db, migrate, seed, api (`scc api`), worker (`scc worker`), mock-provider, web.
 - `make demo-withdraw-consent CAMPAIGN=<id> [COUNT=6]`: gönderim sürerken sıradaki alıcıların
   iznini kaldırır (`scc demo withdraw-consent`); HTTP ucu yoktur.
-- `make test`: tüm testler (`make test-backend` + `make test-frontend`). API key gerekmez.
+- `make check`: **iş bitti tanımı**, `make lint` + `make test`. Bir işi bitti saymadan önce
+  çalıştır ve çıktısını gör.
+- `make lint`: `golangci-lint` (`.golangci.yml`) ve ESLint (`web/eslint.config.js`), Docker'da.
+- `make test`: tüm testler (`test-backend` + `test-frontend` + `test-hooks`). API key gerekmez.
 - `make test-backend`: Go testleri, gerçek Postgres'e karşı (`compose.test.yaml`).
 - `make test-frontend`: `vue-tsc` tip kontrolü ve vitest.
+- `make test-hooks`: `.claude/hooks` guard'larının tablo testi (`guard_test.sh`).
 - `make smoke`: stack'i ayrı bir projede (port 18000) kurup HTTP üzerinden uçtan uca kontrol eder;
   loglara kişisel veri düşmediğini de doğrular. nginx veya compose değişince çalıştır.
+- `make e2e`: stack'i ayrı bir projede (port 18200) kurar ve Playwright ile tarayıcıda giriş ->
+  brief -> üretim -> onay -> gönderim -> dashboard akışını yürür (`web/e2e/`). Arayüz akışını
+  değiştiren bir işten sonra çalıştır.
+
+CI (`.github/workflows/test.yml`) lint, test, smoke ve e2e'yi ayrı job'larda koşar.
 
 ## Katmanlar (backend)
 
@@ -29,7 +38,8 @@ container'da çalıştırır. Yerelde Go varsa hook onu kullanır.
 
 ## SQL
 
-- SQL yalnızca repository katmanında yazılır.
+- SQL yalnızca repository katmanında yazılır. İki istisna: DSL derleyicisi (`internal/segment`,
+  parametreli SQL parçası üretir) ve migration altyapısı (`internal/platform/db`).
 - Hiçbir SQL `now()` kullanmaz; zaman parametre olarak geçilir (D27).
 - LLM çıktısı asla SQL olarak çalıştırılmaz: LLM yalnızca segment DSL'i üretir, SQL'i doğrulanmış
   DSL'den derleyici üretir.
@@ -72,15 +82,58 @@ yazılır (`"\u0130stanbul"`).
   URL'ler tarayıcı geçmişine, proxy loglarına ve `Referer` başlığına düşer. Böyle bir değer
   gerekiyorsa POST gövdesinde gönderilir ya da opak bir id ile path'te gösterilir (D47). Log
   ayarları bunun ikinci savunma hattıdır.
-- `.env` commit'lenmez; yeni ayar `.env.example`'a varsayılanıyla eklenir.
+- `.env` commit'lenmez, okunmaz ve düzenlenmez (gerçek API anahtarı içerebilir); yeni ayar
+  `.env.example`'a varsayılanıyla eklenir.
+- Ajan geri alınamayan git komutlarını (force push, `reset --hard`, `clean -f`, `branch -D`,
+  `--no-verify`) çalıştırmaz ve PR merge etmez; gerekiyorsa kullanıcıya sorar, kullanıcı çalıştırır.
+  `git push` her seferinde kullanıcı onayı ister (D68).
+- `ai-sessions/` Claude Code oturumlarının dışa aktarımıdır; elle düzenlenmez.
 
 ## Kararlar ve bağımlılıklar
 
 - Yeni bir tasarım kararı `DECISIONS.md` sonuna bir sonraki `Dn` numarasıyla eklenir.
 - Yeni bir bağımlılık (Go modülü ya da npm paketi) eklemeden önce alternatifi (örneğin
-  standart kütüphane) söylenir ve onay alınır.
+  standart kütüphane) söylenir ve onay alınır. Onaydan sonra
+  `internal/repocheck/testdata/dependencies.txt`'e satırı eklenir.
 
-## Hook
+## Skill'ler
 
-`.claude/hooks/go-format.sh`: bir `.go` dosyası düzenlenince `gofmt -w` ve o paketin `go vet`'i
-çalışır (Go yoksa Docker'da). `go vet` hata verirse hook 2 ile çıkar; hatayı düzelt.
+`.claude/skills/` altında, sık yapılan değişikliklerin dokunulacak yerleri ve onları yakalayan
+testler:
+
+- `add-dsl-field`: segment DSL'ine alan, operatör, olay ya da mod eklemek.
+- `add-migration`: şema değişikliği (yeni up/down çifti, test, özet satırı).
+- `add-channel`: SMS ve e-postaya yeni bir kanal ya da sağlayıcı eklemek.
+
+## Hook'lar
+
+`.claude/settings.json` içinde; hepsi Go/Node yoksa Docker'a düşer, Docker da yoksa atlar.
+
+- `guard-bash.sh` (PreToolUse, Bash): `.env` erişimi, yıkıcı git, `gh pr merge` ve üretilen
+  klasörler dışında `rm -rf` engellenir (çıkış 2). Engellenirse kullanıcıya sor.
+- `guard-files.sh` (PreToolUse, Edit/Write): `.env` ve commit'lenmiş migration düzenlenmez.
+- `go-format.sh` (PostToolUse): `.go` düzenlenince `gofmt -w` ve o paketin `go vet`'i.
+- `web-check.sh` (PostToolUse): `web/` altında `.vue/.ts/.js` düzenlenince o dosyaya ESLint ve
+  projeye `vue-tsc`.
+
+PostToolUse hook'u 2 ile çıkarsa hata stderr'dedir; düzelt.
+
+## Kurallar ve onları zorlayan yer
+
+Bir kural ihlal edilince aşağıdaki test, lint ya da hook düşer. Yeni bir kural eklerken
+arkasına bunlardan birini koy.
+
+| Kural | Zorlayan |
+|---|---|
+| Kod dosyaları ASCII | `TestCodeFilesAreASCII` (`internal/repocheck`) |
+| SQL yalnızca repository'de | `TestSQLOnlyInRepositoryLayer` (`internal/repocheck`) |
+| SQL'de `now()` yok | `TestSQL_DoesNotUseDatabaseClock` (`internal/repository`) |
+| İş kodunda `time.Now` yok | `golangci-lint` `forbidigo` (`.golangci.yml`) |
+| Uygulanmış migration düzenlenmez | `guard-files.sh`, `TestAppliedMigrationsAreNotEdited`, `TestMigrationsArePairedAndSequential` |
+| Prompt değişince sürüm artar | `TestPrompts_DoNotChangeWithoutVersionBump` (`internal/llm`) |
+| Component/view API'yi doğrudan çağırmaz | ESLint `no-restricted-imports` / `no-restricted-globals` (`web/eslint.config.js`) |
+| Bağımlılık onaysız eklenmez | `TestDependenciesAreApproved` ve `permissions.ask` (`go.mod`, `web/package.json`, `npm install`, `go get`) |
+| Her paketin testi var (TDD) | `TestEveryPackageHasTests`; sırayı (önce test) yalnızca sen sağlarsın |
+| `.env` okunmaz/yazılmaz, yıkıcı git yok | `permissions.deny`, `guard-bash.sh`, `guard-files.sh`; testi `make test-hooks` |
+| Loglara kişisel veri düşmez | `make smoke` (log taraması), `domain.MaskPhone` / `MaskEmail` testleri |
+| Arayüz akışı uçtan uca çalışır | `make e2e` (Playwright) |

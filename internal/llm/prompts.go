@@ -211,5 +211,3 @@ func fieldLimit(f string) int {
 	}
 	return content.MaxBody
 }
-
-func runeLen(s string) int { return len([]rune(s)) }

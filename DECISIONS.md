@@ -973,3 +973,55 @@ mock-provider (healthz) → worker
 - **Arayüz:** Anahtar diğer düzenlemeler gibi kaydedilir: taslakta hemen, onay bekleyen ya da
   reddedilen kampanyada **Onayla** ile (tek tıkla taslağa dönüp ret gerekçesini silmesin).
 - **Tetikleyen:** Plan 15.
+
+## D68. Ajan güvenliği: `.env`, yıkıcı git ve onay isteyen işlemler
+- **Kapsam:** Claude Code ile bu repoda çalışan ajan gizli ayarlara dokunmaz, geri alınamayan
+  git komutlarını çalıştırmaz, PR merge etmez ve bağımlılık eklemeden önce onay ister.
+- **Uygulama:** `.claude/settings.json` `permissions.deny` `.env` okuma/yazmayı, `gh pr merge`,
+  `git push --force` ve `git reset --hard`'ı reddeder; `permissions.ask` `go.mod` /
+  `web/package.json` düzenlemesini, `go get` / `npm install`'u ve `git push`'u kullanıcı onayına
+  bağlar. Deny kuralları komutun önekine bakar; `cd x && git reset --hard` gibi zincirler için
+  ikinci hat `PreToolUse` hook'larıdır: `guard-bash.sh` (`.env`, force push, `--no-verify`,
+  `reset --hard`, `clean -f`, `checkout/restore .`, `branch -D`, `gh pr merge`, üretilen
+  klasörler ve geçici dizinler dışında `rm -rf`) ve `guard-files.sh` (`.env` ve commit'lenmiş
+  migration düzenleme). Hook'ların tablo testi `make test-hooks`, `make test` içinde koşar.
+- **Sınır:** `guard-bash.sh` `.env`'yi yalnızca bir komutta yol gibi geçtiğinde yakalar (boşluk,
+  `/`, `=`, tırnak sınırları); backtick içindeki metin engellenmez. Düz metinde geçen bir
+  `.env` yine engellenir; dokümanlar Bash heredoc'u yerine Edit/Write ile yazılır (bu girdi de
+  öyle yazıldı).
+- **Reddedilenler:** Tüm `rm -rf`'yi yasaklamak (ajan `web/dist` temizleyemez, gereksiz
+  engel); yalnızca deny listesi (önek eşleşmesi zincirleri kaçırır).
+
+## D69. Ajanın kendini doğrulaması: lint, tip kontrolü ve tarayıcı e2e
+- **Kapsam:** Ajan, insan bakmadan önce hatayı görmeli. Go tarafında `gofmt` + `go vet` hook'u
+  vardı; Vue/TS tarafında düzenleme anında bir kontrol ve arayüz akışını gerçekten yürüyen bir
+  test yoktu.
+- **Uygulama:**
+  - `golangci-lint` (Docker imajı `golangci/golangci-lint:v2.16.0`, `go.mod`'a girmez):
+    standart linter'lar ve `forbidigo` ile `time.Now` yasağı (zaman `clock.Clock`'tan, D27).
+    İlk çalıştırma kullanılmayan bir fonksiyon ve bir sadeleştirme buldu, düzeltildi.
+  - ESLint (`eslint`, `typescript-eslint`, `eslint-plugin-vue`; devDependency): component ve
+    view'larda `api/` import'u (`ApiError` hariç) ve `fetch` / `EventSource` yasak (CLAUDE.md
+    Frontend). İlk çalıştırma üç ölü kod buldu, temizlendi.
+  - `web-check.sh` PostToolUse hook'u: `web/` altında bir dosya değişince ESLint ve `vue-tsc`.
+  - Playwright (`@playwright/test`, imajla aynı sürüm sabit): `make e2e` stack'i ayrı bir
+    projede kurar, giriş -> örnek brief -> üretim -> onay -> gönderim -> dashboard akışını
+    tarayıcıda yürür.
+  - `make check` (lint + test) iş bitti tanımıdır; CI lint, test, smoke ve e2e'yi koşar.
+- **Reddedilenler:** Prettier (mevcut biçim tutarlı, büyük bir biçim diff'i getirir); e2e'yi
+  `make test`'e katmak (stack derlemesi testleri dakikalarca uzatır, ayrı hedef).
+- **Kullanıcı onayı:** 10 Aralık; golangci-lint, ESLint ve Playwright.
+
+## D70. Kuralların testle zorlanması
+- **Kapsam:** CLAUDE.md'deki kurallardan modelin hatırlamasına kalanlar test oldu
+  (`internal/repocheck/rules_test.go`):
+  - `TestSQLOnlyInRepositoryLayer`: SQL string'i yalnızca `internal/repository`, DSL derleyicisi
+    (`internal/segment`, D14) ve migration altyapısında (`internal/platform/db`).
+  - `TestDependenciesAreApproved`: doğrudan bağımlılıklar `testdata/dependencies.txt`'te;
+    listede olmayan bir bağımlılık testi düşürür, satır onaydan sonra eklenir.
+  - `TestAppliedMigrationsAreNotEdited` ve `TestMigrationsArePairedAndSequential`:
+    commit'lenmiş migration'ların SHA-256'sı `testdata/migrations.sha256`'da sabit.
+  - `TestEveryPackageHasTests`: her Go paketinin testi var; istisnalar nedeniyle listede. TDD'nin
+    sırasını (önce test) bir test kanıtlayamaz; bu, testsiz paketi yakalayan alt sınırdır.
+- **Skill'ler:** `add-migration` ve `add-channel`, `add-dsl-field`'in yanına; sık yapılan iki
+  değişikliğin dokunulacak yerlerini ve onları yakalayan testleri listeler.
