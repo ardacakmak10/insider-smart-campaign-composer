@@ -441,3 +441,19 @@ func TestApproveHandler_AudienceEmpty422(t *testing.T) {
 	assert.Equal(t, "audience_empty", errorCode(t, rec))
 	assert.Contains(t, rec.Body.String(), `"fields":{"audience.email":"empty"}`)
 }
+
+// Plan 17: her olay turunun gecmis listesinde Turkce metni vardir; yoksa ekranda
+// ham anahtar (events.types.<tip>) gorunur.
+func TestTRJSONHasEveryEventType(t *testing.T) {
+	b, err := os.ReadFile("../../web/src/i18n/tr.json")
+	require.NoError(t, err)
+	var tr struct {
+		Events struct {
+			Types map[string]string `json:"types"`
+		} `json:"events"`
+	}
+	require.NoError(t, json.Unmarshal(b, &tr))
+	for _, typ := range domain.EventTypes() {
+		assert.NotEmpty(t, tr.Events.Types[typ], typ)
+	}
+}

@@ -148,3 +148,32 @@ func TestStats_ByVariantEmptyWhenABOff(t *testing.T) {
 	assert.NotNil(t, st.ByVariant)
 	assert.Empty(t, st.ByVariant)
 }
+
+// D76: teslimi belirsiz satirlar ayri sayilir; kuyrukta ya da basarisizda gorunmez.
+func TestStats_CountsUnknownSeparately(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.started(t)
+	_, err := e.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
+		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 ORDER BY id LIMIT 1)`, c.ID)
+	require.NoError(t, err)
+	got, err := e.stats().Get(context.Background(), c.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, got.Unknown)
+	assert.Equal(t, 0, got.Failed)
+	assert.Equal(t, got.Total-1, got.Queued)
+}
+
+// Plan 17 final review: varyant tablosu teslimi belirsiz satirlari da sayar; satirlar
+// varyantin toplamini tutar (D76).
+func TestStats_ByVariantCountsUnknown(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.started(t)
+	c = e.setState(t, c, func(c *domain.Campaign) { c.ABTest = true })
+	_, err := e.pool.Exec(context.Background(), `UPDATE deliveries SET status = 'unknown', last_error_code = 'timeout'
+		WHERE id = (SELECT id FROM deliveries WHERE campaign_id = $1 AND variant = 'A' ORDER BY id LIMIT 1)`, c.ID)
+	require.NoError(t, err)
+	st, err := e.stats().Get(context.Background(), c.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, st.ByVariant)
+	assert.Equal(t, 1, st.ByVariant[0].Unknown)
+}

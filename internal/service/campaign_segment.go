@@ -156,6 +156,13 @@ func (s *CampaignService) EditSegment(ctx context.Context, u domain.User, id int
 	if c.Segment, err = json.Marshal(v); err != nil {
 		return domain.Campaign{}, err
 	}
+	// Ayni kural tekrar kaydedilirse hicbir sey degismez: surum artmaz, icerik
+	// eskimez, olay yazilmaz.
+	if old, oerrs := segment.Parse(orig.Segment); len(oerrs) == 0 && len(orig.Segment) > 0 {
+		if prev, err := json.Marshal(old); err == nil && string(prev) == string(c.Segment) {
+			return orig, nil
+		}
+	}
 	if len(c.Unmapped) == 0 || string(c.Unmapped) == "null" {
 		c.Unmapped = json.RawMessage(`[]`)
 	}

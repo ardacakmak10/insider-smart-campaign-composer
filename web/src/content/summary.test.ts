@@ -47,7 +47,7 @@ it('leaves SMS rows out of an email-only campaign', () => {
 })
 
 it('summarizes the start with recipients, total messages and the time', () => {
-  expect(value(startSummary(c), t('summary.messages'))).toBe(t('summary.people', { n: 18 }))
+  expect(value(startSummary(c), t('summary.messages'))).toBe(t('summary.messagesValue', { n: 18 }))
   expect(value(startSummary(c), t('summary.when'))).toBe(t('summary.now'))
   const at = '2026-12-12T07:30:00Z'
   const expected = new Date(at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })

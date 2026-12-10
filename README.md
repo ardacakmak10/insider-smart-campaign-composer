@@ -79,7 +79,7 @@ kontrol eder ve siler. Sorgu dizesine konan kişisel verinin hiçbir loga düşm
 Ayrıntılar tasarım dokümanında:
 [docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md](docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md)
 (bölüm 5: mimari diyagramı). Bu ilk tasarımdır; sonraki değişiklikler (tek hesap D64, duraklatma
-D65, dile göre içerik D66, A/B D67) ve kararların gerekçeleri [DECISIONS.md](DECISIONS.md) içinde.
+D65, dile göre içerik D66, A/B D67) ve kararların gerekçeleri [docs/decisions.md](docs/decisions.md) içinde (kısa dizin: [DECISIONS.md](DECISIONS.md)).
 
 - **web:** nginx; Vue arayüzünü sunar ve `/api/` isteklerini api'ye iletir (tek origin).
 - **api:** Go (`scc api`); HTTP API.
@@ -136,7 +136,8 @@ ekleyip satın almayan İstanbul'daki kullanıcılara %30 indirim") de çözül�
 6. **Gönderimi başlat.** Onaylanan kampanyada **Şimdi başlat**'a basın; pencere kanal başına
    alıcıyı, toplam mesajı ve gönderim zamanını gösterir, onaylayın. Durum "Gönderiliyor" olur; worker mesajları kanal başına saniyede en fazla 100
    olacak şekilde gönderir. Kampanya ekranının üstünde canlı panel açılır: durum kartları
-   (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi), kanal başına son 60
+   (gönderildi, kuyrukta, yeniden denenecek, başarısız, izin geri çekildi, iptal ve teslimi belirsiz:
+   son denemede de zaman aşımı olan mesaj, D76), kanal başına son 60
    saniyenin saniye saniye grafiği ve limiti, son hatalar (alıcılar maskeli) ve bağlantı
    göstergesi. Provider 429 döndüğünde kanalın kaç saniye sonra devam edeceği sarı bir bantla görünür;
    429'u sık görmek için `.env`'de `MOCK_RATE_LIMIT_RATE`'i artırın (ör. `0.05`). Kampanya

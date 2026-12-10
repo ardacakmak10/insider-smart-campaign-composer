@@ -37,10 +37,12 @@ type NewDelivery struct {
 
 // ApproveInput onay ve satir olusturma icin gerekenlerdir.
 // SMSSummary SMS'in en kotu durumdaki parca sayisi (dil basina, varyantlarin
-// en yuksegi) ve toplam SMS ust siniridir: sum(dildeki SMS alicisi x parca) (D74).
+// en yuksegi) ve render edilen metinlerin kesin toplam parca sayisidir (D74).
+// Total, Render cagrildikca (insertDeliveries icinde) service tarafindan doldurulur;
+// payload Render'dan sonra yazildigi icin son degeri tasir.
 type SMSSummary struct {
 	PartsByLanguage map[string]int `json:"parts_by_language"`
-	TotalMax        int            `json:"total_max"`
+	Total           int            `json:"total"`
 }
 
 type ApproveInput struct {

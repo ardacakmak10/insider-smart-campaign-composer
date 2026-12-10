@@ -79,7 +79,6 @@
     "title": "Gönderim",
     "ready": "Kampanya onaylandı; gönderim başlatılmayı bekliyor.",
     "start": "Gönderimi başlat",
-    "startConfirm": "Gönderim başlasın mı? Mesajlar izinli alıcılara hemen gitmeye başlar.",
     "sending": "Gönderim sürüyor",
     "pause": "Duraklat",
     "pauseConfirm": "Gönderim duraklatılsın mı? Yoldaki birkaç mesaj yine de gidebilir.",
@@ -92,7 +91,6 @@
     "startNow": "Şimdi başlat",
     "schedule": "Zamanla",
     "scheduleAt": "Gönderim saati",
-    "scheduleConfirm": "Gönderim seçilen saatte kendiliğinden başlasın mı?",
     "scheduled": "Zamanlandı: {at}",
     "cancelScheduleConfirm": "Zamanlama iptal edilsin mi? Henüz hiçbir mesaj gönderilmedi; iptal edilen kampanya yeniden zamanlanamaz."
   },
@@ -111,7 +109,8 @@
       "retrying": "Yeniden denenecek",
       "failed": "Başarısız",
       "skipped": "İzin geri çekildi",
-      "cancelled": "İptal"
+      "cancelled": "İptal",
+      "unknown": "Teslimi belirsiz"
     },
     "rate": "{channel} · son 60 sn ortalama {avg} msg/sn · limit {limit}",
     "paused": "⏳ {channel}: sağlayıcı 429 döndü (Retry-After) → kanal {sec} sn bekliyor, sonra devam edecek",
@@ -134,7 +133,8 @@
       "failed": "Başarısız",
       "skipped": "İzin yok",
       "cancelled": "İptal",
-      "duration": "Toplam süre"
+      "duration": "Toplam süre",
+      "unknown": "Teslimi belirsiz"
     },
     "variants": {
       "title": "Varyantlar",
@@ -142,8 +142,10 @@
       "sent": "Gönderildi",
       "failed": "Başarısız",
       "queued": "Bekliyor",
-      "noWinner": "Kazanan seçimi yok: sağlayıcı açılma/tıklama verisi vermiyor."
-    }
+      "noWinner": "Kazanan seçimi yok: sağlayıcı açılma/tıklama verisi vermiyor.",
+      "unknown": "Belirsiz"
+    },
+    "unknown": "{code} · {attempt}. denemede de cevap gelmedi; teslimi belirsiz"
   },
   "status": {
     "draft": "Taslak",
@@ -280,7 +282,9 @@
       "stopped": "gönderimi durdurdu",
       "completed": "gönderim tamamlandı",
       "paused": "gönderimi duraklattı",
-      "resumed": "gönderime devam etti"
+      "resumed": "gönderime devam etti",
+      "segment_edited": "kuralı düzenledi",
+      "unmapped_dismissed": "anlaşılmayan ifadeyi kaldırdı"
     }
   },
   "rule": {
@@ -341,6 +345,11 @@
     "eventChip": {
       "did": "Son {days} günde en az {count} kez {event}",
       "did_not": "Son {days} günde hiç {event} yok"
+    },
+    "errors": {
+      "range": "{min} ile {max} arasında bir tam sayı girin.",
+      "order": "İlk değer ikinciden büyük olamaz.",
+      "values": "1 ile {max} arasında değer seçin."
     }
   },
   "confirm": {
@@ -374,6 +383,9 @@
     "approveTitle": "Kampanya onaylansın mı?",
     "approveBody": "Onayladıktan sonra içerik değiştirilemez.",
     "startTitle": "Gönderim başlasın mı?",
-    "scheduleTitle": "Gönderim zamanlansın mı?"
+    "scheduleTitle": "Gönderim zamanlansın mı?",
+    "messagesValue": "{n} mesaj",
+    "startBody": "Mesajlar izinli alıcılara hemen gitmeye başlar. Gönderim başlayınca içerik değiştirilemez; duraklatılabilir.",
+    "scheduleBody": "Mesajlar seçilen saatte izinli alıcılara gitmeye başlar. Zamanlama iptal edilebilir."
   }
 }

@@ -632,3 +632,38 @@ func TestDispatcher_TakeoverPauseReadErrorKeepsPause(t *testing.T) {
 	assert.Empty(t, w.hits, "a failed pause read must not drop the pause")
 	w.mu.Unlock()
 }
+
+// Plan 17 (D76): son denemede de zaman asimi olursa istek saglayiciya ulasmis olabilir;
+// satir failed degil unknown (teslimi belirsiz) olur ve tekrar denenmez.
+func TestDispatcher_TimeoutOnLastAttemptIsUnknown(t *testing.T) {
+	w := newWorld(t, 1)
+	hang := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	t.Cleanup(hang.Close)
+	w.provURL = hang.URL
+	d := w.dispatcher(t, deliveryConfig(), nil)
+	w.runUntilDone(t, d, 5*time.Second)
+
+	r := w.firstRow(t)
+	assert.Equal(t, "unknown", r.status)
+	assert.Equal(t, "timeout", r.code)
+	assert.Equal(t, 3, r.attempts)
+}
+
+// Baglanti hic kurulamadiysa istek saglayiciya ulasmamistir: failed kalir.
+func TestDispatcher_NetworkErrorOnLastAttemptIsFailed(t *testing.T) {
+	w := newWorld(t, 1)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	w.provURL = closed.URL
+	closed.Close()
+	d := w.dispatcher(t, deliveryConfig(), nil)
+	w.runUntilDone(t, d, 5*time.Second)
+
+	r := w.firstRow(t)
+	assert.Equal(t, "failed", r.status)
+	assert.Equal(t, "network", r.code)
+}

@@ -240,6 +240,13 @@ func (d *Dispatcher) send(ctx context.Context, r repository.Claimed) {
 		log.Info("kalici hata; tekrar denenmeyecek", "code", o.Code, "to", mask(r.Channel, r.To))
 	case KindRetry:
 		if r.Attempts >= cfg.MaxAttempts {
+			// Zaman asiminda istek saglayiciya ulasmis olabilir: teslimi belirsiz (D76).
+			if o.Code == codeTimeout {
+				ok, err = d.store.MarkUnknown(ctx, r.ID, r.ClaimID, o.Code, o.Message, now)
+				status = domain.DeliveryUnknown
+				log.Info("deneme hakki bitti; teslimi belirsiz", "code", o.Code, "to", mask(r.Channel, r.To))
+				break
+			}
 			ok, err = d.store.MarkFailed(ctx, r.ID, r.ClaimID, o.Code, o.Message, now)
 			status = domain.DeliveryFailed
 			log.Info("deneme hakki bitti", "code", o.Code, "to", mask(r.Channel, r.To))

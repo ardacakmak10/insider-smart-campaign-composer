@@ -160,8 +160,8 @@ func (e *env) approvedPayload(t *testing.T, id int64) map[string]any {
 	return nil
 }
 
-// D74: onay olayi SMS'in en kotu durumdaki parca sayisini ve toplam SMS ust sinirini tasir.
-// 80 Turkce karakter UCS-2'de 2 parcadir; toplam = SMS alicisi x 2.
+// D74: onay olayi SMS'in en kotu durumdaki parca sayisini ve render edilen metinlerden
+// kesin toplam SMS'i tasir. 80 Turkce karakter UCS-2'de 2 parcadir.
 func TestApprove_EventCarriesSMSParts(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) {
@@ -175,7 +175,13 @@ func TestApprove_EventCarriesSMSParts(t *testing.T) {
 	require.True(t, ok, "payload: %v", p)
 	byLang := sms["parts_by_language"].(map[string]any)
 	assert.Equal(t, float64(2), byLang["tr"])
-	assert.Equal(t, float64(2*c.Audience.Channels["sms"].Eligible), sms["total_max"])
+	// Plan 17: toplam, render edilen gercek metinlerin parca sayisidir (kesin); her
+	// SMS satiri 2 parca.
+	var rows int
+	require.NoError(t, e.pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM deliveries WHERE campaign_id = $1 AND channel = 'sms'`, c.ID).Scan(&rows))
+	assert.Equal(t, float64(2*rows), sms["total"])
+	assert.NotContains(t, sms, "total_max")
 }
 
 func TestApprove_EmailOnlyHasNoSMSParts(t *testing.T) {

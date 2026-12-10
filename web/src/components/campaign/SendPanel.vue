@@ -32,12 +32,12 @@ const fmt = (iso: string) =>
   new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 async function start() {
-  if (await ask(t('send.startConfirm'), t('confirm.start'), startSummary(props.campaign), t('summary.startTitle'))) emit('start')
+  if (await ask(t('summary.startBody'), t('confirm.start'), startSummary(props.campaign), t('summary.startTitle'))) emit('start')
 }
 
 async function schedule() {
   const at = new Date(scheduleAt.value).toISOString()
-  if (await ask(t('send.scheduleConfirm'), t('confirm.schedule'), startSummary(props.campaign, at), t('summary.scheduleTitle'))) emit('start', at)
+  if (await ask(t('summary.scheduleBody'), t('confirm.schedule'), startSummary(props.campaign, at), t('summary.scheduleTitle'))) emit('start', at)
 }
 
 async function cancelSchedule() {

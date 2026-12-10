@@ -39,6 +39,8 @@ export interface CampaignStats {
   failed: number
   skipped_no_consent: number
   cancelled: number
+  // Teslimi belirsiz satirlar (D76); eski sunucu gondermezse yok sayilir.
+  unknown?: number
   channels: ChannelStats[]
   recent_errors: RecentError[]
   // by_variant A/B acikken varyant basina sayimdir; kapaliyken bos (D67).
@@ -51,6 +53,8 @@ export interface VariantStats {
   failed: number
   // queued henuz sonuclanmamis (bekleyen ya da yolda) satirlardir.
   queued: number
+  // Teslimi belirsiz satirlar (D76); eski sunucu gondermezse yok sayilir.
+  unknown?: number
 }
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'

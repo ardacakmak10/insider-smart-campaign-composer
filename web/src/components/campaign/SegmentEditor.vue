@@ -21,7 +21,7 @@ const props = defineProps<{
   busy: boolean
   errors: Record<string, string> | null
 }>()
-const emit = defineEmits<{ save: [rule: SegmentRule] }>()
+const emit = defineEmits<{ save: [rule: SegmentRule]; change: [] }>()
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
@@ -81,12 +81,54 @@ function setField(name: string) {
   form.value = { kind: 'attribute', field: name, op, value: defaultValue(f, op) }
 }
 
+// setOp operatoru degistirir ve secilen degeri korur: eq -> in sarar, in -> eq
+// ilkini alir; sayida gte -> between [deger, ust sinir], between -> gte ilkini alir.
 function setOp(op: string) {
   if (!form.value || form.value.kind !== 'attribute') return
   const f = fieldOf(form.value.field)
+  const v = form.value.value
   form.value.op = op
-  if (f) form.value.value = defaultValue(f, op)
+  if (!f) return
+  if (f.kind === 'int') {
+    if (op === 'between') form.value.value = Array.isArray(v) ? v : [v, f.max]
+    else form.value.value = Array.isArray(v) ? v[0] : v
+    return
+  }
+  if (multi(op)) form.value.value = Array.isArray(v) ? v : [v]
+  else form.value.value = Array.isArray(v) ? (v[0] ?? defaultValue(f, op)) : v
 }
+
+// leafCount kuraldaki toplam kosul sayisidir (VEYA gruplarinin ici dahil).
+const leafCount = computed(() => draft.value.reduce((n, it) => n + (isGroup(it) ? it.any_of.length : 1), 0))
+
+const inRange = (v: unknown, lo: number, hi: number) =>
+  v !== '' && v !== null && Number.isInteger(Number(v)) && Number(v) >= lo && Number(v) <= hi
+
+// formError formdaki kosulun katalog sinirlarina uymadigi durumun metnidir; varken
+// Uygula pasiftir. Sunucu yine segment.Parse ile dogrular.
+const formError = computed<string | null>(() => {
+  const c = form.value
+  if (!c) return null
+  if (c.kind === 'event') {
+    const [dlo, dhi] = props.catalog.within_days
+    if (!inRange(c.within_days, dlo, dhi)) return t('rule.errors.range', { min: dlo, max: dhi })
+    const [clo, chi] = props.catalog.min_count
+    if (c.mode === 'did' && !inRange(c.min_count, clo, chi)) return t('rule.errors.range', { min: clo, max: chi })
+    return null
+  }
+  const f = fieldOf(c.field)
+  if (!f) return null
+  if (f.kind === 'int') {
+    const vals = Array.isArray(c.value) ? c.value : [c.value]
+    if (!vals.every((v) => inRange(v, f.min, f.max))) return t('rule.errors.range', { min: f.min, max: f.max })
+    if (Array.isArray(c.value) && Number(c.value[0]) > Number(c.value[1])) return t('rule.errors.order')
+    return null
+  }
+  if (Array.isArray(c.value) && (c.value.length === 0 || c.value.length > props.catalog.max_in_values)) {
+    return t('rule.errors.values', { max: props.catalog.max_in_values })
+  }
+  return null
+})
 
 const num = (v: unknown) => Number(v)
 
@@ -116,6 +158,7 @@ function apply() {
   }
   editing.value = null
   form.value = null
+  emit('change')
 }
 
 function cancel() {
@@ -130,9 +173,11 @@ function remove(item: number, inner: number | null = null) {
     // Tek kosul kalan grup artik bir VEYA degildir.
     const only = it.any_of[0]
     if (it.any_of.length === 1 && only) draft.value[item] = only
+    emit('change')
     return
   }
   draft.value.splice(item, 1)
+  emit('change')
 }
 
 const save = () => emit('save', { conditions: clone(draft.value) })
@@ -289,14 +334,15 @@ const isEditing = (item: number, inner: number | null) => {
         </label>
       </template>
 
+      <small v-if="formError" class="basis-full text-xs text-rose-700" data-test="form-error">{{ formError }}</small>
       <div class="flex gap-2">
-        <button type="button" class="btn btn-secondary" data-test="apply-condition" @click="apply">{{ t('rule.apply') }}</button>
+        <button type="button" class="btn btn-secondary" data-test="apply-condition" :disabled="formError !== null" @click="apply">{{ t('rule.apply') }}</button>
         <button type="button" class="btn btn-ghost" data-test="cancel-condition" @click="cancel">{{ t('rule.cancel') }}</button>
       </div>
     </form>
 
     <div v-if="!readonly" class="flex flex-wrap items-center gap-3">
-      <button type="button" class="btn btn-secondary" data-test="add-condition" :disabled="busy || form !== null" @click="add">{{ t('rule.add') }}</button>
+      <button type="button" class="btn btn-secondary" data-test="add-condition" :disabled="busy || form !== null || leafCount >= catalog.max_conditions" @click="add">{{ t('rule.add') }}</button>
       <template v-if="draft.length > 0">
         <button type="button" class="btn btn-primary" data-test="save-segment" :disabled="busy || !dirty || form !== null" @click="save">{{ t('rule.save') }}</button>
         <small v-if="dirty" class="text-xs text-amber-700" data-test="segment-dirty">{{ t('rule.dirty') }}</small>

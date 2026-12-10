@@ -9,10 +9,12 @@ const (
 	DeliveryFailed           = "failed"
 	DeliverySkippedNoConsent = "skipped_no_consent"
 	DeliveryCancelled        = "cancelled"
+	// DeliveryUnknown teslimi belirsizdir: son denemede de zaman asimi (D76).
+	DeliveryUnknown = "unknown"
 )
 
 // DeliveryStatuses bilinen durumlardir; migration'daki CHECK listesiyle ayni sirada.
 func DeliveryStatuses() []string {
 	return []string{DeliveryPending, DeliveryInFlight, DeliverySent, DeliveryFailed,
-		DeliverySkippedNoConsent, DeliveryCancelled}
+		DeliverySkippedNoConsent, DeliveryCancelled, DeliveryUnknown}
 }

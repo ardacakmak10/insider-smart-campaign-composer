@@ -1,12 +1,15 @@
 package mockprovider
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"math/rand/v2"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,6 +71,7 @@ func New(cfg Config, clk clock.Clock, log *slog.Logger) *Server {
 		rnd:   rand.New(rand.NewPCG(cfg.Seed, cfg.Seed)),
 		byKey: map[string]string{},
 	}
+	s.loadState()
 	reg.MustRegister(s.requests)
 	s.mux.HandleFunc("POST /v1/sms", s.send(domain.ChannelSMS))
 	s.mux.HandleFunc("POST /v1/email", s.send(domain.ChannelEmail))
@@ -175,6 +179,7 @@ func (s *Server) decide(channel, key string, in sendRequest) (act Action, latenc
 		s.next++
 		id = fmt.Sprintf("msg-%06d", s.next)
 		s.byKey[key] = id
+		s.appendState(stateLine{Key: key, Channel: channel, MessageID: id})
 		s.messages = append(s.messages, Message{IdempotencyKey: key, Channel: channel, To: in.To,
 			Subject: in.Subject, Body: in.Body, MessageID: id, ReceivedAt: s.clk.Now()})
 	}
@@ -226,6 +231,7 @@ func (s *Server) listSent(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) resetSent(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	s.messages, s.byKey = nil, map[string]string{}
+	s.clearState()
 	s.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -234,4 +240,83 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// --- kalici idempotency kaydi (D77) ---
+
+// stateLine durum dosyasinin bir satiridir. Alici adresi ve metin yazilmaz.
+type stateLine struct {
+	Key       string `json:"key"`
+	Channel   string `json:"channel"`
+	MessageID string `json:"message_id"`
+}
+
+// loadState durum dosyasini okur: key'leri ve numaralamayi geri kurar. Dosya
+// yoksa bos baslar; bozuk satir atlanir ve loglanir.
+func (s *Server) loadState() {
+	if s.cfg.StateFile == "" {
+		return
+	}
+	b, err := os.ReadFile(s.cfg.StateFile)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		s.log.Error("durum dosyasi okunamadi", "error", err)
+		return
+	}
+	// Yazma ortasinda coken surec son satiri yarim birakir; yeni satir ona yapisip
+	// kaybolmasin diye yarim satir kesilir (kabul edilmis ama yazilamamis tek key).
+	if n := len(b); n > 0 && b[n-1] != '\n' {
+		keep := bytes.LastIndexByte(b, '\n') + 1
+		if err := os.Truncate(s.cfg.StateFile, int64(keep)); err != nil {
+			s.log.Error("durum dosyasindaki yarim satir kesilemedi", "error", err)
+		} else {
+			s.log.Warn("durum dosyasindaki yarim son satir atildi")
+		}
+		b = b[:keep]
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		var l stateLine
+		if err := json.Unmarshal([]byte(line), &l); err != nil || l.Key == "" {
+			s.log.Warn("durum dosyasinda bozuk satir atlandi")
+			continue
+		}
+		s.byKey[l.Key] = l.MessageID
+		var n int
+		if _, err := fmt.Sscanf(l.MessageID, "msg-%d", &n); err == nil && n > s.next {
+			s.next = n
+		}
+	}
+	s.log.Info("durum dosyasi okundu", "keys", len(s.byKey))
+}
+
+// appendState kabul edilen bir key'i dosyaya ekler; s.mu tutulurken cagrilir.
+func (s *Server) appendState(l stateLine) {
+	if s.cfg.StateFile == "" {
+		return
+	}
+	f, err := os.OpenFile(s.cfg.StateFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		s.log.Error("durum dosyasina yazilamadi", "error", err)
+		return
+	}
+	defer f.Close()
+	b, _ := json.Marshal(l)
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		s.log.Error("durum dosyasina yazilamadi", "error", err)
+	}
+}
+
+// clearState DELETE /sent ile dosyayi bosaltir; s.mu tutulurken cagrilir.
+func (s *Server) clearState() {
+	if s.cfg.StateFile == "" {
+		return
+	}
+	if err := os.WriteFile(s.cfg.StateFile, nil, 0o600); err != nil {
+		s.log.Error("durum dosyasi bosaltilamadi", "error", err)
+	}
 }

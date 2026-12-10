@@ -21,7 +21,7 @@ gerisindeyse `readyz`'de hazır değildir (`internal/service/readiness.go`).
 
 ## Checklist
 
-1. **Karar.** Şema neden değişiyor? `DECISIONS.md` sonuna bir sonraki `Dn` ile yaz.
+1. **Karar.** Şema neden değişiyor? `docs/decisions.md` sonuna (ve `DECISIONS.md` dizinine bir satır) bir sonraki `Dn` ile yaz.
 2. **Önce test (TDD).** `internal/platform/db/migrate_test.go`'ya yeni migration'ın davranışını
    pinleyen bir test ekle: yeni CHECK'in yanlış değeri reddettiği, veri taşımanın eski satırları
    doğru kopyaladığı (örnek: `TestMigration0006_CopiesContent`, `TestMigration0007_DefaultsVariantA`).

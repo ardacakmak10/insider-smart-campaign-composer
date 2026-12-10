@@ -39,11 +39,14 @@ type Outcome struct {
 
 // Classify HTTP cevabini ya da istek hatasini Outcome'a cevirir. now,
 // HTTP-date bicimindeki Retry-After'i sureye cevirmek icindir.
+// codeTimeout zaman asimidir; son denemede satir teslimi belirsiz olur (D76).
+const codeTimeout = "timeout"
+
 func Classify(status int, h http.Header, body []byte, err error, now time.Time) Outcome {
 	if err != nil {
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
-			return Outcome{Kind: KindRetry, Code: "timeout", Message: "saglayici zamaninda cevap vermedi"}
+			return Outcome{Kind: KindRetry, Code: codeTimeout, Message: "saglayici zamaninda cevap vermedi"}
 		}
 		return Outcome{Kind: KindRetry, Code: "network", Message: "saglayiciya baglanilamadi"}
 	}

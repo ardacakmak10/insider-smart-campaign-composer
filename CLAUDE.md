@@ -3,7 +3,7 @@
 Doğal dilde yazılan bir kampanya brief'inden Claude ile segment ve SMS/e-posta içeriği üreten,
 kullanıcı onayından sonra (kampanyayı yazan onaylar ve başlatır, D64) kuyruk üzerinden mock bir sağlayıcıya gönderen ve canlı dashboard'da
 izleten uygulama. Tasarım: [docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md](docs/superpowers/specs/2026-12-03-smart-campaign-composer-design.md).
-Kararlar: [DECISIONS.md](DECISIONS.md).
+Kararlar: [DECISIONS.md](DECISIONS.md) (dizin), tam metin [docs/decisions.md](docs/decisions.md).
 
 ## Komutlar
 
@@ -94,7 +94,8 @@ yazılır (`"\u0130stanbul"`).
 
 ## Kararlar ve bağımlılıklar
 
-- Yeni bir tasarım kararı `DECISIONS.md` sonuna bir sonraki `Dn` numarasıyla eklenir.
+- Yeni bir tasarım kararı bir sonraki `Dn` numarasıyla iki yere yazılır: tam metni
+  `docs/decisions.md` sonuna, bir satırı `DECISIONS.md` dizinine (D78).
 - Yeni bir bağımlılık (Go modülü ya da npm paketi) eklemeden önce alternatifi (örneğin
   standart kütüphane) söylenir ve onay alınır. Onaydan sonra
   `internal/repocheck/testdata/dependencies.txt`'e satırı eklenir.
