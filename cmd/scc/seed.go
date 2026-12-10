@@ -18,7 +18,7 @@ import (
 // runSeed, demo verisini yazar. Veri varsa ve reset istenmediyse dokunmaz.
 func runSeed(ctx context.Context, cfg config.Config, log *slog.Logger, reset bool) error {
 	openCtx, cancel := context.WithTimeout(ctx, dbOpenTimeout)
-	pool, err := db.Open(openCtx, cfg.DatabaseURL)
+	pool, err := db.OpenPool(openCtx, cfg.DatabaseURL)
 	cancel()
 	if err != nil {
 		return err

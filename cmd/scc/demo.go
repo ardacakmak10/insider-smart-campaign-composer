@@ -49,7 +49,7 @@ func parseDemo(args []string) (withdrawArgs, error) {
 // satirlari skipped_no_consent yapar (bolum 10.1, D43).
 func runDemo(ctx context.Context, cfg config.Config, log *slog.Logger, a withdrawArgs) error {
 	openCtx, cancel := context.WithTimeout(ctx, dbOpenTimeout)
-	pool, err := db.Open(openCtx, cfg.DatabaseURL)
+	pool, err := db.OpenPool(openCtx, cfg.DatabaseURL)
 	cancel()
 	if err != nil {
 		return err

@@ -8,6 +8,8 @@ go github.com/prometheus/client_golang
 go github.com/stretchr/testify
 go golang.org/x/crypto
 go golang.org/x/time
+go gorm.io/driver/postgres
+go gorm.io/gorm
 npm @eslint/js
 npm @playwright/test
 npm @tailwindcss/vite

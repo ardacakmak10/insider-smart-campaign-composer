@@ -36,7 +36,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	defer ln.Close()
 
 	openCtx, cancel := context.WithTimeout(ctx, dbOpenTimeout)
-	pool, err := db.Open(openCtx, cfg.DatabaseURL)
+	pool, err := db.OpenPool(openCtx, cfg.DatabaseURL)
 	cancel()
 	if err != nil {
 		return err

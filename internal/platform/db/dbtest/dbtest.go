@@ -15,6 +15,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
+
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
+	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 )
 
 // New, TEST_DATABASE_URL'deki sunucuda t_<rastgele> adli yeni bir veritabani
@@ -99,4 +103,20 @@ func AddUsers(t *testing.T, pool *pgxpool.Pool, password string) {
 			t.Fatalf("dbtest: kullanici eklenemedi: %v", err)
 		}
 	}
+}
+
+// NewGORM, url'deki test veritabanina GORM baglantisi acar ve test bitince kapatir.
+// Plan 20 gecisi suresince New ile birlikte kullanilir; Task 6'da New'e katilir.
+func NewGORM(t *testing.T, url string) *gorm.DB {
+	t.Helper()
+	g, err := db.Open(context.Background(), url, clock.System{})
+	if err != nil {
+		t.Fatalf("dbtest: GORM baglantisi kurulamadi: %v", err)
+	}
+	sqlDB, err := g.DB()
+	if err != nil {
+		t.Fatalf("dbtest: GORM baglantisi kurulamadi: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return g
 }
