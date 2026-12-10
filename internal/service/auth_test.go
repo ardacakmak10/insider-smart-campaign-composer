@@ -34,8 +34,8 @@ func newAuthEnv(t *testing.T, perMin int) authEnv {
 	h, err := auth.HashPassword("demo1234")
 	require.NoError(t, err)
 	_, err = pool.Exec(context.Background(),
-		`INSERT INTO users (email, name, password_hash, roles, created_at)
-		 VALUES ('ayse@demo', 'Ayse', $1, '{editor}', $2)`, h, authT0)
+		`INSERT INTO users (email, name, password_hash, created_at)
+		 VALUES ('ayse@demo', 'Ayse', $1, $2)`, h, authT0)
 	require.NoError(t, err)
 	clk := clock.NewFake(authT0)
 	svc := service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool),

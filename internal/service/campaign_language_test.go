@@ -200,7 +200,7 @@ func TestApprove_RendersByRecipientLanguage(t *testing.T) {
 		c.EnsureContent("tr").SMSBody = s("Merhaba {{first_name}}")
 		c.EnsureContent("en").SMSBody = s("Hi {{first_name}}")
 	})
-	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
 	got := deliveriesByLanguage(t, e, c.ID)
@@ -222,7 +222,7 @@ func TestApprove_RecipientLanguageWithoutContentFallsBack(t *testing.T) {
 	blankFirstName(t, e, "en")
 	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) { c.EnsureContent("tr").SMSBody = s("Merhaba {{first_name}}") })
 	assert.Empty(t, c.Audience.Languages, "an old campaign keeps no languages through the submit recount")
-	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
 	got := deliveriesByLanguage(t, e, c.ID)

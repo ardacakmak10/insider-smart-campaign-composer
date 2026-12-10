@@ -146,7 +146,7 @@ func TestApprove_ABSplitStablePerCustomer(t *testing.T) {
 			}
 		}
 	})
-	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
 	byCustomer := map[int64]string{}
@@ -176,7 +176,7 @@ func TestApprove_ABOffAllA(t *testing.T) {
 		c.EnsureContent("en").SMSBody = s("Hi")
 		c.EnsureContentAt("tr", domain.VariantB).SMSBody = s("kalinti B")
 	})
-	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 	for _, r := range variantRows(t, e, c.ID) {
 		assert.Equal(t, "A", r.variant)

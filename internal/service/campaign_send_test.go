@@ -16,11 +16,8 @@ import (
 func (e *env) approved(t *testing.T, who string) domain.Campaign {
 	t.Helper()
 	c := e.submitted(t, who)
-	approver := "mehmet"
-	if who == "mehmet" {
-		approver = "zeynep"
-	}
-	c, err := e.svc.Approve(context.Background(), e.users[approver], c.ID, c.Version)
+	// Kampanyayi yazan onaylar (D64, D79).
+	c, err := e.svc.Approve(context.Background(), e.users[who], c.ID, c.Version)
 	require.NoError(t, err)
 	return c
 }
@@ -31,11 +28,12 @@ func TestStart_ConcurrentOneWins(t *testing.T) {
 	c := e.approved(t, "ayse")
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
-	for i, who := range []string{"mehmet", "zeynep"} {
+	// Ayni sahibin iki eszamanli istegi (iki sekme): yalnizca biri baslatir (D79).
+	for i := range errs {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = e.svc.Start(context.Background(), e.users[who], c.ID)
+			_, errs[i] = e.svc.Start(context.Background(), e.users["ayse"], c.ID)
 		}()
 	}
 	wg.Wait()
@@ -61,14 +59,14 @@ func TestStart_AfterStopIsInvalidState(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	c := e.approved(t, "ayse")
-	_, err := e.svc.Start(ctx, e.users["mehmet"], c.ID)
+	_, err := e.svc.Start(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)
 	got, err := e.svc.Stop(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusStopped, got.Status)
-	_, err = e.svc.Start(ctx, e.users["mehmet"], c.ID)
+	_, err = e.svc.Start(ctx, e.users["ayse"], c.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState, "a stopped send never restarts (D22)")
-	_, err = e.svc.Stop(ctx, e.users["mehmet"], c.ID)
+	_, err = e.svc.Stop(ctx, e.users["ayse"], c.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState)
 }
 
@@ -76,11 +74,11 @@ func TestStart_NotApprovedIsInvalidState(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	c := e.submitted(t, "ayse")
-	_, err := e.svc.Start(ctx, e.users["mehmet"], c.ID)
+	_, err := e.svc.Start(ctx, e.users["ayse"], c.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState)
-	_, err = e.svc.Stop(ctx, e.users["mehmet"], c.ID)
+	_, err = e.svc.Stop(ctx, e.users["ayse"], c.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState)
-	_, err = e.svc.Start(ctx, e.users["mehmet"], 999)
+	_, err = e.svc.Start(ctx, e.users["ayse"], 999)
 	assert.ErrorIs(t, err, service.ErrNotFound)
 }
 
@@ -105,21 +103,21 @@ func TestSchedule_Bounds(t *testing.T) {
 	ctx := context.Background()
 	for _, at := range []time.Time{campNow, campNow.Add(-time.Second), campNow.Add(30*24*time.Hour + time.Second)} {
 		c := e.approved(t, "ayse")
-		_, err := e.svc.Schedule(ctx, e.users["mehmet"], c.ID, at)
+		_, err := e.svc.Schedule(ctx, e.users["ayse"], c.ID, at)
 		var verr *service.ValidationError
 		require.ErrorAs(t, err, &verr, at.String())
 		assert.Contains(t, verr.Fields, "scheduled_at")
 	}
 
 	c := e.approved(t, "ayse")
-	got, err := e.svc.Schedule(ctx, e.users["mehmet"], c.ID, campNow.Add(30*24*time.Hour))
+	got, err := e.svc.Schedule(ctx, e.users["ayse"], c.ID, campNow.Add(30*24*time.Hour))
 	require.NoError(t, err, "exactly 30 days is allowed")
 	assert.Equal(t, domain.StatusScheduled, got.Status)
 
 	c = e.approved(t, "ayse")
 	at, err := time.Parse(time.RFC3339, "2026-12-05T13:00:00+03:00")
 	require.NoError(t, err)
-	got, err = e.svc.Schedule(ctx, e.users["mehmet"], c.ID, at)
+	got, err = e.svc.Schedule(ctx, e.users["ayse"], c.ID, at)
 	require.NoError(t, err)
 	require.NotNil(t, got.ScheduledAt)
 	assert.True(t, got.ScheduledAt.Equal(time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)))
@@ -138,7 +136,7 @@ func TestSchedule_Permissions(t *testing.T) {
 	// Yetki ve kayit kontrolu saatten once gelir: gecmis saat 403/404'u gizlemez.
 	_, err = e.svc.Schedule(ctx, e.users["can"], c.ID, campNow.Add(-time.Hour))
 	assert.ErrorIs(t, err, service.ErrForbidden, "editor with a past time")
-	_, err = e.svc.Schedule(ctx, e.users["mehmet"], 999999, campNow.Add(-time.Hour))
+	_, err = e.svc.Schedule(ctx, e.users["ayse"], 999999, campNow.Add(-time.Hour))
 	assert.ErrorIs(t, err, service.ErrNotFound, "missing campaign with a past time")
 }
 
@@ -146,7 +144,7 @@ func TestStop_Scheduled(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	c := e.approved(t, "ayse")
-	_, err := e.svc.Schedule(ctx, e.users["mehmet"], c.ID, campNow.Add(time.Hour))
+	_, err := e.svc.Schedule(ctx, e.users["ayse"], c.ID, campNow.Add(time.Hour))
 	require.NoError(t, err)
 	got, err := e.svc.Stop(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)
@@ -161,7 +159,7 @@ func TestPauseResume_Permissions(t *testing.T) {
 	_, err := e.svc.Pause(ctx, e.users["ayse"], draft.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState, "approved is not sending")
 
-	c, err := e.svc.Start(ctx, e.users["mehmet"], draft.ID)
+	c, err := e.svc.Start(ctx, e.users["ayse"], draft.ID)
 	require.NoError(t, err)
 	_, err = e.svc.Resume(ctx, e.users["ayse"], c.ID)
 	assert.ErrorIs(t, err, service.ErrInvalidState, "sending is not paused")
@@ -173,11 +171,11 @@ func TestPauseResume_Permissions(t *testing.T) {
 	assert.Equal(t, domain.StatusPaused, got.Status)
 	_, err = e.svc.Resume(ctx, e.users["can"], c.ID)
 	assert.ErrorIs(t, err, service.ErrForbidden)
-	got, err = e.svc.Resume(ctx, e.users["mehmet"], c.ID)
+	got, err = e.svc.Resume(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusSending, got.Status)
 
-	_, err = e.svc.Pause(ctx, e.users["mehmet"], c.ID)
+	_, err = e.svc.Pause(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)
 	got, err = e.svc.Stop(ctx, e.users["ayse"], c.ID)
 	require.NoError(t, err)

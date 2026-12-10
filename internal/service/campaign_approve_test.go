@@ -58,7 +58,7 @@ func TestApprove_RendersLikeContentRender(t *testing.T) {
 	e.setFirstName(t, ids[1], "{{city}}")
 	e.setFirstName(t, ids[2], "\u015eule")
 
-	_, err = e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	_, err = e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
 	rs, err := e.pool.Query(ctx, `SELECT c.first_name, c.city, d.rendered_body, d.recipient, c.phone
@@ -91,7 +91,7 @@ func TestApprove_RenderedTooLongIsRejected(t *testing.T) {
 	require.NoError(t, e.pool.QueryRow(ctx, `SELECT id FROM customers WHERE sms_consent ORDER BY id LIMIT 1`).Scan(&id))
 	e.setFirstName(t, id, strings.Repeat("\u00c7", 160))
 
-	_, err := e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
 	var le *service.RenderLimitError
 	require.ErrorAs(t, err, &le)
 	assert.Equal(t, "tr."+content.FieldSMSBody, le.Field)
@@ -114,7 +114,7 @@ func TestApprove_EmailSubjectAndBodyRendered(t *testing.T) {
 		c.EnsureContent("tr").EmailSubject = s("{{first_name}} icin firsat")
 		c.EnsureContent("tr").EmailBody = s("Merhaba {{first_name}},\n{{city}} magazamizda")
 	})
-	_, err := e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
 	var first, city, subject, body, to, email string
@@ -138,7 +138,7 @@ func TestApprove_EmptyChannelIsAudienceEmpty(t *testing.T) {
 	_, err := e.pool.Exec(ctx, `UPDATE customers SET email_consent = false`)
 	require.NoError(t, err)
 
-	_, err = e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	_, err = e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
 	var ae *service.AudienceEmptyError
 	require.ErrorAs(t, err, &ae)
 	assert.Equal(t, domain.ChannelEmail, ae.Channel)

@@ -58,7 +58,7 @@ func (s Seeder) Run(ctx context.Context, reset bool) (Summary, error) {
 			if err != nil {
 				return err
 			}
-			if err := tx.InsertUser(ctx, a.Email, a.Name, hash, a.Roles, now); err != nil {
+			if err := tx.InsertUser(ctx, a.Email, a.Name, hash, now); err != nil {
 				return fmt.Errorf("demo hesabi yazilamadi: %w", err)
 			}
 			sum.Users++

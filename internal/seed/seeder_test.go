@@ -41,7 +41,6 @@ func TestDemoAccounts_IsOneAccountThatDoesEverything(t *testing.T) {
 	accs := seed.DemoAccounts()
 	require.Len(t, accs, 1)
 	assert.Equal(t, "ayse@demo", accs[0].Email)
-	assert.Equal(t, []string{"editor", "approver"}, accs[0].Roles)
 	assert.NotEmpty(t, accs[0].Name)
 	assert.NotEmpty(t, accs[0].Purpose)
 }
@@ -61,7 +60,6 @@ func TestSeeder_CreatesDemoAccountsThatCanLogIn(t *testing.T) {
 	for _, a := range seed.DemoAccounts() {
 		u, _, err := authSvc.Login(context.Background(), a.Email, "demo1234", "10.0.0.1")
 		require.NoError(t, err, a.Email)
-		assert.Equal(t, a.Roles, u.Roles)
 		assert.Equal(t, a.Name, u.Name)
 	}
 }

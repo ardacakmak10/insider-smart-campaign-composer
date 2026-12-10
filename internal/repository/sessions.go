@@ -35,10 +35,10 @@ func (s *sessionStore) Create(ctx context.Context, userID int64, tokenHash []byt
 func (s *sessionStore) UserByToken(ctx context.Context, tokenHash []byte, now time.Time) (domain.User, error) {
 	var u domain.User
 	err := s.pool.QueryRow(ctx,
-		`SELECT u.id, u.email, u.name, u.roles
+		`SELECT u.id, u.email, u.name
 		   FROM sessions s JOIN users u ON u.id = s.user_id
 		  WHERE s.token_hash = $1 AND s.expires_at > $2`, tokenHash, now).
-		Scan(&u.ID, &u.Email, &u.Name, &u.Roles)
+		Scan(&u.ID, &u.Email, &u.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.User{}, ErrNotFound
 	}

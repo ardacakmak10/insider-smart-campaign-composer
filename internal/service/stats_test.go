@@ -22,7 +22,7 @@ func (e *env) stats() *service.StatsService {
 func (e *env) started(t *testing.T) domain.Campaign {
 	t.Helper()
 	c := e.approved(t, "ayse")
-	c, err := e.svc.Start(context.Background(), e.users["mehmet"], c.ID)
+	c, err := e.svc.Start(context.Background(), e.users["ayse"], c.ID)
 	require.NoError(t, err)
 	return c
 }
@@ -95,7 +95,7 @@ func TestStats_EndedAtFromStop(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.started(t)
 	e.clk.Advance(time.Minute)
-	_, err := e.svc.Stop(context.Background(), e.users["mehmet"], c.ID)
+	_, err := e.svc.Stop(context.Background(), e.users["ayse"], c.ID)
 	require.NoError(t, err)
 
 	got, err := e.stats().Get(context.Background(), c.ID)

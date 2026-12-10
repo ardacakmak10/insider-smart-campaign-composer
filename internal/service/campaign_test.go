@@ -140,11 +140,12 @@ func eventTypes(t *testing.T, e *env, id int64) []string {
 	return out
 }
 
-func TestCreate_RequiresEditorAndChannel(t *testing.T) {
+// D79: rol yok; giris yapmis herkes olusturur, kanal yine zorunludur.
+func TestCreate_RequiresChannel(t *testing.T) {
 	e := newEnv(t, nil)
 	ctx := context.Background()
 	_, err := e.svc.Create(ctx, e.users["mehmet"], service.CreateInput{Channels: []string{"sms"}})
-	assert.ErrorIs(t, err, service.ErrForbidden)
+	require.NoError(t, err)
 
 	for _, chans := range [][]string{nil, {}, {"fax"}, {"sms", "sms"}} {
 		_, err := e.svc.Create(ctx, e.users["ayse"], service.CreateInput{Channels: chans})
@@ -211,7 +212,7 @@ func TestEdit_StaleVersionConflict(t *testing.T) {
 func TestEdit_ApprovedIsInvalidState(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	c, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
+	c, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 	_, err = e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Contents: []service.ContentEdit{{Language: "tr", SMSBody: s("yeni")}}})
 	assert.ErrorIs(t, err, service.ErrInvalidState)
@@ -353,7 +354,7 @@ func TestEdit_PendingReturnsToDraft(t *testing.T) {
 func TestEdit_RejectedReturnsToDraftClearsRejection(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	c, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, c.Version, "ton")
+	c, err := e.svc.Reject(context.Background(), e.users["ayse"], c.ID, c.Version, "ton")
 	require.NoError(t, err)
 	got, err := e.svc.Edit(context.Background(), e.users["ayse"], c.ID, service.EditInput{Version: c.Version, Name: s("x")})
 	require.NoError(t, err)
@@ -428,10 +429,17 @@ func TestApprove_EditorForbidden(t *testing.T) {
 	assert.ErrorIs(t, err, service.ErrForbidden)
 }
 
-func TestApprove_OtherApproverOK(t *testing.T) {
+// D79: baskasinin kampanyasini kimse onaylayamaz ya da reddedemez; sahibi onaylar.
+func TestApprove_OthersForbiddenOwnerOK(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
-	got, err := e.svc.Approve(context.Background(), e.users["zeynep"], c.ID, c.Version)
+	for _, who := range []string{"zeynep", "mehmet"} {
+		_, err := e.svc.Approve(context.Background(), e.users[who], c.ID, c.Version)
+		assert.ErrorIs(t, err, service.ErrForbidden, who)
+		_, err = e.svc.Reject(context.Background(), e.users[who], c.ID, c.Version, "x")
+		assert.ErrorIs(t, err, service.ErrForbidden, who)
+	}
+	got, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusApproved, got.Status)
 	assert.Equal(t, []string{"created", "edited", "submitted", "approved"}, eventTypes(t, e, c.ID))
@@ -440,9 +448,9 @@ func TestApprove_OtherApproverOK(t *testing.T) {
 func TestApprove_NotPendingIsInvalidState(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.ready(t, "ayse")
-	_, err := e.svc.Approve(context.Background(), e.users["mehmet"], c.ID, c.Version)
+	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	assert.ErrorIs(t, err, service.ErrInvalidState)
-	_, err = e.svc.Approve(context.Background(), e.users["mehmet"], 999, 1)
+	_, err = e.svc.Approve(context.Background(), e.users["ayse"], 999, 1)
 	assert.ErrorIs(t, err, service.ErrNotFound)
 }
 
@@ -450,12 +458,12 @@ func TestReject_RequiresReason(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submitted(t, "ayse")
 	for _, r := range []string{"", "   ", strings.Repeat("a", 501)} {
-		_, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, c.Version, r)
+		_, err := e.svc.Reject(context.Background(), e.users["ayse"], c.ID, c.Version, r)
 		var ve *service.ValidationError
 		require.ErrorAs(t, err, &ve)
 		assert.Contains(t, ve.Fields, "reason")
 	}
-	got, err := e.svc.Reject(context.Background(), e.users["mehmet"], c.ID, c.Version, "  ton uygun degil ")
+	got, err := e.svc.Reject(context.Background(), e.users["ayse"], c.ID, c.Version, "  ton uygun degil ")
 	require.NoError(t, err)
 	assert.Equal(t, "ton uygun degil", *got.RejectionReason)
 }
@@ -485,15 +493,15 @@ func TestDecide_ResubmittedAfterReviewIsVersionConflict(t *testing.T) {
 	c, err = e.svc.Submit(ctx, e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 
-	_, err = e.svc.Approve(ctx, e.users["mehmet"], reviewed.ID, reviewed.Version)
+	_, err = e.svc.Approve(ctx, e.users["ayse"], reviewed.ID, reviewed.Version)
 	assert.ErrorIs(t, err, service.ErrVersionConflict)
-	_, err = e.svc.Reject(ctx, e.users["mehmet"], reviewed.ID, reviewed.Version, "r")
+	_, err = e.svc.Reject(ctx, e.users["ayse"], reviewed.ID, reviewed.Version, "r")
 	assert.ErrorIs(t, err, service.ErrVersionConflict)
 	got, err := e.svc.Get(ctx, c.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusPendingApproval, got.Status)
 
-	got2, err := e.svc.Approve(ctx, e.users["mehmet"], c.ID, c.Version)
+	got2, err := e.svc.Approve(ctx, e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusApproved, got2.Status)
 }
