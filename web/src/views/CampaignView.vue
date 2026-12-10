@@ -7,7 +7,9 @@ import BriefBox from '../components/campaign/BriefBox.vue'
 import ChannelPicker from '../components/campaign/ChannelPicker.vue'
 import ContentEditor from '../components/campaign/ContentEditor.vue'
 import EventLog from '../components/campaign/EventLog.vue'
+import SegmentEditor from '../components/campaign/SegmentEditor.vue'
 import SegmentPanel from '../components/campaign/SegmentPanel.vue'
+import type { SegmentRule } from '../segment/conditions'
 import SendDashboard from '../components/campaign/SendDashboard.vue'
 import SendPanel from '../components/campaign/SendPanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -215,6 +217,26 @@ function generate() {
 
 const send = () => run(() => guarded((sent, signal) => composer.send(sent, signal)))
 
+// Kural elle kaydedilir (D72). rule_invalid'in alan hatalari ilgili chip'in altinda
+// gosterilir; genel mesaj her hatada oldugu gibi ust kisimdadir.
+const ruleErrors = ref<Record<string, string> | null>(null)
+const saveRule = (rule: SegmentRule) => run(async () => {
+  await pendingSave
+  ruleErrors.value = null
+  try {
+    await composer.saveSegment(rule)
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'rule_invalid') ruleErrors.value = e.fields
+    throw e
+  }
+})
+
+// Anlasilmayan ifade kuralda karsilaninca acikca kapatilir (D72, D5).
+const dismiss = (i: number) => run(async () => {
+  await pendingSave
+  await composer.dismissUnmapped(i)
+})
+
 // Oneri kabul edilince anlasilmayan kalmadiysa icerik kendiliginden uretilir; onaya gitmez.
 const accept = (i: number) => run(async () => {
   await pendingSave
@@ -349,17 +371,28 @@ onMounted(async () => {
           <p v-else id="campaign-name" class="text-sm text-slate-800">{{ c.name || t('list.untitled') }}</p>
         </section>
 
-        <section v-if="hasSegment" class="card flex flex-col gap-5 p-6">
+        <section v-if="hasSegment || editable" class="card flex flex-col gap-5 p-6">
           <h2 class="text-lg font-semibold">{{ t('composer.audience.title') }}</h2>
           <SegmentPanel
+            v-if="hasSegment || unmapped.length"
             :description="c.segment_description"
             :has-segment="hasSegment"
             :unmapped="unmapped"
             :readonly="!editable"
             :busy="busy || streaming"
             @accept="accept"
+            @dismiss="dismiss"
           />
-          <AudienceBox :channels="c.channels" :counts="c.audience?.channels ?? null" />
+          <SegmentEditor
+            v-if="config.segmentCatalog"
+            :rule="(c.segment as SegmentRule | null)"
+            :catalog="config.segmentCatalog"
+            :readonly="!editable"
+            :busy="busy || streaming"
+            :errors="ruleErrors"
+            @save="saveRule"
+          />
+          <AudienceBox v-if="hasSegment" :channels="c.channels" :counts="c.audience?.channels ?? null" />
         </section>
 
         <section v-if="hasSegment || hasContent || streaming" class="card flex flex-col gap-4 p-6">

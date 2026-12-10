@@ -216,7 +216,8 @@
       "none": "Henüz segment yok. Brief'i yazıp Generate'e basın.",
       "unmapped": "Anlaşılmayan: “{phrase}”",
       "accept": "Öneriyi kabul et",
-      "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip Generate'e basın."
+      "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip Generate'e basın.",
+      "dismiss": "Kuralda karşıladım, kaldır"
     },
     "audience": {
       "title": "Kitle",
@@ -236,7 +237,10 @@
       "counter": "En kötü durumda {n} / {max}",
       "overLimit": "Karakter sınırı aşılıyor.",
       "smsParts": "{encoding} · {parts} SMS",
-      "encoding": { "gsm7": "GSM-7", "ucs2": "UCS-2" },
+      "encoding": {
+        "gsm7": "GSM-7",
+        "ucs2": "UCS-2"
+      },
       "sms_body": "SMS metni",
       "email_subject": "E-posta konusu",
       "email_body": "E-posta metni",
@@ -276,6 +280,66 @@
       "completed": "gönderim tamamlandı",
       "paused": "gönderimi duraklattı",
       "resumed": "gönderime devam etti"
+    }
+  },
+  "rule": {
+    "title": "Kural",
+    "empty": "Henüz kural yok. Brief'i yazıp Generate'e basın ya da kuralı kendiniz kurun.",
+    "add": "+ Koşul ekle",
+    "save": "Kuralı kaydet",
+    "apply": "Uygula",
+    "cancel": "Vazgeç",
+    "remove": "Koşulu sil",
+    "dirty": "Kaydedilmemiş değişiklik var.",
+    "or": "VEYA",
+    "kind": {
+      "attribute": "Özellik",
+      "event": "Davranış"
+    },
+    "mode": {
+      "did": "yapanlar",
+      "did_not": "yapmayanlar"
+    },
+    "labels": {
+      "kind": "Tür",
+      "field": "Alan",
+      "op": "Koşul",
+      "value": "Değer",
+      "from": "En az",
+      "to": "En çok",
+      "event": "Davranış",
+      "mode": "Durum",
+      "days": "Son kaç gün",
+      "count": "En az kaç kez"
+    },
+    "field": {
+      "city": "Şehir",
+      "language": "Dil",
+      "age": "Yaş",
+      "membership_days": "Üyelik süresi (gün)"
+    },
+    "op": {
+      "eq": "=",
+      "neq": "≠",
+      "in": "şunlardan biri:",
+      "not_in": "şunlar dışında:",
+      "gte": "≥",
+      "lte": "≤",
+      "between": "arasında"
+    },
+    "between": "{field} {from}–{to} arası",
+    "language": {
+      "tr": "Türkçe",
+      "en": "İngilizce"
+    },
+    "event": {
+      "product_view": "ürün görüntüleme",
+      "cart_add": "sepete ekleme",
+      "purchase": "satın alma"
+    },
+    "eventChip": {
+      "did": "Son {days} günde en az {count} kez {event}",
+      "did_not": "Son {days} günde hiç {event} yok"
     }
   }
 }

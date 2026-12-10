@@ -5,6 +5,8 @@ import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
 import { createAppRouter } from '../router'
 import { useComposerStore } from '../stores/composer'
+import { useConfigStore } from '../stores/config'
+import { catalog } from '../segment/catalog.fixture'
 import { FakeEventSource } from '../testing/eventsource'
 import { json, routeFetch } from '../testing/fetch'
 import CampaignView from './CampaignView.vue'
@@ -763,4 +765,53 @@ it('blocks Onayla on a pending campaign when A/B is switched on and B is empty',
   await b.trigger('input')
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
   expect(methodCalls(w)).toEqual([])
+})
+
+// D72: kural editoru katalogu config store'dan alir.
+async function withCatalog(w: Awaited<ReturnType<typeof setup>>) {
+  useConfigStore().segmentCatalog = catalog
+  await flushPromises()
+  return w
+}
+
+const age30 = { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 30 }] }
+
+it('saves an edited rule with PUT', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: age30 }, {
+    'PUT /api/campaigns/5/segment': () => json(200, { campaign: { ...base, version: 4, segment: { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 40 }] } } }),
+  }))
+  await w.get('[data-test="chip-0"]').trigger('click')
+  await w.get('[data-test="form-number"]').setValue('40')
+  await w.get('[data-test="apply-condition"]').trigger('click')
+  await w.get('[data-test="save-segment"]').trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toContain('PUT /api/campaigns/5/segment')
+})
+
+it('shows a rule_invalid field error next to its chip', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: age30 }, {
+    'PUT /api/campaigns/5/segment': () => json(422, { error: { code: 'rule_invalid', message: 'm', fields: { 'conditions[0].value': 'out of range' } } }),
+  }))
+  await w.get('[data-test="chip-0"]').trigger('click')
+  await w.get('[data-test="form-number"]').setValue('200')
+  await w.get('[data-test="apply-condition"]').trigger('click')
+  await w.get('[data-test="save-segment"]').trigger('click')
+  await flushPromises()
+  expect(w.get('[data-test="chip-error-0"]').text()).toContain('out of range')
+  expect(w.text()).toContain(tr.errors.rule_invalid)
+})
+
+it('dismisses an unmapped phrase', async () => {
+  const w = await withCatalog(await setup(ayse, { unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: null }] }, {
+    'POST /api/campaigns/5/unmapped/0/dismiss': () => json(200, { campaign: { ...base, version: 4, unmapped: [] } }),
+  }))
+  await w.get('[data-test="dismiss-0"]').trigger('click')
+  await flushPromises()
+  expect(methodCalls(w)).toContain('POST /api/campaigns/5/unmapped/0/dismiss')
+})
+
+it('offers to build a rule when a draft has none', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: null, contents: [] }))
+  expect(w.find('[data-test="segment-empty"]').exists()).toBe(true)
+  expect(w.find('[data-test="add-condition"]').exists()).toBe(true)
 })

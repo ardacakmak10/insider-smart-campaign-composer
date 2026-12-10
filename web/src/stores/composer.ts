@@ -1,6 +1,7 @@
 // useComposerStore, acik olan tek kampanyanin durumunu tutar. Her degisiklik
 // yuklenen surumle gonderilir (D6); sunucu cevabi yeni durumdur.
 import { defineStore } from 'pinia'
+import type { SegmentRule } from '../segment/conditions'
 import { reactive, ref } from 'vue'
 import { ApiError, apiFetch } from '../api/client'
 import { postSSE } from '../api/sse'
@@ -141,6 +142,11 @@ export const useComposerStore = defineStore('composer', () => {
     call('', { method: 'PATCH', body: JSON.stringify(patchBody(current().version, fields)) })
   const generateSegment = () => versioned('/segment')
   const acceptSuggestion = (index: number) => versioned(`/segment/suggestions/${index}/accept`)
+  // Kural elle yazilir (D72); dogrulama sunucuda segment.Parse ile yapilir.
+  const saveSegment = (segment: SegmentRule) =>
+    call('/segment', { method: 'PUT', body: JSON.stringify({ version: current().version, segment }) })
+  // Anlasilmayan ifade acikca kapatilir; kural kaydetmek onu silmez (D5).
+  const dismissUnmapped = (index: number) => versioned(`/unmapped/${index}/dismiss`)
   const confirmContent = () => versioned('/content/confirm')
   const submit = () => versioned('/submit')
   // Karar onaylayicinin inceledigi surumle gider (D53).
@@ -280,7 +286,7 @@ export const useComposerStore = defineStore('composer', () => {
 
   return {
     campaign, stream, streamError, live, step,
-    load, patch, generate, send, generateSegment, acceptSuggestion, generateContent, confirmContent,
+    load, patch, generate, send, generateSegment, acceptSuggestion, saveSegment, dismissUnmapped, generateContent, confirmContent,
     submit, approve, reject, start, stop, pause, resume, events,
   }
 })
