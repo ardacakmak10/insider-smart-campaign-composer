@@ -4,6 +4,83 @@
 > Uygulama sırasında alınan yeni kararlar sona eklenir.
 > Her karar: ne seçildi, alternatifler, neden.
 
+## Geçerli kararlar (özet)
+
+Her satır bir karardır; ayrıntı aşağıda aynı numaralı başlıktadır. Yerini tamamen başka bir karara
+bırakan kararlar (D2, D25, D35, D62) [arşivdedir](docs/DECISIONS-ARCHIVE.md).
+
+- **D1** Backend dili: Go
+- **D3** Oturum: opaque token, JWT değil
+- **D4** Token taşıma: HttpOnly + SameSite=Strict cookie
+- **D5** Anlaşılmayan kriterler asla sessizce atlanmaz
+- **D6** Kuyruk: yalnızca Postgres
+- **D7** Gönderim: lease modeli (provider çağrısı sırasında transaction açık kalmaz)
+- **D8** Tekrar gönderimi önleme ve sınırları
+- **D9** Rate limit: kanal başına tek dispatcher (Postgres advisory lock)
+- **D10** Hata sınıflandırması ve retry
+- **D11** Gönderim testleri
+- **D12** LLM çıktısı: structured outputs (`output_config.format`)
+- **D13** İki LLM çağrısı: önce segment, sonra içerik
+- **D14** Segment DSL: iki seviyeli, recursive değil
+- **D15** Stream + doğrulama: kısmi JSON çözümleme
+- **D16** LLM hata ve retry politikası
+- **D17** Brief güvenilmeyen girdidir
+- **D18** Mock LLM: iki katman
+- **D19** `llm_generations`: her LLM çağrısının kaydı
+- **D20** Kişiselleştirme ve karakter limitleri
+- **D21** Görünürlük ve yetki matrisi — D64 ile değişti
+- **D22** Gönderimi durdurma — D65 ile değişti
+- **D23** Kişisel verinin maskelenmesi
+- **D24** Canlı dashboard: SSE, bağlantıda tam özet
+- **D26** "Sepete ekleyip alışveriş yapmayan" anlamı
+- **D27** Zaman: inject edilen clock, anchor'lı seed
+- **D28** Metrics ve cardinality
+- **D29** Compose sırası ve health check'ler
+- **D30** Mock provider davranışları
+- **D31** Segment sorgusunun performans kanıtı
+- **D32** Kanal seçimi: editor arayüzde seçer
+- **D33** Çoklu rol ve takım lideri hesabı — D64 ile değişti
+- **D34** Gerçek Claude API kullanılmıyor
+- **D36** Brief, segment veya içerik değişince geçerlilik
+- **D37** Kitle sayıları: `campaigns.audience`
+- **D38** Dashboard'daki kanal düzeyi canlı veri
+- **D39** "Son hatalar" paneli mevcut veriden türetilir
+- **D40** Kampanya listesinde canlı ilerleme: polling
+- **D41** Segment DSL kataloğu
+- **D42** Seed ve kenar durumlar
+- **D43** Demo: izin geri çekme komutu
+- **D44** Bonuslar: CI ve zamanlanmış gönderim — D66, D67 ile değişti
+- **D45** AI geliştirme yapılandırması: yalnızca işe yarayanlar
+- **D46** Go testlerinde testify
+- **D47** Kişisel veri URL'de taşınmaz
+- **D48** Okunabilir açıklama kanal izni filtresini gösterir
+- **D49** `min_count` üst sınırı 1000
+- **D50** `max_tokens` küçültüldü; erken biten stream ağ hatasıdır
+- **D51** İçerik akışı: POST ile SSE, `done` kayıttan sonra
+- **D52** Seed bölüm bölüm; demo kampanyalar uygulamayı engellemez — D64 ile değişti
+- **D53** Onay ve ret incelenen sürüme bağlıdır
+- **D54** Mesajlar onay anında Go'da render edilir; boş kanal onayı durdurur
+- **D55** Başlat ve durdur sürüme bağlı değildir — D64 ile değişti
+- **D56** Token bucket: `golang.org/x/time/rate`
+- **D57** Worker yalnızca gönderim ayarlarını alır; sistem olaylarının aktörü yoktur
+- **D58** Gönderim kenar durumları (plan 06 son incelemesi)
+- **D59** Canlı dashboard özeti
+- **D60** Zamanlanmış gönderim ve CI — D64 ile değişti
+- **D61** Plan 07 ve 08 incelemelerinden ertelenen düzeltmeler
+- **D63** Generate ve Onaya gönder ayrı; Tailwind ile sade arayüz — D64 ile değişti
+- **D64** Tek hesap: kampanyayı yazan onaylar ve başlatır
+- **D65** Duraklat, devam et, iptal et
+- **D66** Dile göre içerik
+- **D67** A/B varyantları: bölme ve gönderme
+- **D68** Ajan güvenliği: `.env`, yıkıcı git ve onay isteyen işlemler
+- **D69** Ajanın kendini doğrulaması: lint, tip kontrolü ve tarayıcı e2e
+- **D70** Kuralların testle zorlanması
+- **D71** Mock LLM brief'i kural tabanlı bir ayrıştırıcıyla yorumlar (D35'in yerine)
+- **D72** Kuralı arayüzde düzenleme ve anlaşılmayan ifadeyi kapatma
+- **D73** Uygulama içi onay penceresi ve özetler
+- **D74** SMS kodlaması ve parça sayısı
+- **D75** `make eval`
+
 ## D1. Backend dili: Go
 - **Alternatif:** PHP/Laravel.
 - **Neden Go:** Kuyruk worker'ı, kanal başına rate limit ve SSE ile canlı akış eşzamanlılık
@@ -17,29 +94,7 @@
   - Factory/Seeder → deterministik factory fonksiyonları + ayrı `seed` komutu
 
 ## D2. Four-eyes onay (editor / approver)
-> D64 ile değişti: kampanyanın sahibi onaylayabilir; demo tek hesapla yürür.
-
-- **Case'in tarif ettiği akış:** Kampanyayı yazan kişi onaylıyor.
-- **Bizim kararımız:** Onay ikinci bir kişi tarafından verilir. Bu, case'e bilinçli bir ektir.
-- **Neden:** Milyonlarca kişiye gidebilecek bir gönderimi tek kişinin başlatması risklidir.
-  Değerlendirme maili ayrıca "kullanıcı izinleri"ni açıkça anıyor.
-- **Kurallar:**
-  - Kayıt ve şifre sıfırlama yok. Seed'de hazır hesaplar var: 2 editor, 1 approver ve 1 takım
-    lideri (editor + approver, D33). Bu hesaplar amaçlarıyla birlikte login ekranında ve
-    README'de listelenir.
-  - editor kampanya oluşturur, düzenler ve onaya gönderir. approver onaylar veya reddeder ve
-    gönderimi başlatır.
-  - Kimse kendi kampanyasını onaylayamaz, approver olsa bile.
-  - `pending_approval` aşamasında içerik düzenlenirse kampanya `draft`'a döner ve onay sıfırlanır.
-    `approved` ve sonrasında içerik kilitlidir. Gönderim, onaylanan içeriğin snapshot'ından yapılır.
-  - Reddedilen kampanya düzenlenince `draft`'a döner. Ret gerekçesi audit log'a yazılır.
-  - Yetki kontrolü backend'de yapılır. Frontend yalnızca butonları gizler; güvenlik ona dayanmaz.
-  - Audit log: `campaign_events` tablosu. Olaylar: `created`, `segment_generated`,
-    `suggestion_accepted`, `content_generated`, `content_confirmed`, `edited`, `submitted`,
-    `approved`, `rejected`, `started`, `stopped`, `completed`; kim yaptı, ne zaman.
-- **Eşzamanlılık:** Onay tek bir koşullu UPDATE ile yapılır
-  (`WHERE status='pending_approval' AND created_by <> :approver`). Etkilenen satır 0 ise duruma
-  göre 403 veya 409 dönülür. Ayrı bir kilit mekanizması gerekmez; garantiyi DB verir.
+> Arşivlendi: yerini D64 aldı. Ayrıntı: [DECISIONS-ARCHIVE.md](docs/DECISIONS-ARCHIVE.md).
 
 ## D3. Oturum: opaque token, JWT değil
 - **Alternatif:** JWT.
@@ -263,6 +318,8 @@
 - **Bilinen sınırlama:** Gerçek SMS'te Türkçe karakterler (ş, ğ, ı…) GSM-7 alfabesinde
   olmadığından mesaj UCS-2'ye düşer ve tek SMS'in limiti 70 karaktere iner. Case "160 karakter"
   dediği için biz 160'ı uyguluyoruz.
+  > D74 ile değişti: sınır 160 karakter kalır; arayüz ve onay özeti kodlamayı (GSM-7 / UCS-2) ve
+  > parça sayısını gösterir.
 - E-posta gövdesi düz metin veya kısıtlı bir biçimde tutulur ve şablon içinde HTML-escape
   edilerek render edilir. LLM'in ürettiği HTML doğrudan gönderilmez.
 
@@ -323,13 +380,7 @@ Yetki iki ayrı sorudur: kullanıcının **rolü** var mı, kampanyanın **sahib
   kartı gösterir: gönderildi, başarısız, izin yok, iptal edildi (durdurulduysa), toplam süre.
 
 ## D25. Tasarım mockup'ları
-- `docs/design/01-composer-layout.html`: oluşturma ekranı; seçilen yerleşim **B (tek sayfa,
-  iki kolon)**. Alternatif A (adım adım sihirbaz) reddedildi: brief, kitle ve içerik aynı anda
-  görünmüyor ve daha çok route ile durum yönetimi gerektiriyor.
-- `docs/design/02-list-review-dashboard.html`: kampanya listesi, approver inceleme ekranı, canlı
-  dashboard ve bitiş özeti.
-
-> D63/D64 ile değişti: ekran tek sütundur ve ayrı bir onaylayıcı ekranı yoktur. Mockup'lar ilk tasarımdır.
+> Arşivlendi: yerini D63/D64 aldı. Ayrıntı: [DECISIONS-ARCHIVE.md](docs/DECISIONS-ARCHIVE.md).
 
 ## D26. "Sepete ekleyip alışveriş yapmayan" anlamı
 - İki okuma mümkün:
@@ -434,17 +485,7 @@ mock-provider (healthz) → worker
   davranışı dokümana göre uygulanır; canlı doğrulanmadı.
 
 ## D35. Mock modunda yalnızca örnek brief'ler
-> D71 ile değişti: örnek olmayan brief'leri kural tabanlı bir ayrıştırıcı çözer; örnek brief'ler hazır cevaplarını alır.
-
-- **Alternatif:** Şehir, gün sayısı ve event anahtar kelimelerini tanıyan kurallı bir ayrıştırıcı.
-- **Neden reddedildi:** Günler sürer ve bir kriteri kaçırırsa kitle sessizce genişler; bu D5'in
-  tam olarak yasakladığı durum.
-- **Seçilen:** Mock yalnızca katalogdaki örnek brief'leri (normalize edilmiş metinle birebir
-  eşleşme) çözer. Tanımadığı brief'te LLM çağrısı yapılmaz; "Mock modunda yalnızca örnek brief'ler
-  desteklenir" mesajı ve örnek listesi gösterilir.
-- Örnek brief'ler arayüzde tıklanabilir ve şu yolları kapsar: normal akış, VIP (`unmapped` +
-  öneri), prompt injection denemesi, limit aşımı, onarım (repair). Ayrıntılar tasarım dokümanı
-  §9.7'de.
+> Arşivlendi: yerini D71 aldı. Ayrıntı: [DECISIONS-ARCHIVE.md](docs/DECISIONS-ARCHIVE.md).
 
 ## D36. Brief, segment veya içerik değişince geçerlilik
 - **Sorun:** Brief düzenlendiğinde eski segment ve içerik kalırsa approver'ın gördüğü brief ile
@@ -798,27 +839,7 @@ mock-provider (healthz) → worker
   istedi.
 
 ## D62. Tek tıkla kampanya oluşturma
-- **İstek:** Pazarlamacı brief'i yazıp tek butona basar; kitle, ad ve içerik gelir ve kampanya
-  onaya gider. Ara adım butonları (Kitleyi çıkar, İçeriği üret, Yeniden üret, İçerik hâlâ uygun,
-  Taslağı kaydet) kalktı. Ekran tek sütundur, brief en üsttedir.
-- **Yaklaşım:** Akış tarayıcıdadır: `composer` store'unun `compose` aksiyonu mevcut uçları sırayla
-  çağırır ve yapılmış adımı atlar; butona tekrar basınca kaldığı yerden devam eder. Sunucuda tek
-  bir "her şeyi yap" ucu reddedildi: mevcut akışın kopyası olurdu, kullanıcıya görünen sonuç aynı.
-  Sunucu değişmedi: brief değişince segment ve içeriği zaten siler, ad boşsa segment üretimi
-  `campaign_name`'i yazar.
-- **Durduğu yerler:** `unmapped` boş değilse akış durur (D5); öneri kabul edilince kendiliğinden
-  devam eder. İçerik hatasında durur; kullanıcı düzeltip aynı butona basar.
-- **Kayıt:** Taslakta ad ve içerik alanları `change`'te (alandan çıkınca) kaydedilir; kayıtlar
-  sırayla gider ve buton, kanal seçimi ve öneri kabulü bekleyen kaydı bekler, böylece aynı
-  `version`'la iki istek gitmez. Reddedilen ya da onay bekleyen kampanyada kayıt butona basılınca
-  yapılır: erken kayıt kampanyayı taslağa çeker ve ret gerekçesini siler (D2).
-- **Sayfadan çıkmak:** Akış her adımdan önce sayfanın ve kampanyanın hâlâ aynı olduğuna bakar;
-  değilse durur. Geç gelen cevap başka bir kampanyanın ekranını ezmez. Akış sürerken alanlar salt
-  okunurdur.
-- **Kalanlar:** `/content/confirm` ucu sunucuda kalır ama ekranda kullanılmaz.
-- **Tetikleyen:** Plan 09; kullanıcı ürünü fazla tıklamalı buldu.
-
-> D63 ile değişti: tek buton Generate ve gönder olarak ikiye ayrıldı.
+> Arşivlendi: yerini D63 aldı. Ayrıntı: [DECISIONS-ARCHIVE.md](docs/DECISIONS-ARCHIVE.md).
 
 ## D63. Generate ve Onaya gönder ayrı; Tailwind ile sade arayüz
 - **İstek:** Kullanıcı üretmek ile göndermeyi ayırmak istedi: brief'in yanında **Generate** (ad,
@@ -1072,3 +1093,61 @@ mock-provider (healthz) → worker
 - **Gerçek API:** Bu teslimde kullanılmadı (README Bilinen sınırlamalar). Prompt'lar değişmedi.
 - **Reddedilenler:** Kriter kaçırma riskine rağmen geniş eşleme (D5'e aykırı); bir NLP kütüphanesi
   (yeni bağımlılık, mock için orantısız); D35'i olduğu gibi bırakmak (case'in örneği çalışmıyordu).
+
+## D72. Kuralı arayüzde düzenleme ve anlaşılmayan ifadeyi kapatma
+- **Sorun:** Kural yalnızca LLM üretimi ya da öneri kabulüyle yazılıyordu; pazarlamacı bir günü ya
+  da şehri değiştirmek için brief'i yeniden yazmak zorundaydı. Mock bir kriter bulamadığında
+  (D71) kampanya kuralsız kalıyordu.
+- **Seçilen:** Kitle kartında chip/form editörü. Katalog `GET /api/config`'teki `segment_catalog`'dan
+  gelir (`segment.Catalog()`; arayüzde kopya yok). Kural `PUT /api/campaigns/:id/segment` ile
+  yazılır ve LLM çıktısıyla **aynı** doğrulamadan geçer (`segment.Parse`); SQL'i yine derleyici
+  üretir. Hatalı kural `422 rule_invalid` ve `conditions[i]...` alan yollarıyla döner; arayüz
+  hatayı ilgili chip'in altında gösterir. Yazınca kitle yeniden sayılır, içerik "eski" olur
+  (D36). Segment yokken de çalışır: kural sıfırdan kurulabilir. Son koşul silinemez; `any_of`
+  grupları düzenlenir ama yeni grup eklenmez.
+- **Anlaşılmayan ifade:** Kural kaydetmek `unmapped` listesini temizlemez. Pazarlamacı her
+  ifadeyi "Kuralda karşıladım, kaldır" ile, onay penceresinden geçerek açıkça kapatır
+  (`POST /api/campaigns/:id/unmapped/:index/dismiss`); olay `unmapped_dismissed` ifadeyi
+  taşır. Sessiz atlama yoktur (D5).
+- **Veri:** Olay türleri `segment_edited` ve `unmapped_dismissed`, migration `0008`.
+- **Reddedilenler:** Ham JSON kutusu (zayıf kullanıcı deneyimi); kural kaydedince `unmapped`'i
+  silmek (D5'e aykırı); `segment_invalid`'i kullanmak (metni "brief'ten çıkarılamadı" der).
+
+## D73. Uygulama içi onay penceresi ve özetler
+- **Sorun:** Yedi yerde native `window.confirm` vardı ve **Onayla** hiçbir şey sormadan
+  kaydedip onaylıyordu.
+- **Seçilen:** Tek bir `ConfirmDialog` ve `useConfirm()` (aynı anda tek istek). Açılınca odak
+  vazgeç'tedir; Esc ve arka plan vazgeçer. Yedi native `confirm` bununla değişti (bir vitest
+  kaynakta `window.confirm` kalmadığını denetler).
+- **Özetler:** **Onayla** kanal × dil alıcı sayısını, izinsiz hariç tutulanları, SMS kodlamasını
+  ve en fazla parça sayısını, toplam SMS üst sınırını (D74), e-posta konusunun en kötü durum
+  uzunluğunu ve A/B'yi gösterir. **Şimdi başlat / Zamanla** kanal başına alıcıyı, toplam mesajı
+  ve gönderim zamanını gösterir.
+- **Sınır:** Özet kayıtlı içerikten kurulur; içerik alanı odaktan çıkınca kaydedildiği için fark
+  ancak alan odaktayken butona basılırsa oluşur. En uzun adla bir SMS önizlemesi yoktur: istemci
+  en uzun adın yalnızca uzunluğunu bilir.
+
+## D74. SMS kodlaması ve parça sayısı
+- **Karar:** Sert sınır **160 karakter** kalır (case kuralı; D20). Türkçe metne 70 sınırı
+  uygulanmaz; bunun yerine kodlama ve parça sayısı gösterilir, maliyet onay özetinde görünür.
+- **Hesap:** GSM 03.38 temel tablosu 1, genişletme tablosu (`^ { } \ [ ~ ] | €`) 2 birim; tablo
+  dışı tek karakter metni UCS-2 yapar (UTF-16 birimi; emoji 2). Tek mesaj 160 / 70, birleşik
+  parça başına 153 / 67. Placeholder varsa en uzun değer konur ve UCS-2 sayılır (adlarda Türkçe
+  harf olabilir). Go `content.SMSParts` ve TS `smsParts` aynı vektör dosyasıyla
+  (`web/src/content/sms_cases.json`) test edilir.
+- **Toplam SMS:** `Σ dil (o dildeki SMS alıcısı × o dilin varyantları arasındaki en yüksek parça)`.
+  Bir üst sınırdır, "en fazla N SMS" diye yazılır; onay olayının payload'una `sms` olarak da
+  yazılır ve arayüz aynı formülü kullanır.
+- **Neden 70 değil:** En uzun ad düşülünce mesaja ~40 karakter kalırdı; şablonlar, prompt ve demo
+  içerik baştan yazılmak zorunda kalırdı. En fazla 2 parça kuralı da Türkçe metinde sınırı 134'e
+  indirip case'ten daha sıkı olurdu.
+
+## D75. `make eval`
+- **Seçilen:** `scc eval` alt komutu `parser_eval.json` tablosunu uygulamanın kendi segment
+  üreticisinden (onarım dahil) geçirir ve satır satır PASS/FAIL/SKIP yazar; kalan varsa 1 döner.
+  Mantık `internal/llm/eval`'dedir; `TestParserEval` aynı yükleyiciyi kullanır.
+- **Mod:** api servisinin LLM ayarlarını kullanır. Mock'ta karşılaştırma birebirdir ve beş örnek
+  brief atlanır (hazır senaryo cevabı alırlar; injection bilerek geçersizdir). Gerçek modelde
+  koşullar sırasız küme olarak, `unmapped` yalnızca boş/dolu olarak karşılaştırılır.
+- **Gerçek API:** Bu teslimde çalıştırılmadı. Anahtar verilirse aynı komut gerçek modele koşar
+  ve API ücreti doğurur.
