@@ -1,0 +1,7 @@
+# smoke ve e2e icin ek dosya: .env'de ANTHROPIC_API_KEY olsa bile api mock LLM ile calisir.
+# Testler belirleyici kalir ve gercek API'ye ucretli istek gitmez (D80).
+# environment, env_file'dan gelen degeri ezer; bos anahtar mock modu demektir.
+services:
+  api:
+    environment:
+      ANTHROPIC_API_KEY: ""

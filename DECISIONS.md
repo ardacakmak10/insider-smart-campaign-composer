@@ -78,3 +78,4 @@
 - **D77** Mock sağlayıcının idempotency kaydı restart'tan sağ çıkar
 - **D78** Kararların yapısı ve sadeleştirme
 - **D79** Rol yok: yetki sahipliktir
+- **D80** smoke ve e2e her zaman mock LLM ile çalışır

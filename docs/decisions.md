@@ -1108,3 +1108,13 @@ mock-provider (healthz) → worker
   isteğinden yalnızca biri geçer (`TestFlow_ConcurrentApprove`, `TestStart_ConcurrentOneWins`).
 - **Reddedilen:** Rolleri bırakıp yalnızca seed'den kaldırmak (D64'teki durum): ölü kod ve yanlış
   dokümantasyon kalır. Four-eyes'ı geri getirmek: kullanıcının tek hesap isteğine (D64) aykırı.
+
+## D80. smoke ve e2e her zaman mock LLM ile çalışır
+- **Sorun:** `make smoke` ve `make e2e` stack'i `.env` ile kurar. `.env`'e `ANTHROPIC_API_KEY`
+  eklenince api gerçek modele geçti: smoke `llm_mode: anthropic` görüp düştü, e2e'nin beklediği
+  mock içerik gelmedi ve testler gerçek API'ye ücretli istek attı.
+- **Seçilen:** `compose.mock.yaml` api'ye boş `ANTHROPIC_API_KEY` verir (`environment`,
+  `env_file`'ı ezer; boş anahtar mock modudur). `scripts/smoke.sh` ve `scripts/e2e.sh` bu dosyayı
+  her zaman ekler. Gerçek model yalnızca `make up` ve `make eval` ile, bilerek kullanılır.
+- **Reddedilen:** Testleri anahtara göre atlamak (anahtarı olan geliştiricide smoke hiç koşmaz);
+  `.env`'i script içinde okumak ya da değiştirmek (D68: ajan `.env`'e dokunmaz).

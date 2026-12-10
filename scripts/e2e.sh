@@ -10,7 +10,8 @@ export WEB_PORT="${E2E_PORT:-18200}"
 PW_IMAGE="mcr.microsoft.com/playwright:v1.65.0-noble"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
-compose() { docker compose -p "$PROJECT" -f "$ROOT/compose.yaml" "$@"; }
+# Mock LLM zorunlu: anahtar tanimli olsa da e2e gercek API'ye gitmez (D80).
+compose() { docker compose -p "$PROJECT" -f "$ROOT/compose.yaml" -f "$ROOT/compose.mock.yaml" "$@"; }
 cleanup() { compose down -v --remove-orphans >/dev/null 2>&1; }
 trap cleanup EXIT INT TERM
 

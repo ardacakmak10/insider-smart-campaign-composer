@@ -13,7 +13,8 @@ TOKEN="smokepii$(date +%s)$$"
 SECRET_EMAIL="$TOKEN@example.com"
 
 failed=0
-compose() { docker compose -p "$PROJECT" "$@"; }
+# Mock LLM zorunlu: anahtar tanimli olsa da smoke gercek API'ye gitmez (D80).
+compose() { docker compose -p "$PROJECT" -f compose.yaml -f compose.mock.yaml "$@"; }
 pass() { echo "ok    $1"; }
 fail() { echo "FAIL  $1"; failed=1; }
 cleanup() { compose down -v --remove-orphans >/dev/null 2>&1; }

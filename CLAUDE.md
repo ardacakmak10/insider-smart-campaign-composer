@@ -23,6 +23,7 @@ container'da çalıştırır. Yerelde Go/Node varsa hook'lar onu kullanır.
 - `make test-hooks`: `.claude/hooks` guard'larının tablo testi (`guard_test.sh`).
 - `make smoke`: stack'i ayrı bir projede (port 18000) kurup HTTP üzerinden uçtan uca kontrol eder;
   loglara kişisel veri düşmediğini de doğrular. nginx veya compose değişince çalıştır.
+  smoke ve e2e anahtar tanımlı olsa da mock LLM ile koşar (`compose.mock.yaml`, D80).
 - `make eval`: brief → beklenen kural tablosunu (`internal/llm/fake/data/parser_eval.json`)
   api imajında ve api'nin LLM ayarlarıyla koşar; anahtar yoksa mock'la (D75). **Ayarlarda
   `ANTHROPIC_API_KEY` varsa gerçek modele gider ve ücretlidir;** kullanıcıya sormadan çalıştırma.
