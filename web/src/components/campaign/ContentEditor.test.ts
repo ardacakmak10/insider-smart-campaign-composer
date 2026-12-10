@@ -158,10 +158,10 @@ it('emits the toggle and marks the variant that has an error', async () => {
 
 // SMS kodlamasi ve parca sayisi (D74): Turkce harf UCS-2, placeholder en kotu durumda UCS-2.
 it('shows the SMS encoding and parts next to the counter', () => {
-  expect(editor('Merhaba').get('[data-test="sms-parts"]').text()).toBe('GSM-7 · 1 SMS')
-  expect(editor('şşş').get('[data-test="sms-parts"]').text()).toBe('UCS-2 · 1 SMS')
-  expect(editor('ş'.repeat(71)).get('[data-test="sms-parts"]').text()).toBe('UCS-2 · 2 SMS')
-  expect(editor('Hi {{first_name}}').get('[data-test="sms-parts"]').text()).toBe('UCS-2 · 1 SMS')
+  expect(editor('Merhaba').get('[data-test="sms-parts"]').text()).toBe('GSM-7 \u00b7 1 SMS')
+  expect(editor('\u015f\u015f\u015f').get('[data-test="sms-parts"]').text()).toBe('UCS-2 \u00b7 1 SMS')
+  expect(editor('\u015f'.repeat(71)).get('[data-test="sms-parts"]').text()).toBe('UCS-2 \u00b7 2 SMS')
+  expect(editor('Hi {{first_name}}').get('[data-test="sms-parts"]').text()).toBe('UCS-2 \u00b7 1 SMS')
 })
 
 it('shows no SMS parts on the email tab', () => {

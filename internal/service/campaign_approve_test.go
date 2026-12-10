@@ -165,7 +165,7 @@ func (e *env) approvedPayload(t *testing.T, id int64) map[string]any {
 func TestApprove_EventCarriesSMSParts(t *testing.T) {
 	e := newEnv(t, nil)
 	c := e.submittedWith(t, []string{"sms"}, func(c *domain.Campaign) {
-		c.EnsureContent("tr").SMSBody = s(strings.Repeat("ş", 80))
+		c.EnsureContent("tr").SMSBody = s(strings.Repeat("\u015f", 80))
 	})
 	_, err := e.svc.Approve(context.Background(), e.users["ayse"], c.ID, c.Version)
 	require.NoError(t, err)
