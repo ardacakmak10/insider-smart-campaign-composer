@@ -445,10 +445,22 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 		}
 		sms = smsSummary(c, l)
 	}
+	render := renderer(c)
+	if sms != nil {
+		// Kesin toplam: render edilen her SMS'in gercek parca sayisi (placeholder yok).
+		base := render
+		render = func(r repository.Recipient) (repository.NewDelivery, error) {
+			d, err := base(r)
+			if err == nil && r.Channel == domain.ChannelSMS {
+				sms.Total += content.SMSParts(d.Body, content.Lengths{}).Parts
+			}
+			return d, err
+		}
+	}
 	out, err := s.store.Approve(ctx, repository.ApproveInput{
 		ID: c.ID, Actor: u.ID, Version: c.Version, At: at, Channels: c.Channels,
 		Audience:  s.aud.CompileAt(v, at),
-		Render:    renderer(c),
+		Render:    render,
 		Languages: domain.RequiredLanguages(c.Audience), Variants: c.Variants(),
 		SMS: sms,
 	})
@@ -503,9 +515,9 @@ func renderer(c domain.Campaign) func(repository.Recipient) (repository.NewDeliv
 	}
 }
 
-// smsSummary her dilin SMS metninin (varyantlarin en kotusu) parca sayisini ve
-// toplam SMS ust sinirini hesaplar (D74). Bir dilin metni yoksa renderer gibi ilk
-// gereken dilin metni sayilir. Arayuzdeki onay ozeti ayni formulu kullanir.
+// smsSummary her dilin SMS metninin (varyantlarin en kotusu) en kotu durumdaki
+// parca sayisini hesaplar (D74). Bir dilin metni yoksa renderer gibi ilk gereken
+// dilin metni sayilir. Kesin toplam approve'da render sirasinda doldurulur.
 func smsSummary(c domain.Campaign, l content.Lengths) *repository.SMSSummary {
 	required := domain.RequiredLanguages(c.Audience)
 	partsOf := func(lang string) int {
@@ -521,13 +533,12 @@ func smsSummary(c domain.Campaign, l content.Lengths) *repository.SMSSummary {
 	if c.Audience == nil {
 		return out
 	}
-	for lang, n := range c.Audience.Channels[domain.ChannelSMS].ByLanguage {
+	for lang := range c.Audience.Channels[domain.ChannelSMS].ByLanguage {
 		p := partsOf(lang)
 		if p == 0 && len(required) > 0 {
 			p = partsOf(required[0])
 		}
 		out.PartsByLanguage[lang] = p
-		out.TotalMax += n * p
 	}
 	return out
 }
