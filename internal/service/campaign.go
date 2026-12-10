@@ -21,7 +21,7 @@ import (
 // MaxRejectionReasonRunes ret gerekcesinin en fazla karakter sayisidir.
 const MaxRejectionReasonRunes = 500
 
-// CampaignService kampanya akisinin is kurallaridir: yetki (D21), durum
+// CampaignService kampanya akisinin is kurallaridir: yetki (D79), durum
 // makinesi ve degisiklik sonrasi gecerlilik (bolum 7, D36), onaya gonderme
 // kosullari ve onay (D2, D64). Yazma repository'de, surum ve durum
 // kosuluyla yapilir.
@@ -74,9 +74,6 @@ type ContentEdit struct {
 }
 
 func (s *CampaignService) Create(ctx context.Context, u domain.User, in CreateInput) (domain.Campaign, error) {
-	if !canCreate(u) {
-		return domain.Campaign{}, ErrForbidden
-	}
 	chans, err := canonicalChannels(in.Channels)
 	if err != nil {
 		return domain.Campaign{}, err
@@ -267,7 +264,7 @@ func (s *CampaignService) Submit(ctx context.Context, u domain.User, id int64, v
 	if err != nil {
 		return domain.Campaign{}, err
 	}
-	if !canEdit(u, orig) {
+	if !isOwner(u, orig) {
 		return domain.Campaign{}, ErrForbidden
 	}
 	if orig.Status != domain.StatusDraft {
@@ -332,7 +329,7 @@ func (s *CampaignService) Reject(ctx context.Context, u domain.User, id int64, v
 // Start onaylanmis kampanyanin gonderimini baslatir. Surume bagli degildir:
 // onaydan sonra kampanyanin icerigi degisemez (D55).
 func (s *CampaignService) Start(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStart, []string{domain.StatusApproved}, s.store.Start)
+	return s.transition(ctx, u, id, isOwner, []string{domain.StatusApproved}, s.store.Start)
 }
 
 // maxScheduleAhead zamanlamanin en uzak noktasidir (bolum 7, D44).
@@ -342,7 +339,7 @@ const maxScheduleAhead = 30 * 24 * time.Hour
 // Saat gelecekte ve en fazla 30 gun sonra olmali.
 func (s *CampaignService) Schedule(ctx context.Context, u domain.User, id int64, at time.Time) (domain.Campaign, error) {
 	// Saat, yetki ve durumdan sonra bakilir: 403/404/409 gizlenmez.
-	return s.transition(ctx, u, id, canStart, []string{domain.StatusApproved},
+	return s.transition(ctx, u, id, isOwner, []string{domain.StatusApproved},
 		func(ctx context.Context, id, actor int64, now time.Time) (domain.Campaign, error) {
 			switch {
 			case !at.After(now):
@@ -357,18 +354,18 @@ func (s *CampaignService) Schedule(ctx context.Context, u domain.User, id int64,
 // Stop gonderimi, zamanlamayi ya da duraklatilmis gonderimi iptal eder; yeniden
 // baslatilamaz (D22, D65).
 func (s *CampaignService) Stop(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStop,
+	return s.transition(ctx, u, id, isOwner,
 		[]string{domain.StatusSending, domain.StatusScheduled, domain.StatusPaused}, s.store.Stop)
 }
 
 // Pause gonderimi duraklatir; bekleyen mesajlar kalir (D65). Yetki durdurmayla ayni.
 func (s *CampaignService) Pause(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStop, []string{domain.StatusSending}, s.store.Pause)
+	return s.transition(ctx, u, id, isOwner, []string{domain.StatusSending}, s.store.Pause)
 }
 
 // Resume duraklatilmis gonderimi ayni satirlarla surdurur (D65).
 func (s *CampaignService) Resume(ctx context.Context, u domain.User, id int64) (domain.Campaign, error) {
-	return s.transition(ctx, u, id, canStop, []string{domain.StatusPaused}, s.store.Resume)
+	return s.transition(ctx, u, id, isOwner, []string{domain.StatusPaused}, s.store.Resume)
 }
 
 // transition gonderim gecislerinin ortak kontroludur: yetki, durum, sonra
@@ -400,7 +397,7 @@ func (s *CampaignService) decide(ctx context.Context, u domain.User, id int64, v
 	if err != nil {
 		return domain.Campaign{}, err
 	}
-	if !canDecide(u, c) {
+	if !isOwner(u, c) {
 		return domain.Campaign{}, ErrForbidden
 	}
 	if c.Status != domain.StatusPendingApproval {
@@ -440,7 +437,7 @@ func (s *CampaignService) editable(ctx context.Context, u domain.User, id int64,
 	if err != nil {
 		return domain.Campaign{}, err
 	}
-	if !canEdit(u, c) {
+	if !isOwner(u, c) {
 		return domain.Campaign{}, ErrForbidden
 	}
 	switch c.Status {

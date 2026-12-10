@@ -84,7 +84,7 @@ func TestFlow_HappyPath(t *testing.T) {
 		eventsOf(t, a, ayse, cj.ID))
 }
 
-func TestFlow_D21Matrix(t *testing.T) {
+func TestFlow_OwnershipMatrix(t *testing.T) {
 	a := newApp(t, fake.Demo(0), 0)
 	ayse, can := login(t, a.h, "ayse@demo"), login(t, a.h, "can@demo")
 	mehmet, zeynep := login(t, a.h, "mehmet@demo"), login(t, a.h, "zeynep@demo")

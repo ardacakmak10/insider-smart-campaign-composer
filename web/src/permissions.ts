@@ -5,20 +5,14 @@ import type { Campaign } from './stores/campaigns'
 
 type Owned = Pick<Campaign, 'created_by' | 'status'>
 
-export function canCreate(_u: User): boolean {
-  return true
-}
-
-export function canEdit(u: User, c: Owned): boolean {
-  return c.created_by === u.id
-}
-
-export function canStop(u: User, c: Owned): boolean {
+// isOwner tek yetki kuralidir: duzenleme, onay ve gonderim yalnizca kampanyayi
+// yazana aciktir. Olusturma ve goruntuleme giris yapmis herkese aciktir.
+export function isOwner(u: User, c: Owned): boolean {
   return c.created_by === u.id
 }
 
 // startBlockReason, sahibin neden gonderimi baslatamayacagini tr.json anahtari
-// olarak doner; baslatabiliyorsa null. Sahip olmayana panel hic gorunmez (canStop, D79).
+// olarak doner; baslatabiliyorsa null. Sahip olmayana panel hic gorunmez (isOwner, D79).
 export function startBlockReason(c: Owned): string | null {
   if (c.status !== 'approved') return 'start.notApproved'
   return null

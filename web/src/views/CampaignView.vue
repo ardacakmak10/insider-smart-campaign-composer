@@ -14,7 +14,7 @@ import SendDashboard from '../components/campaign/SendDashboard.vue'
 import SendPanel from '../components/campaign/SendPanel.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { errorText, t } from '../i18n'
-import { canEdit } from '../permissions'
+import { isOwner } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
 import { type ContentPath, type EditFields, fieldValue, languages, missingContent, parsePath, useComposerStore } from '../stores/composer'
@@ -42,7 +42,7 @@ const c = computed(() => composer.campaign)
 const user = computed(() => auth.user)
 const streaming = computed(() => composer.stream === 'streaming' || composer.stream === 'retrying')
 const editable = computed(
-  () => !!c.value && !!user.value && canEdit(user.value, c.value) && ['draft', 'pending_approval', 'rejected'].includes(c.value.status),
+  () => !!c.value && !!user.value && isOwner(user.value, c.value) && ['draft', 'pending_approval', 'rejected'].includes(c.value.status),
 )
 const unmapped = computed(() => c.value?.unmapped ?? [])
 const hasSegment = computed(() => c.value?.segment != null)

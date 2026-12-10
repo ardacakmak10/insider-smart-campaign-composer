@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import StatusBadge from '../components/StatusBadge.vue'
 import { errorText, t } from '../i18n'
-import { canCreate } from '../permissions'
 import { useAuthStore } from '../stores/auth'
 import { useCampaignsStore, type Campaign, type Channel, type Status } from '../stores/campaigns'
 
@@ -16,7 +15,8 @@ const filter = ref<Status | null>(null)
 const error = ref<string | null>(null)
 const creating = ref(false)
 
-const showNew = computed(() => auth.user !== null && canCreate(auth.user))
+// Giris yapmis herkes kampanya olusturur (D79).
+const showNew = computed(() => auth.user !== null)
 
 async function load() {
   error.value = null

@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useConfirm, type SummaryRow } from '../../composables/useConfirm'
 import { startSummary } from '../../content/summary'
 import { t } from '../../i18n'
-import { canStop, scheduleBlockReason, startBlockReason } from '../../permissions'
+import { isOwner, scheduleBlockReason, startBlockReason } from '../../permissions'
 import type { User } from '../../stores/auth'
 import type { Campaign } from '../../stores/campaigns'
 
@@ -15,7 +15,7 @@ const emit = defineEmits<{ start: [scheduledAt?: string]; stop: []; pause: []; r
 const startBlock = computed(() => startBlockReason(props.campaign))
 // Duraklat, devam et ve iptal durdurma yetkisiyle ayni kisilere gorunur (D65).
 // Gonderimi yalnizca kampanyayi yazan baslatir, zamanlar ve durdurur (D64, D79).
-const controls = computed(() => canStop(props.user, props.campaign))
+const controls = computed(() => isOwner(props.user, props.campaign))
 // Tarayicinin yerel saati (datetime-local); gonderirken UTC'ye cevrilir.
 const scheduleAt = ref('')
 // now 30 sn'de bir ilerler: secilen saat panel acikken gecerse buton pasiflesir.

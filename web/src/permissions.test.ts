@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { canCreate, canEdit, canStop, startBlockReason } from './permissions'
+import { isOwner, startBlockReason } from './permissions'
 import type { Campaign } from './stores/campaigns'
 import type { User } from './stores/auth'
 import { t } from './i18n'
@@ -12,10 +12,10 @@ function user(id: number): User {
   return { id, email: 'x', name: 'x' }
 }
 
-// Go'daki TestPermissions_OwnerDecides ile ayni (D79): rol yok, yetki sahipliktir.
-it('lets anyone create and only the owner edit and stop', () => {
-  expect([canCreate(user(owner)), canEdit(user(owner), campaign), canStop(user(owner), campaign)]).toEqual([true, true, true])
-  expect([canCreate(user(other)), canEdit(user(other), campaign), canStop(user(other), campaign)]).toEqual([true, false, false])
+// Go'daki TestIsOwner ile ayni (D79): rol yok, yetki sahipliktir.
+it('gives edit, decide and send only to the owner', () => {
+  expect(isOwner(user(owner), campaign)).toBe(true)
+  expect(isOwner(user(other), campaign)).toBe(false)
 })
 
 // Sahip olmayana gonderim paneli hic gorunmez (canStop); engel yalnizca durumdur.

@@ -10,7 +10,7 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 )
 
-// StatsService kampanya dashboard ozetini uretir. Okuma yetkisi girisli herkestir (D21).
+// StatsService kampanya dashboard ozetini uretir. Okuma yetkisi girisli herkestir (D79).
 type StatsService struct {
 	campaigns  repository.CampaignStore
 	store      repository.StatsStore
