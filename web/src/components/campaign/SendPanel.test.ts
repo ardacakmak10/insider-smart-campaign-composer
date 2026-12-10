@@ -5,6 +5,11 @@ import tr from '../../i18n/tr.json'
 import type { User } from '../../stores/auth'
 import SendPanel from './SendPanel.vue'
 
+// Varsayilan: onay penceresi evet der; vazgecen testler kendi cevabini verir.
+beforeEach(() => {
+  autoConfirm(vi.fn((_m?: string) => true))
+})
+
 const mehmet: User = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
 const ayse: User = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor'] }
 const campaign = { id: 5, created_by: 1, status: 'approved', scheduled_at: null } as never

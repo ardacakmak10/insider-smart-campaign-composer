@@ -17,6 +17,9 @@ beforeEach(() => {
   vi.stubGlobal('EventSource', FakeEventSource)
 })
 afterEach(() => vi.unstubAllGlobals())
+beforeEach(() => {
+  autoConfirm(vi.fn((_m?: string) => true))
+})
 
 const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor', 'approver'] }
 const can = { id: 3, email: 'can@demo', name: 'Can', roles: ['editor'] }
@@ -817,4 +820,14 @@ it('offers to build a rule when a draft has none', async () => {
   const w = await withCatalog(await setup(ayse, { segment: null, contents: [] }))
   expect(w.find('[data-test="segment-empty"]').exists()).toBe(true)
   expect(w.find('[data-test="add-condition"]').exists()).toBe(true)
+})
+
+// D73: Onayla ozet gosteren pencereyle sorar; vazgecilince hicbir istek gitmez.
+it('asks with a summary before approving and sends nothing when cancelled', async () => {
+  const confirm = autoConfirm(vi.fn((_m?: string) => false))
+  const w = await setup(ayse, {})
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  expect(confirm).toHaveBeenCalledWith(tr.summary.approveBody)
+  expect(methodCalls(w)).toEqual([])
 })

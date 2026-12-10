@@ -354,5 +354,26 @@
     "regenerate": "Yeniden üret",
     "dismiss": "Kaldır",
     "approve": "Onayla"
+  },
+  "summary": {
+    "recipients": "{channel} · {language}",
+    "people": "{n} kişi",
+    "excluded": "İzinsiz hariç",
+    "excludedValue": "{channel} {n}",
+    "smsEncoding": "SMS kodlaması",
+    "smsEncodingValue": "{encoding} · en fazla {parts} parça",
+    "smsTotal": "Toplam SMS",
+    "smsTotalValue": "en fazla {n} SMS",
+    "subject": "E-posta konusu",
+    "subjectValue": "en kötü durumda {n} / 80 karakter",
+    "ab": "A/B testi",
+    "abValue": "Açık: alıcılar iki varyanta bölünür",
+    "messages": "Toplam mesaj",
+    "when": "Gönderim zamanı",
+    "now": "Hemen",
+    "approveTitle": "Kampanya onaylansın mı?",
+    "approveBody": "Onayladıktan sonra içerik değiştirilemez.",
+    "startTitle": "Gönderim başlasın mı?",
+    "scheduleTitle": "Gönderim zamanlansın mı?"
   }
 }
