@@ -2,10 +2,9 @@ package handler
 
 import (
 	"log/slog"
-	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v3"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
@@ -33,45 +32,60 @@ type Deps struct {
 	Shutdown <-chan struct{}
 }
 
-func NewRouter(d Deps) http.Handler {
-	r := chi.NewRouter()
-	r.Use(RequestID, Recover(d.Logger))
-
-	r.Get("/healthz", healthz)
-	r.Get("/readyz", readyz(d.Readiness))
-	r.Method(http.MethodGet, "/metrics", metricsHandler(d.Metrics))
-
-	r.Route("/api", func(api chi.Router) {
-		// Recover, AccessLog'un icinde de calisir: panik olan istek de 500
-		// statusuyle access loga duser. Distaki Recover /api disini korur.
-		api.Use(AccessLog(d.Logger), Recover(d.Logger), RequireJSON)
-		api.NotFound(func(w http.ResponseWriter, _ *http.Request) {
-			WriteError(w, http.StatusNotFound, "not_found", "Boyle bir adres yok", nil)
-		})
-		api.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
-			WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Bu adres bu metodu desteklemiyor", nil)
-		})
-
-		api.Get("/config", getConfig(d.Config))
-		api.Post("/auth/login", login(d.Auth, d.SessionTTL, d.CookieSecure, d.Logger))
-
-		api.Group(func(authed chi.Router) {
-			authed.Use(RequireAuth(d.Auth, d.Logger))
-			authed.Post("/auth/logout", logout(d.Auth, d.CookieSecure, d.Logger))
-			authed.Get("/me", me)
-			authed.Route("/campaigns", campaignAPI{svc: d.Campaigns, statsSvc: d.Stats, statsEvery: d.StatsInterval, shutdown: d.Shutdown, log: d.Logger, heartbeat: d.SSEHeartbeat}.routes)
-		})
+// newApp ortak Fiber ayarlaridir: govde siniri, tek hata formati,
+// handler'dan sonra da kullanilan degerler icin kopyalanan dizeler ve
+// sunucunun zaman asimlari:
+//   - ReadTimeout: istegin (baslik ve govde) okunmasi; yavas gonderen istemci
+//     baglanti tutamaz. Cevabin yazilmasini sinirlamaz: SSE akislari uzun surer.
+//   - IdleTimeout: bos keep-alive baglantilari kapanir.
+//   - WriteTimeout bilerek yok: SSE cevaplari uzun surer.
+func newApp(log *slog.Logger) *fiber.App {
+	return fiber.New(fiber.Config{
+		AppName:      "scc",
+		BodyLimit:    maxBodyBytes,
+		ErrorHandler: newErrorHandler(log),
+		Immutable:    true,
+		ReadTimeout:  readTimeout,
+		IdleTimeout:  idleTimeout,
 	})
+}
 
-	return r
+const (
+	readTimeout = 5 * time.Second
+	idleTimeout = 120 * time.Second
+)
+
+func NewRouter(d Deps) *fiber.App {
+	app := newApp(d.Logger)
+	app.Use(RequestID, Recover(d.Logger))
+
+	app.Get("/healthz", healthz)
+	app.Get("/readyz", readyz(d.Readiness))
+	app.Get("/metrics", metricsHandler(d.Metrics))
+
+	// Recover, AccessLog'un icinde de calisir: panik olan istek de 500
+	// statusuyle access loga duser. Distaki Recover /api disini korur.
+	api := app.Group("/api", AccessLog(d.Logger), Recover(d.Logger), RequireJSON)
+	api.Get("/config", getConfig(d.Config))
+	api.Post("/auth/login", login(d.Auth, d.SessionTTL, d.CookieSecure, d.Logger))
+
+	// Fiber'de grup middleware'i yol onekine gore calisir; girisli uclar
+	// kendi middleware'ini tasir ki /api/config ve /api/auth/login acik kalsin.
+	authed := RequireAuth(d.Auth, d.Logger)
+	api.Post("/auth/logout", authed, logout(d.Auth, d.CookieSecure, d.Logger))
+	api.Get("/me", authed, me)
+	campaignAPI{svc: d.Campaigns, statsSvc: d.Stats, statsEvery: d.StatsInterval, shutdown: d.Shutdown,
+		log: d.Logger, heartbeat: d.SSEHeartbeat}.routes(api.Group("/campaigns", authed))
+
+	return app
 }
 
 // NewOpsRouter yalnizca saglik ve metrik uclarini sunar; worker bunu kullanir.
 // /api yoktur.
-func NewOpsRouter(ready service.ReadinessChecker, reg *prometheus.Registry) http.Handler {
-	r := chi.NewRouter()
-	r.Get("/healthz", healthz)
-	r.Get("/readyz", readyz(ready))
-	r.Method(http.MethodGet, "/metrics", metricsHandler(reg))
-	return r
+func NewOpsRouter(ready service.ReadinessChecker, reg *prometheus.Registry, log *slog.Logger) *fiber.App {
+	app := newApp(log)
+	app.Get("/healthz", healthz)
+	app.Get("/readyz", readyz(ready))
+	app.Get("/metrics", metricsHandler(reg))
+	return app
 }

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"net"
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -62,16 +61,6 @@ func TestRun_APIFailsFastWhenPortBusy(t *testing.T) {
 
 	assert.Equal(t, 1, code)
 	assert.Contains(t, out.String(), "address already in use")
-}
-
-func TestNewHTTPServer_SetsTimeouts(t *testing.T) {
-	srv := newHTTPServer(":0", http.NotFoundHandler())
-	assert.Positive(t, srv.ReadHeaderTimeout)
-	// ReadTimeout bilerek yok: Go'da uzun SSE cevaplarinda istegin context'ini
-	// iptal edebilir. Yavas govdeye karsi nginx istegi tamponlar.
-	assert.Zero(t, srv.ReadTimeout)
-	assert.Positive(t, srv.IdleTimeout)
-	assert.Zero(t, srv.WriteTimeout, "SSE uzun sureli yazar; yazma suresi sinirlanmamali")
 }
 
 func TestRun_SeedRequiresDatabaseURL(t *testing.T) {

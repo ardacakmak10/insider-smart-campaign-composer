@@ -1,7 +1,7 @@
 # Onaylanmis dogrudan bagimliliklar (TestDependenciesAreApproved).
 # Yeni satir yalnizca kullanici onayindan sonra eklenir (CLAUDE.md).
 go github.com/anthropics/anthropic-sdk-go/v2
-go github.com/go-chi/chi/v5
+go github.com/gofiber/fiber/v3
 go github.com/jackc/pgx/v5
 go github.com/prometheus/client_golang
 go github.com/stretchr/testify

@@ -3,6 +3,8 @@ package handler
 import (
 	"net/http"
 
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
@@ -13,21 +15,21 @@ import (
 
 // healthz: surec ayakta mi. DB'ye bakmaz; DB gecici olarak yoksa container
 // yeniden baslatilmasin diye.
-func healthz(w http.ResponseWriter, _ *http.Request) {
-	WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+func healthz(c fiber.Ctx) error {
+	return WriteJSON(c, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 // readyz: istek almaya hazir mi (DB erisilebilir ve migration'lar guncel).
-func readyz(ready service.ReadinessChecker) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if err := ready.Ready(r.Context()); err != nil {
-			WriteError(w, http.StatusServiceUnavailable, "not_ready", err.Error(), nil)
-			return
+func readyz(ready service.ReadinessChecker) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if err := ready.Ready(c.Context()); err != nil {
+			return WriteError(c, http.StatusServiceUnavailable, "not_ready", err.Error(), nil)
 		}
-		WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		return WriteJSON(c, http.StatusOK, map[string]string{"status": "ready"})
 	}
 }
 
-func metricsHandler(reg *prometheus.Registry) http.Handler {
-	return promhttp.HandlerFor(reg, promhttp.HandlerOpts{})
+// metricsHandler Prometheus'un kendi HTTP handler'ini Fiber'e baglar.
+func metricsHandler(reg *prometheus.Registry) fiber.Handler {
+	return adaptor.HTTPHandler(promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 }

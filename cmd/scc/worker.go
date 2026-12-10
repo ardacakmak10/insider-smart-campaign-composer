@@ -2,12 +2,10 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
 	"net"
-	"net/http"
 	"sync"
 	"time"
 
@@ -45,10 +43,8 @@ func runWorker(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	m := delivery.NewMetrics(reg, store, clk)
 	provider := delivery.NewHTTPProvider(cfg.Delivery.ProviderURL, cfg.Delivery.ProviderTimeout, clk)
 
-	srv := newHTTPServer(cfg.HTTPAddr, handler.NewOpsRouter(
-		service.NewDBReadiness(g, readyTimeout), reg))
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.Serve(ln) }()
+	app := handler.NewOpsRouter(service.NewDBReadiness(g, readyTimeout), reg, log)
+	errCh := serve(app, ln)
 
 	runCtx, stopRun := context.WithCancel(ctx)
 	defer stopRun()
@@ -94,13 +90,5 @@ func runWorker(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	if serveErr != nil {
 		return serveErr
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
-	}
-	if err := <-errCh; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return shutdown(app, errCh)
 }

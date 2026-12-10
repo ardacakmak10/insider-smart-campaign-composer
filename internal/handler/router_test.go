@@ -1,16 +1,21 @@
 package handler_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -33,7 +38,7 @@ type errorBody struct {
 	} `json:"error"`
 }
 
-func newRouter(t *testing.T, ready service.ReadinessChecker) (http.Handler, *bytes.Buffer) {
+func newRouter(t *testing.T, ready service.ReadinessChecker) (*fiber.App, *bytes.Buffer) {
 	t.Helper()
 	cfg, err := config.Load(func(string) string { return "" })
 	require.NoError(t, err)
@@ -46,11 +51,13 @@ func newRouter(t *testing.T, ready service.ReadinessChecker) (http.Handler, *byt
 	}), &logs
 }
 
-func do(t *testing.T, h http.Handler, req *http.Request) *httptest.ResponseRecorder {
-	t.Helper()
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	return rec
+// middlewareApp tek bir middleware'i ve arkasindaki handler'i tasiyan,
+// router'in hata yakalayicisini kullanmayan en kucuk uygulamadir.
+func middlewareApp(mw fiber.Handler, method string, h fiber.Handler) *fiber.App {
+	app := fiber.New()
+	app.Use(mw)
+	app.Add([]string{method}, "/x", h)
+	return app
 }
 
 func decodeError(t *testing.T, rec *httptest.ResponseRecorder) errorBody {
@@ -127,24 +134,21 @@ func TestRequireJSON_RejectsFormPost(t *testing.T) {
 }
 
 func TestRequireJSON_AcceptsJSONWithCharset(t *testing.T) {
-	called := false
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { called = true })
+	var called atomic.Bool
+	app := middlewareApp(handler.RequireJSON, http.MethodPost, func(c fiber.Ctx) error { called.Store(true); return nil })
 	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(`{}`))
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	rec := httptest.NewRecorder()
 
-	handler.RequireJSON(next).ServeHTTP(rec, req)
-	assert.True(t, called)
+	do(t, app, req)
+	assert.True(t, called.Load())
 }
 
 func TestRequireJSON_AllowsBodylessPost(t *testing.T) {
-	called := false
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { called = true })
-	req := httptest.NewRequest(http.MethodPost, "/x", nil)
-	rec := httptest.NewRecorder()
+	var called atomic.Bool
+	app := middlewareApp(handler.RequireJSON, http.MethodPost, func(c fiber.Ctx) error { called.Store(true); return nil })
 
-	handler.RequireJSON(next).ServeHTTP(rec, req)
-	assert.True(t, called, "govdesiz POST (orn. /logout) engellenmemeli")
+	do(t, app, httptest.NewRequest(http.MethodPost, "/x", nil))
+	assert.True(t, called.Load(), "govdesiz POST (orn. /logout) engellenmemeli")
 }
 
 func TestUnknownAPIRoute_ReturnsJSON404(t *testing.T) {
@@ -186,33 +190,15 @@ func TestRequestID_IsSetOnResponse(t *testing.T) {
 func TestRecover_ReturnsJSON500AndLogs(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	panics := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("beklenmedik") })
-	rec := httptest.NewRecorder()
+	app := middlewareApp(handler.Recover(log), http.MethodGet, func(fiber.Ctx) error { panic("beklenmedik") })
 
-	handler.Recover(log)(panics).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
+	rec := do(t, app, httptest.NewRequest(http.MethodGet, "/x", nil))
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	body := decodeError(t, rec)
 	assert.Equal(t, "internal", body.Error.Code)
 	assert.NotContains(t, body.Error.Message, "beklenmedik", "panik ayrintisi istemciye sizmamali")
 	assert.Contains(t, logs.String(), "beklenmedik", "panik loglanmali")
-}
-
-func TestStatusWriter_UnwrapReachesUnderlyingWriter(t *testing.T) {
-	// SSE uclari (plan 04 ve 07) yazma suresini http.ResponseController ile
-	// uzatir; bu, sarmalanmis writer'a Unwrap uzerinden ulasabilmeyi gerektirir.
-	var gotErr error
-	h := handler.AccessLog(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))(
-		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			gotErr = http.NewResponseController(w).EnableFullDuplex()
-		}))
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-
-	resp, err := http.Get(srv.URL)
-	require.NoError(t, err)
-	_ = resp.Body.Close()
-	assert.NoError(t, gotErr, "ResponseController alttaki writer'a ulasabilmeli")
 }
 
 func TestPanicInAPI_IsAccessLoggedAs500(t *testing.T) {
@@ -249,31 +235,33 @@ func TestRequestID_RejectsUnsafeClientValue(t *testing.T) {
 	assert.Regexp(t, `^[0-9a-f]{16}$`, got, "yerine yeni kimlik uretilmeli")
 }
 
-func TestRecover_DoesNotWriteErrorBodyAfterHeadersSent(t *testing.T) {
-	// SSE gibi akan bir cevapta panik olursa akisa JSON hata govdesi eklenmemeli.
-	var logs bytes.Buffer
+// Akan bir cevapta (SSE) panik olursa akisa JSON hata govdesi eklenmez,
+// panik loglanir ve surec dusmez: akis Fiber'in yazicisinda, handler'dan sonra
+// calistigi icin Recover middleware'i onu yakalayamaz; streamSSE yakalar.
+func TestStreamSSE_PanicIsLoggedAndStreamCloses(t *testing.T) {
+	var logs syncBuffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	streams := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("data: 1\n\n"))
-		panic("akis ortasinda")
+	app := middlewareApp(handler.Recover(log), http.MethodGet, func(c fiber.Ctx) error {
+		return handler.StreamSSE(c, log, func(send func(string, any) error) {
+			_ = send("x", 1)
+			panic("akis ortasinda")
+		})
 	})
-	rec := httptest.NewRecorder()
 
-	handler.Recover(log)(streams).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
+	rec := do(t, app, httptest.NewRequest(http.MethodGet, "/x", nil))
 
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "data: 1\n\n", rec.Body.String(), "akisa hata govdesi eklenmemeli")
+	assert.Equal(t, "event: x\ndata: 1\n\n", rec.Body.String(), "akisa hata govdesi eklenmemeli")
 	assert.Contains(t, logs.String(), "akis ortasinda")
+	assert.Contains(t, logs.String(), `"stack"`)
 }
 
 func TestRecover_LogsStackTrace(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	panics := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic("beklenmedik") })
+	app := middlewareApp(handler.Recover(log), http.MethodGet, func(fiber.Ctx) error { panic("beklenmedik") })
 
-	handler.Recover(log)(panics).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+	do(t, app, httptest.NewRequest(http.MethodGet, "/x", nil))
 
 	assert.Contains(t, logs.String(), `"stack"`)
 	assert.Contains(t, logs.String(), "goroutine")
@@ -301,17 +289,42 @@ func TestRequireJSON_RejectsChunkedFormPost(t *testing.T) {
 // The worker serves only the ops endpoints; /api does not exist there.
 func TestOpsRouter_HealthReadyMetrics(t *testing.T) {
 	reg := metrics.NewRegistry()
-	h := handler.NewOpsRouter(fakeReadiness{}, reg)
+	log := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	h := handler.NewOpsRouter(fakeReadiness{}, reg, log)
 	for _, path := range []string{"/healthz", "/readyz", "/metrics"} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
-		assert.Equal(t, http.StatusOK, rec.Code, path)
+		assert.Equal(t, http.StatusOK, do(t, h, httptest.NewRequest(http.MethodGet, path, nil)).Code, path)
 	}
-	rec := httptest.NewRecorder()
-	handler.NewOpsRouter(fakeReadiness{err: errors.New("db yok")}, reg).
-		ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	down := handler.NewOpsRouter(fakeReadiness{err: errors.New("db yok")}, reg, log)
+	assert.Equal(t, http.StatusServiceUnavailable, do(t, down, httptest.NewRequest(http.MethodGet, "/readyz", nil)).Code)
+	rec := do(t, h, httptest.NewRequest(http.MethodGet, "/api/config", nil))
 	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Equal(t, "not_found", decodeError(t, rec).Error.Code)
+}
+
+// Govde siniri (1 MB) Fiber'de tutulur; asan istek tek hata formatinda 413'tur.
+// Sunucu Content-Length'e bakip govdeyi okumadan cevap verir ve baglantiyi
+// kapatir; govde gonderilmeden cevap okunur.
+func TestBodyTooLarge_Is413(t *testing.T) {
+	h, _ := newRouter(t, fakeReadiness{})
+	conn, err := net.Dial("tcp", strings.TrimPrefix(startServer(t, h), "http://"))
+	require.NoError(t, err)
+	defer conn.Close()
+	_, err = fmt.Fprintf(conn, "POST /api/auth/login HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n", 2<<20)
+	require.NoError(t, err)
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err)
+	defer res.Body.Close()
+	var body errorBody
+	require.NoError(t, json.NewDecoder(res.Body).Decode(&body))
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, res.StatusCode)
+	assert.Equal(t, "payload_too_large", body.Error.Code)
+}
+
+// Sunucu zaman asimlari: yavas istek gonderen istemci baglanti tutamaz.
+func TestRouter_HasReadAndIdleTimeouts(t *testing.T) {
+	h, _ := newRouter(t, fakeReadiness{})
+	assert.Positive(t, h.Config().ReadTimeout)
+	assert.Positive(t, h.Config().IdleTimeout)
+	assert.Zero(t, h.Config().WriteTimeout, "SSE akislari uzun surer")
 }

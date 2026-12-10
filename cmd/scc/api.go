@@ -2,12 +2,12 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
-	"net/http"
 	"time"
+
+	"github.com/gofiber/fiber/v3"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
@@ -47,9 +47,9 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		service.NewAudienceService(repository.NewAudienceStore(g), clk, cfg.Location),
 		service.NewSegmentGenerator(llmClient, clk), service.NewContentGenerator(llmClient, clk), clk, log)
 
-	// Shutdown acik canli ozet akislarini kapatir; yoksa kapanis onlari bekler.
+	// Kapanis acik canli ozet akislarini once kapatir; yoksa kapanis onlari bekler.
 	streams := make(chan struct{})
-	srv := newHTTPServer(cfg.HTTPAddr, handler.NewRouter(handler.Deps{
+	app := handler.NewRouter(handler.Deps{
 		Shutdown:     streams,
 		Config:       service.NewConfigService(cfg),
 		Readiness:    service.NewDBReadiness(g, readyTimeout),
@@ -60,11 +60,10 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		CookieSecure: cfg.Session.CookieSecure,
 		Campaigns:    campaigns,
 		Stats:        service.NewStatsService(campaignStore, repository.NewStatsStore(g), clk, cfg.Delivery.RatePerSec),
-	}))
-	srv.RegisterOnShutdown(func() { close(streams) })
+	})
+	app.Hooks().OnPreShutdown(func() error { close(streams); return nil })
 
-	errCh := make(chan error, 1)
-	go func() { errCh <- srv.Serve(ln) }()
+	errCh := serve(app, ln)
 	// Config LogValue ile yazilir: API key degeri hicbir zaman loga dusmez.
 	log.Info("api basladi", "addr", ln.Addr().String(), "llm_mode", cfg.LLM.Mode, "config", cfg)
 
@@ -74,28 +73,24 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	case <-ctx.Done():
 	}
 	log.Info("api kapaniyor")
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return err
-	}
-	if err := <-errCh; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return shutdown(app, errCh)
 }
 
-// newHTTPServer, sunucunun zaman asimlarini tek yerde toplar.
-//   - ReadHeaderTimeout: basligi yavas gonderen istemci baglanti tutamaz.
-//   - IdleTimeout: bos keep-alive baglantilari kapanir.
-//   - ReadTimeout ve WriteTimeout bilerek yok: SSE cevaplari uzun surer ve
-//     Go'da ReadTimeout dolunca istegin context'i iptal olabilir. Yavas govde
-//     gonderen istemciye karsi nginx istegi tamponlar.
-func newHTTPServer(addr string, h http.Handler) *http.Server {
-	return &http.Server{
-		Addr:              addr,
-		Handler:           h,
-		ReadHeaderTimeout: 5 * time.Second,
-		IdleTimeout:       120 * time.Second,
+// serve app'i ln'de arka planda calistirir; donen kanal sunucu durunca
+// Listener'in sonucunu tasir.
+func serve(app *fiber.App, ln net.Listener) <-chan error {
+	errCh := make(chan error, 1)
+	go func() { errCh <- app.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true}) }()
+	return errCh
+}
+
+// shutdown suren isteklerin bitmesi icin en fazla shutdownTimeout bekler ve
+// sunucunun cikis hatasini doner.
+func shutdown(app *fiber.App, errCh <-chan error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := app.ShutdownWithContext(ctx); err != nil {
+		return err
 	}
+	return <-errCh
 }

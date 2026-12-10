@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,7 +29,7 @@ var handlerT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 // newAuthRouter, gercek AuthService ve Postgres ile kurulmus router doner.
 // Kullanicilar: ayse@demo, zeynep@demo; sifre demo1234. Rol yok (D79).
-func newAuthRouter(t *testing.T, perMin int) http.Handler {
+func newAuthRouter(t *testing.T, perMin int) *fiber.App {
 	t.Helper()
 	url, gdb := dbtest.New(t)
 	dbtest.Migrate(t, url)
@@ -76,7 +77,7 @@ func sessionCookie(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	return nil
 }
 
-func login(t *testing.T, h http.Handler, email string) *http.Cookie {
+func login(t *testing.T, h *fiber.App, email string) *http.Cookie {
 	t.Helper()
 	rec := do(t, h, loginReq(`{"email":"`+email+`","password":"demo1234"}`, ""))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -191,8 +192,11 @@ func TestLogout_ThenMeIs401(t *testing.T) {
 	rec := do(t, h, req)
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 	cleared := sessionCookie(t, rec)
-	assert.Equal(t, -1, cleared.MaxAge)
+	// Fiber (fasthttp) sifir/negatif Max-Age yazmaz; cookie gecmis Expires ile silinir.
+	assert.Empty(t, cleared.Value)
+	assert.True(t, cleared.Expires.Before(handlerT0), "Expires gecmiste olmali: %s", cleared.Expires)
 	assert.Equal(t, "/api", cleared.Path)
+	assert.True(t, cleared.HttpOnly)
 
 	assert.Equal(t, http.StatusUnauthorized, do(t, h, meReq(c)).Code)
 }
@@ -204,19 +208,20 @@ func TestLogout_WithoutSessionIs401(t *testing.T) {
 }
 
 func TestClientIP_PrefersForwardedFor(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.RemoteAddr = "172.18.0.5:41234"
-	assert.Equal(t, "172.18.0.5", handler.ClientIP(req))
+	app := fiber.New()
+	app.Get("/x", func(c fiber.Ctx) error { return c.SendString(handler.ClientIP(c)) })
 
-	req.Header.Set("X-Forwarded-For", "203.0.113.7")
-	assert.Equal(t, "203.0.113.7", handler.ClientIP(req))
+	assert.Equal(t, "127.0.0.1", do(t, app, httptest.NewRequest(http.MethodGet, "/x", nil)).Body.String(),
+		"basliksiz istekte baglantinin uzak adresi")
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.Header.Set("X-Forwarded-For", "203.0.113.7, 10.0.0.1")
+	assert.Equal(t, "203.0.113.7", do(t, app, req).Body.String())
 }
 
 func TestWriteServiceError_UnknownErrorIs500AndLogged(t *testing.T) {
 	var logs bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&logs, nil))
-	rec := httptest.NewRecorder()
-	handler.WriteServiceError(rec, log, errors.New("db baglantisi koptu"))
+	rec := serviceError(t, log, errors.New("db baglantisi koptu"))
 
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	body := decodeError(t, rec)

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
+
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
@@ -20,91 +22,90 @@ const sessionCookieName = "scc_session"
 
 const userKey ctxKey = 1
 
+// cookieExpired cookie'yi silmek icin gecmis bir tarihtir: Fiber negatif
+// MaxAge yazmaz, silme Expires ile yapilir.
+var cookieExpired = time.Unix(0, 0).UTC()
+
 type userResponse struct {
 	User domain.User `json:"user"`
 }
 
-func setSessionCookie(w http.ResponseWriter, value string, maxAge int, secure bool) {
-	http.SetCookie(w, &http.Cookie{
+// setSessionCookie oturum cookie'sini yazar; maxAge <= 0 cookie'yi siler.
+func setSessionCookie(c fiber.Ctx, value string, maxAge int, secure bool) {
+	ck := &fiber.Cookie{
 		Name:     sessionCookieName,
 		Value:    value,
 		Path:     "/api",
 		MaxAge:   maxAge,
-		HttpOnly: true,
+		HTTPOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteStrictMode,
-	})
+		SameSite: fiber.CookieSameSiteStrictMode,
+	}
+	if maxAge <= 0 {
+		ck.MaxAge, ck.Expires = 0, cookieExpired
+	}
+	c.Cookie(ck)
 }
 
 // login: POST /api/auth/login. Token yalnizca cookie'de doner, govdede degil.
-func login(a *service.AuthService, ttl time.Duration, secure bool, log *slog.Logger) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+func login(a *service.AuthService, ttl time.Duration, secure bool, log *slog.Logger) fiber.Handler {
+	return func(c fiber.Ctx) error {
 		var in struct {
 			Email    string `json:"email"`
 			Password string `json:"password"`
 		}
-		if !decodeJSON(w, r, &in) {
-			return
+		if !decodeJSON(c, &in) {
+			return nil
 		}
-		u, token, err := a.Login(r.Context(), in.Email, in.Password, clientIP(r))
+		u, token, err := a.Login(c.Context(), in.Email, in.Password, clientIP(c))
 		if err != nil {
-			writeServiceError(w, log, err)
-			return
+			return writeServiceError(c, log, err)
 		}
-		setSessionCookie(w, token, int(ttl.Seconds()), secure)
-		WriteJSON(w, http.StatusOK, userResponse{User: u})
+		setSessionCookie(c, token, int(ttl.Seconds()), secure)
+		return WriteJSON(c, http.StatusOK, userResponse{User: u})
 	}
 }
 
 // logout: POST /api/auth/logout (girisli). Oturum silinir, cookie temizlenir.
-func logout(a *service.AuthService, secure bool, log *slog.Logger) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookieName)
-		if err == nil {
-			if err := a.Logout(r.Context(), c.Value); err != nil {
-				writeServiceError(w, log, err)
-				return
+func logout(a *service.AuthService, secure bool, log *slog.Logger) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if token := c.Cookies(sessionCookieName); token != "" {
+			if err := a.Logout(c.Context(), token); err != nil {
+				return writeServiceError(c, log, err)
 			}
 		}
-		setSessionCookie(w, "", -1, secure)
-		w.WriteHeader(http.StatusNoContent)
+		setSessionCookie(c, "", -1, secure)
+		return c.SendStatus(http.StatusNoContent)
 	}
 }
 
 // me: GET /api/me (girisli).
-func me(w http.ResponseWriter, r *http.Request) {
-	u, _ := UserFrom(r.Context())
-	WriteJSON(w, http.StatusOK, userResponse{User: u})
+func me(c fiber.Ctx) error {
+	return WriteJSON(c, http.StatusOK, userResponse{User: userFrom(c)})
 }
 
 // RequireAuth, gecerli oturumu olmayan istegi 401 ile durdurur ve kullaniciyi
-// context'e koyar. Korunan uclar bu middleware'in grubuna eklenir.
-func RequireAuth(a *service.AuthService, log *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			token := ""
-			if c, err := r.Cookie(sessionCookieName); err == nil {
-				token = c.Value
-			}
-			u, err := a.Authenticate(r.Context(), token)
-			if err != nil {
-				writeServiceError(w, log, err)
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
-		})
+// istegin Locals'ina koyar. Korunan uclar bu middleware'i tasir.
+func RequireAuth(a *service.AuthService, log *slog.Logger) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		u, err := a.Authenticate(c.Context(), c.Cookies(sessionCookieName))
+		if err != nil {
+			return writeServiceError(c, log, err)
+		}
+		c.Locals(userKey, u)
+		return c.Next()
 	}
 }
 
-// UserFrom, RequireAuth'un context'e koydugu kullaniciyi doner.
-func UserFrom(ctx context.Context) (domain.User, bool) {
-	u, ok := ctx.Value(userKey).(domain.User)
-	return u, ok
+// userFrom, RequireAuth'un koydugu kullaniciyi doner; yoksa sifir deger.
+func userFrom(c fiber.Ctx) domain.User {
+	u, _ := c.Locals(userKey).(domain.User)
+	return u
 }
 
 // writeServiceError, service hatalarini tek yerde HTTP cevabina esler.
 // Taninmayan hata 500 olur; ayrintisi istemciye gitmez, loga yazilir.
-func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
+func writeServiceError(c fiber.Ctx, log *slog.Logger, err error) error {
 	var verr *service.ValidationError
 	var tooMany *service.TooManyAttemptsError
 	var blocked *service.SubmitBlockedError
@@ -117,52 +118,53 @@ func writeServiceError(w http.ResponseWriter, log *slog.Logger, err error) {
 	case errors.Is(err, context.Canceled):
 		// Istemci gitti; yazilacak kimse yok.
 		log.Info("istek istemci tarafindan iptal edildi")
+		return nil
 	case errors.Is(err, service.ErrForbidden):
-		WriteError(w, http.StatusForbidden, "forbidden", "Bu islem icin yetkiniz yok", nil)
+		return WriteError(c, http.StatusForbidden, "forbidden", "Bu islem icin yetkiniz yok", nil)
 	case errors.Is(err, service.ErrNotFound):
-		WriteError(w, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
+		return WriteError(c, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
 	case errors.Is(err, service.ErrVersionConflict):
-		WriteError(w, http.StatusConflict, "version_conflict", "Kampanya baska bir yerde degisti; sayfayi yenileyin", nil)
+		return WriteError(c, http.StatusConflict, "version_conflict", "Kampanya baska bir yerde degisti; sayfayi yenileyin", nil)
 	case errors.Is(err, service.ErrInvalidState):
-		WriteError(w, http.StatusConflict, "invalid_state", "Kampanyanin durumu bu isleme uygun degil", nil)
+		return WriteError(c, http.StatusConflict, "invalid_state", "Kampanyanin durumu bu isleme uygun degil", nil)
 	case errors.As(err, &blocked):
-		WriteError(w, http.StatusUnprocessableEntity, "submit_blocked", "Kampanya onaya gonderilemez", blocked.Reasons)
+		return WriteError(c, http.StatusUnprocessableEntity, "submit_blocked", "Kampanya onaya gonderilemez", blocked.Reasons)
 	case errors.As(err, &segInvalid):
-		WriteError(w, http.StatusUnprocessableEntity, "segment_invalid", "Brief'ten gecerli bir segment cikarilamadi", segmentFields(segInvalid.Errors))
+		return WriteError(c, http.StatusUnprocessableEntity, "segment_invalid", "Brief'ten gecerli bir segment cikarilamadi", segmentFields(segInvalid.Errors))
 	case errors.As(err, &ruleInvalid):
-		WriteError(w, http.StatusUnprocessableEntity, "rule_invalid", "Kural gecersiz", segmentFields(ruleInvalid.Errors))
+		return WriteError(c, http.StatusUnprocessableEntity, "rule_invalid", "Kural gecersiz", segmentFields(ruleInvalid.Errors))
 	case errors.As(err, &sugInvalid):
-		WriteError(w, http.StatusUnprocessableEntity, "suggestion_invalid", "Oneri segmente eklenemez", segmentFields(sugInvalid.Errors))
+		return WriteError(c, http.StatusUnprocessableEntity, "suggestion_invalid", "Oneri segmente eklenemez", segmentFields(sugInvalid.Errors))
 	case errors.As(err, &renderLimit):
-		WriteError(w, http.StatusUnprocessableEntity, "render_too_long", "Bir alicinin mesaji karakter sinirini asiyor",
+		return WriteError(c, http.StatusUnprocessableEntity, "render_too_long", "Bir alicinin mesaji karakter sinirini asiyor",
 			map[string]string{renderLimit.Field: fmt.Sprintf("%d/%d", renderLimit.Length, renderLimit.Limit)})
 	case errors.As(err, &audEmpty):
-		WriteError(w, http.StatusUnprocessableEntity, "audience_empty", "Secili bir kanalda izinli alici kalmadi",
+		return WriteError(c, http.StatusUnprocessableEntity, "audience_empty", "Secili bir kanalda izinli alici kalmadi",
 			map[string]string{"audience." + audEmpty.Channel: "empty"})
 	case errors.Is(err, service.ErrMockUnsupportedBrief):
-		WriteError(w, http.StatusUnprocessableEntity, "mock_unsupported_brief", "Mock modu brief'te katalogdaki kriterlerden hicbirini bulamadi", nil)
+		return WriteError(c, http.StatusUnprocessableEntity, "mock_unsupported_brief", "Mock modu brief'te katalogdaki kriterlerden hicbirini bulamadi", nil)
 	case errors.Is(err, service.ErrLLMRefused):
-		WriteError(w, http.StatusUnprocessableEntity, "llm_refused", "Model bu istegi yanitlamadi", nil)
+		return WriteError(c, http.StatusUnprocessableEntity, "llm_refused", "Model bu istegi yanitlamadi", nil)
 	case errors.Is(err, service.ErrLLMTruncated):
-		WriteError(w, http.StatusBadGateway, "llm_truncated", "Model cevabi tamamlayamadi", nil)
+		return WriteError(c, http.StatusBadGateway, "llm_truncated", "Model cevabi tamamlayamadi", nil)
 	case errors.Is(err, service.ErrLLMUnavailable):
 		log.Warn("llm ulasilamadi", "error", err)
-		WriteError(w, http.StatusBadGateway, "llm_unavailable", "Modele su an ulasilamiyor", nil)
+		return WriteError(c, http.StatusBadGateway, "llm_unavailable", "Modele su an ulasilamiyor", nil)
 	case errors.Is(err, service.ErrLLMTimeout):
-		WriteError(w, http.StatusGatewayTimeout, "llm_timeout", "Model zamaninda cevap vermedi", nil)
+		return WriteError(c, http.StatusGatewayTimeout, "llm_timeout", "Model zamaninda cevap vermedi", nil)
 	case errors.As(err, &verr):
-		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", verr.Fields)
+		return WriteError(c, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", verr.Fields)
 	case errors.As(err, &tooMany):
 		secs := int(math.Ceil(tooMany.RetryAfter.Seconds()))
-		w.Header().Set("Retry-After", strconv.Itoa(max(secs, 1)))
-		WriteError(w, http.StatusTooManyRequests, "too_many_attempts", "Cok fazla deneme; biraz sonra tekrar deneyin", nil)
+		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(max(secs, 1)))
+		return WriteError(c, http.StatusTooManyRequests, "too_many_attempts", "Cok fazla deneme; biraz sonra tekrar deneyin", nil)
 	case errors.Is(err, service.ErrInvalidCredentials):
-		WriteError(w, http.StatusUnauthorized, "invalid_credentials", "E-posta veya sifre hatali", nil)
+		return WriteError(c, http.StatusUnauthorized, "invalid_credentials", "E-posta veya sifre hatali", nil)
 	case errors.Is(err, service.ErrUnauthenticated):
-		WriteError(w, http.StatusUnauthorized, "unauthenticated", "Giris yapmaniz gerekiyor", nil)
+		return WriteError(c, http.StatusUnauthorized, "unauthenticated", "Giris yapmaniz gerekiyor", nil)
 	default:
 		log.Error("beklenmeyen service hatasi", "error", err)
-		WriteError(w, http.StatusInternalServerError, "internal", "Beklenmeyen bir hata olustu", nil)
+		return WriteError(c, http.StatusInternalServerError, "internal", "Beklenmeyen bir hata olustu", nil)
 	}
 }
 

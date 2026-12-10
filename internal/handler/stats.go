@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
+
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 )
 
@@ -13,64 +15,61 @@ import (
 const defaultStatsInterval = time.Second
 
 // stats kampanyanin dashboard ozetini yazar (bolum 8).
-func (a campaignAPI) stats(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) stats(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	st, err := a.statsSvc.Get(r.Context(), id)
+	st, err := a.statsSvc.Get(c.Context(), id)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	WriteJSON(w, http.StatusOK, st)
+	return WriteJSON(c, http.StatusOK, st)
 }
 
 // statsStream ozeti SSE ile yayinlar: ilk olay tam ozettir (D24), sonra her
 // aralikta yenisi gelir. Sayilar artik degismeyecekse DB sorgulanmaz; akis
 // istemci gidene kadar yalnizca heartbeat ile acik kalir.
-func (a campaignAPI) statsStream(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) statsStream(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	ctx := r.Context()
-	st, err := a.statsSvc.Get(ctx, id)
+	st, err := a.statsSvc.Get(c.Context(), id)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	sse := newSSE(w)
-	stop := sse.heartbeat(ctx, a.heartbeat)
-	defer stop()
 	every := a.statsEvery
 	if every <= 0 {
 		every = defaultStatsInterval
 	}
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		if sse.send("stats", st) != nil {
-			return
-		}
-		if settled(st) {
-			t.Stop()
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-a.shutdown:
-			return
-		case <-t.C:
-		}
-		if st, err = a.statsSvc.Get(ctx, id); err != nil {
-			if !errors.Is(err, context.Canceled) {
-				// Akis kapanir; EventSource yeniden baglanir.
-				a.log.Error("canli ozet okunamadi", "campaign_id", id, "err", err)
+	return streamSSE(c, a.log, a.heartbeat, func(ctx context.Context, sse *sseWriter) {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			if sse.send("stats", st) != nil {
+				return
 			}
-			return
+			if settled(st) {
+				t.Stop()
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-a.shutdown:
+				return
+			case <-t.C:
+			}
+			var err error
+			if st, err = a.statsSvc.Get(ctx, id); err != nil {
+				if !errors.Is(err, context.Canceled) {
+					// Akis kapanir; EventSource yeniden baglanir.
+					a.log.Error("canli ozet okunamadi", "campaign_id", id, "err", err)
+				}
+				return
+			}
 		}
-	}
+	})
 }
 
 // settled ozetin artik degismeyecegini soyler: gonderim bitti (ya da hic baslamayacak) ve durdurulmus

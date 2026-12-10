@@ -5,13 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
 
-	"github.com/go-chi/chi/v5"
+	"github.com/gofiber/fiber/v3"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
@@ -29,39 +28,47 @@ type campaignAPI struct {
 	heartbeat time.Duration
 }
 
-func (a campaignAPI) routes(r chi.Router) {
+func (a campaignAPI) routes(r fiber.Router) {
 	r.Get("/", a.list)
 	r.Post("/", a.create)
-	r.Route("/{id}", func(r chi.Router) {
-		r.Get("/", a.get)
-		r.Patch("/", a.edit)
-		r.Get("/events", a.events)
-		r.Post("/segment", a.versioned(a.svc.GenerateSegment))
-		r.Post("/segment/suggestions/{index}/accept", a.acceptSuggestion)
-		r.Put("/segment", a.editSegment)
-		r.Post("/unmapped/{index}/dismiss", a.dismissUnmapped)
-		r.Post("/content", a.content)
-		r.Post("/content/confirm", a.versioned(a.svc.ConfirmContent))
-		r.Post("/submit", a.versioned(a.svc.Submit))
-		r.Post("/approve", a.approve)
-		r.Post("/reject", a.reject)
-		r.Post("/start", a.start)
-		r.Post("/stop", a.stop)
-		r.Post("/pause", a.pause)
-		r.Post("/resume", a.resume)
-		r.Get("/stats", a.stats)
-		r.Get("/stats/stream", a.statsStream)
-	})
+	r.Get("/:id", a.get)
+	r.Patch("/:id", a.edit)
+	r.Get("/:id/events", a.events)
+	r.Post("/:id/segment", a.versioned(a.svc.GenerateSegment))
+	r.Post("/:id/segment/suggestions/:index/accept", a.acceptSuggestion)
+	r.Put("/:id/segment", a.editSegment)
+	r.Post("/:id/unmapped/:index/dismiss", a.dismissUnmapped)
+	r.Post("/:id/content", a.content)
+	r.Post("/:id/content/confirm", a.versioned(a.svc.ConfirmContent))
+	r.Post("/:id/submit", a.versioned(a.svc.Submit))
+	r.Post("/:id/approve", a.approve)
+	r.Post("/:id/reject", a.reject)
+	r.Post("/:id/start", a.start)
+	r.Post("/:id/stop", a.stop)
+	r.Post("/:id/pause", a.pause)
+	r.Post("/:id/resume", a.resume)
+	r.Get("/:id/stats", a.stats)
+	r.Get("/:id/stats/stream", a.statsStream)
 }
 
-// pathID {name} parametresini pozitif bir sayi olarak okur; okuyamazsa 404 yazar.
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
+// pathID :name parametresini pozitif bir sayi olarak okur; okuyamazsa 404 yazar.
+func pathID(c fiber.Ctx, name string) (int64, bool) {
+	id, err := strconv.ParseInt(c.Params(name), 10, 64)
 	if err != nil || id <= 0 {
-		WriteError(w, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
+		_ = WriteError(c, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
 		return 0, false
 	}
 	return id, true
+}
+
+// pathIndex :index parametresini sayi olarak okur; okuyamazsa 404 yazar.
+func pathIndex(c fiber.Ctx) (int, bool) {
+	index, err := strconv.Atoi(c.Params("index"))
+	if err != nil {
+		_ = WriteError(c, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
+		return 0, false
+	}
+	return index, true
 }
 
 type versionBody struct {
@@ -69,12 +76,12 @@ type versionBody struct {
 }
 
 // readVersion zorunlu version alanini okur.
-func readVersion(w http.ResponseWriter, r *http.Request, dst *versionBody) bool {
-	if !decodeJSON(w, r, dst) {
+func readVersion(c fiber.Ctx, dst *versionBody) bool {
+	if !decodeJSON(c, dst) {
 		return false
 	}
 	if dst.Version == nil {
-		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
+		_ = WriteError(c, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
 			map[string]string{"version": "zorunlu"})
 		return false
 	}
@@ -82,66 +89,62 @@ func readVersion(w http.ResponseWriter, r *http.Request, dst *versionBody) bool 
 }
 
 // respond kampanyanin guncel detayini (placeholder_max dahil) yazar.
-func (a campaignAPI) respond(w http.ResponseWriter, r *http.Request, status int, id int64) {
-	v, err := a.svc.Get(r.Context(), id)
+func (a campaignAPI) respond(c fiber.Ctx, status int, id int64) error {
+	v, err := a.svc.Get(c.Context(), id)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	WriteJSON(w, status, map[string]any{"campaign": v})
+	return WriteJSON(c, status, map[string]any{"campaign": v})
 }
 
-func (a campaignAPI) list(w http.ResponseWriter, r *http.Request) {
-	cs, err := a.svc.List(r.Context(), r.URL.Query().Get("status"))
+func (a campaignAPI) list(c fiber.Ctx) error {
+	cs, err := a.svc.List(c.Context(), c.Query("status"))
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"campaigns": cs})
+	return WriteJSON(c, http.StatusOK, map[string]any{"campaigns": cs})
 }
 
-func (a campaignAPI) create(w http.ResponseWriter, r *http.Request) {
+func (a campaignAPI) create(c fiber.Ctx) error {
 	var in struct {
 		Channels []string `json:"channels"`
 		Brief    string   `json:"brief"`
 	}
-	if !decodeJSON(w, r, &in) {
-		return
+	if !decodeJSON(c, &in) {
+		return nil
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.Create(r.Context(), u, service.CreateInput{Channels: in.Channels, Brief: in.Brief})
+	u := userFrom(c)
+	cp, err := a.svc.Create(c.Context(), u, service.CreateInput{Channels: in.Channels, Brief: in.Brief})
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusCreated, c.ID)
+	return a.respond(c, http.StatusCreated, cp.ID)
 }
 
-func (a campaignAPI) get(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) get(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	a.respond(w, r, http.StatusOK, id)
+	return a.respond(c, http.StatusOK, id)
 }
 
-func (a campaignAPI) events(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) events(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	evs, err := a.svc.Events(r.Context(), id)
+	evs, err := a.svc.Events(c.Context(), id)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"events": evs})
+	return WriteJSON(c, http.StatusOK, map[string]any{"events": evs})
 }
 
-func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) edit(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
 	var in struct {
 		Version  *int      `json:"version"`
@@ -157,13 +160,12 @@ func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
 			EmailBody    *string `json:"email_body"`
 		} `json:"contents"`
 	}
-	if !decodeJSON(w, r, &in) {
-		return
+	if !decodeJSON(c, &in) {
+		return nil
 	}
 	if in.Version == nil {
-		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
+		return WriteError(c, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
 			map[string]string{"version": "zorunlu"})
-		return
 	}
 	ei := service.EditInput{Version: *in.Version, Name: in.Name, Brief: in.Brief, ABTest: in.ABTest}
 	for _, ce := range in.Contents {
@@ -175,71 +177,67 @@ func (a campaignAPI) edit(w http.ResponseWriter, r *http.Request) {
 			ei.Channels = []string{}
 		}
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.Edit(r.Context(), u, id, ei)
+	u := userFrom(c)
+	cp, err := a.svc.Edit(c.Context(), u, id, ei)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
 // versioned {"version":n} govdeli bir kampanya islemini uca cevirir.
-func (a campaignAPI) versioned(op func(context.Context, domain.User, int64, int) (domain.Campaign, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := pathID(w, r, "id")
+func (a campaignAPI) versioned(op func(context.Context, domain.User, int64, int) (domain.Campaign, error)) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		id, ok := pathID(c, "id")
 		if !ok {
-			return
+			return nil
 		}
 		var in versionBody
-		if !readVersion(w, r, &in) {
-			return
+		if !readVersion(c, &in) {
+			return nil
 		}
-		u, _ := UserFrom(r.Context())
-		c, err := op(r.Context(), u, id, *in.Version)
+		u := userFrom(c)
+		cp, err := op(c.Context(), u, id, *in.Version)
 		if err != nil {
-			writeServiceError(w, a.log, err)
-			return
+			return writeServiceError(c, a.log, err)
 		}
-		a.respond(w, r, http.StatusOK, c.ID)
+		return a.respond(c, http.StatusOK, cp.ID)
 	}
 }
 
-func (a campaignAPI) acceptSuggestion(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) acceptSuggestion(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	index, err := strconv.Atoi(chi.URLParam(r, "index"))
-	if err != nil {
-		WriteError(w, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
-		return
+	index, ok := pathIndex(c)
+	if !ok {
+		return nil
 	}
 	var in versionBody
-	if !readVersion(w, r, &in) {
-		return
+	if !readVersion(c, &in) {
+		return nil
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.AcceptSuggestion(r.Context(), u, id, index, *in.Version)
+	u := userFrom(c)
+	cp, err := a.svc.AcceptSuggestion(c.Context(), u, id, index, *in.Version)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
 // editSegment kurali elle yazar (D72). Dogrulama service'te (segment.Parse).
-func (a campaignAPI) editSegment(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) editSegment(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
 	var in struct {
 		Version *int            `json:"version"`
 		Segment json.RawMessage `json:"segment"`
 	}
-	if !decodeJSON(w, r, &in) {
-		return
+	if !decodeJSON(c, &in) {
+		return nil
 	}
 	fields := map[string]string{}
 	if in.Version == nil {
@@ -249,120 +247,113 @@ func (a campaignAPI) editSegment(w http.ResponseWriter, r *http.Request) {
 		fields["segment"] = "zorunlu"
 	}
 	if len(fields) > 0 {
-		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", fields)
-		return
+		return WriteError(c, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", fields)
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.EditSegment(r.Context(), u, id, *in.Version, in.Segment)
+	u := userFrom(c)
+	cp, err := a.svc.EditSegment(c.Context(), u, id, *in.Version, in.Segment)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
 // dismissUnmapped anlasilmayan bir ifadeyi kapatir (D72).
-func (a campaignAPI) dismissUnmapped(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) dismissUnmapped(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	index, err := strconv.Atoi(chi.URLParam(r, "index"))
-	if err != nil {
-		WriteError(w, http.StatusNotFound, "not_found", "Boyle bir kayit yok", nil)
-		return
+	index, ok := pathIndex(c)
+	if !ok {
+		return nil
 	}
 	var in versionBody
-	if !readVersion(w, r, &in) {
-		return
+	if !readVersion(c, &in) {
+		return nil
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.DismissUnmapped(r.Context(), u, id, index, *in.Version)
+	u := userFrom(c)
+	cp, err := a.svc.DismissUnmapped(c.Context(), u, id, index, *in.Version)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
-func (a campaignAPI) approve(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) approve(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
 	var in versionBody
-	if !readVersion(w, r, &in) {
-		return
+	if !readVersion(c, &in) {
+		return nil
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.Approve(r.Context(), u, id, *in.Version)
+	u := userFrom(c)
+	cp, err := a.svc.Approve(c.Context(), u, id, *in.Version)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
-func (a campaignAPI) reject(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) reject(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
 	var in struct {
 		Version *int   `json:"version"`
 		Reason  string `json:"reason"`
 	}
-	if !decodeJSON(w, r, &in) {
-		return
+	if !decodeJSON(c, &in) {
+		return nil
 	}
 	if in.Version == nil {
-		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
+		return WriteError(c, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var",
 			map[string]string{"version": "zorunlu"})
-		return
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := a.svc.Reject(r.Context(), u, id, *in.Version, in.Reason)
+	u := userFrom(c)
+	cp, err := a.svc.Reject(c.Context(), u, id, *in.Version, in.Reason)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
-// content: POST /campaigns/{id}/content. On kosul hatalari JSON hata olarak
+// content: POST /campaigns/:id/content. On kosul hatalari JSON hata olarak
 // doner; akis acildiktan sonra her sey SSE olayidir (bolum 9.2).
-func (a campaignAPI) content(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) content(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
 	var in versionBody
-	if !readVersion(w, r, &in) {
-		return
+	if !readVersion(c, &in) {
+		return nil
 	}
-	u, _ := UserFrom(r.Context())
-	job, err := a.svc.PrepareContent(r.Context(), u, id, *in.Version)
+	u := userFrom(c)
+	job, err := a.svc.PrepareContent(c.Context(), u, id, *in.Version)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
 
-	sse := newSSE(w)
-	stop := sse.heartbeat(r.Context(), a.heartbeat)
-	defer stop()
-	err = job.Run(r.Context(), func(ev service.ContentEvent) {
-		// Yazma hatasi istemcinin gittigi anlamina gelir; is context iptaliyle durur.
-		_ = sse.send(ev.Type, ssePayload(ev))
+	// Akis handler dondukten sonra yazilir; is kendi context'iyle calisir ve
+	// istemci gidince (yazma hatasi) iptal edilir.
+	return streamSSE(c, a.log, a.heartbeat, func(ctx context.Context, sse *sseWriter) {
+		err := job.Run(ctx, func(ev service.ContentEvent) {
+			// Yazma hatasi istemcinin gittigi anlamina gelir; is context iptaliyle durur.
+			_ = sse.send(ev.Type, ssePayload(ev))
+		})
+		switch {
+		case err == nil:
+		case errors.Is(err, context.Canceled):
+			a.log.Info("icerik akisi istemci tarafindan kesildi", "campaign_id", id)
+		case isLLMError(err) || errors.Is(err, service.ErrVersionConflict):
+			a.log.Warn("icerik uretilemedi", "campaign_id", id, "error", err)
+		default:
+			a.log.Error("icerik akisi hatasi", "campaign_id", id, "error", err)
+		}
 	})
-	switch {
-	case err == nil:
-	case errors.Is(err, context.Canceled):
-		a.log.Info("icerik akisi istemci tarafindan kesildi", "campaign_id", id)
-	case isLLMError(err) || errors.Is(err, service.ErrVersionConflict):
-		a.log.Warn("icerik uretilemedi", "campaign_id", id, "error", err)
-	default:
-		a.log.Error("icerik akisi hatasi", "campaign_id", id, "error", err)
-	}
 }
 
 // ssePayload olay turune gore SSE verisini kurar.
@@ -396,17 +387,15 @@ func isLLMError(err error) bool {
 // start ve stop surume bagli degildir (D55).
 // start gonderimi hemen baslatir; govdede scheduled_at varsa zamanlar (D44).
 // Govde bos ya da {} olabilir; scheduled_at disindaki her alan 422'dir.
-func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) start(c fiber.Ctx) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
 	var body map[string]json.RawMessage
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
-	b, err := io.ReadAll(r.Body)
-	if err != nil || (len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &body) != nil) {
-		WriteError(w, http.StatusBadRequest, "invalid_json", "Istek govdesi gecerli JSON degil", nil)
-		return
+	b := c.Body()
+	if len(bytes.TrimSpace(b)) > 0 && json.Unmarshal(b, &body) != nil {
+		return WriteError(c, http.StatusBadRequest, "invalid_json", "Istek govdesi gecerli JSON degil", nil)
 	}
 	raw, scheduled := body["scheduled_at"]
 	// null, alanin hic gelmemesiyle aynidir: hemen baslatir.
@@ -417,13 +406,13 @@ func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
 		for k := range body {
 			bad[k] = "desteklenmiyor"
 		}
-		WriteError(w, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", bad)
-		return
+		return WriteError(c, http.StatusUnprocessableEntity, "validation_error", "Eksik veya hatali alanlar var", bad)
 	}
-	u, _ := UserFrom(r.Context())
-	var c domain.Campaign
+	u := userFrom(c)
+	var cp domain.Campaign
+	var err error
 	if !scheduled {
-		c, err = a.svc.Start(r.Context(), u, id)
+		cp, err = a.svc.Start(c.Context(), u, id)
 	} else {
 		var s string
 		var at time.Time
@@ -432,42 +421,40 @@ func (a campaignAPI) start(w http.ResponseWriter, r *http.Request) {
 		} else if at, err = time.Parse(time.RFC3339, s); err != nil {
 			err = &service.ValidationError{Fields: map[string]string{"scheduled_at": "RFC 3339 olmali"}}
 		} else {
-			c, err = a.svc.Schedule(r.Context(), u, id, at)
+			cp, err = a.svc.Schedule(c.Context(), u, id, at)
 		}
 	}
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }
 
-func (a campaignAPI) stop(w http.ResponseWriter, r *http.Request) {
-	a.sendTransition(w, r, a.svc.Stop)
+func (a campaignAPI) stop(c fiber.Ctx) error {
+	return a.sendTransition(c, a.svc.Stop)
 }
 
-func (a campaignAPI) pause(w http.ResponseWriter, r *http.Request) {
-	a.sendTransition(w, r, a.svc.Pause)
+func (a campaignAPI) pause(c fiber.Ctx) error {
+	return a.sendTransition(c, a.svc.Pause)
 }
 
-func (a campaignAPI) resume(w http.ResponseWriter, r *http.Request) {
-	a.sendTransition(w, r, a.svc.Resume)
+func (a campaignAPI) resume(c fiber.Ctx) error {
+	return a.sendTransition(c, a.svc.Resume)
 }
 
-func (a campaignAPI) sendTransition(w http.ResponseWriter, r *http.Request,
-	apply func(context.Context, domain.User, int64) (domain.Campaign, error)) {
-	id, ok := pathID(w, r, "id")
+func (a campaignAPI) sendTransition(c fiber.Ctx,
+	apply func(context.Context, domain.User, int64) (domain.Campaign, error)) error {
+	id, ok := pathID(c, "id")
 	if !ok {
-		return
+		return nil
 	}
-	if !emptyBody(w, r) {
-		return
+	if !emptyBody(c) {
+		return nil
 	}
-	u, _ := UserFrom(r.Context())
-	c, err := apply(r.Context(), u, id)
+	u := userFrom(c)
+	cp, err := apply(c.Context(), u, id)
 	if err != nil {
-		writeServiceError(w, a.log, err)
-		return
+		return writeServiceError(c, a.log, err)
 	}
-	a.respond(w, r, http.StatusOK, c.ID)
+	return a.respond(c, http.StatusOK, cp.ID)
 }

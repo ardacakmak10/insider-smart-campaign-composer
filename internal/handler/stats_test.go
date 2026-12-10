@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -61,9 +60,9 @@ func streamApp(t *testing.T, every, heartbeat time.Duration) *app {
 }
 
 // openStream connects to the stats stream of id through a real server.
-func openStream(t *testing.T, ctx context.Context, srv *httptest.Server, c *http.Cookie, id int64) *http.Response {
+func openStream(t *testing.T, ctx context.Context, srv string, c *http.Cookie, id int64) *http.Response {
 	t.Helper()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/api"+path(id, "/stats/stream"), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, srv+"/api"+path(id, "/stats/stream"), nil)
 	require.NoError(t, err)
 	req.AddCookie(c)
 	res, err := http.DefaultClient.Do(req)
@@ -102,9 +101,7 @@ func (a *app) startedVia(t *testing.T) (campaignJSON, *http.Cookie) {
 func TestStatsStream_FirstEventIsFullSummary(t *testing.T) {
 	a := streamApp(t, time.Hour, time.Hour)
 	cj, ayse := a.startedVia(t)
-	srv := httptest.NewServer(a.h)
-	// Cleanup, not defer: the stream body closes first, so Close does not wait on it.
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	res := openStream(t, context.Background(), srv, ayse, cj.ID)
 	require.Equal(t, http.StatusOK, res.StatusCode)
@@ -120,9 +117,7 @@ func TestStatsStream_FirstEventIsFullSummary(t *testing.T) {
 func TestStatsStream_UpdatesWhileSending(t *testing.T) {
 	a := streamApp(t, 20*time.Millisecond, time.Hour)
 	cj, ayse := a.startedVia(t)
-	srv := httptest.NewServer(a.h)
-	// Cleanup, not defer: the stream body closes first, so Close does not wait on it.
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	r := bufio.NewReader(openStream(t, context.Background(), srv, ayse, cj.ID).Body)
 	assert.Equal(t, float64(0), nextEvent(t, r).Data["sent"])
@@ -144,9 +139,7 @@ func TestStatsStream_TerminalSendsOnceThenHeartbeat(t *testing.T) {
 	cj, ayse := a.startedVia(t)
 	err := a.gdb.Exec(`UPDATE campaigns SET status = 'completed' WHERE id = $1`, cj.ID).Error
 	require.NoError(t, err)
-	srv := httptest.NewServer(a.h)
-	// Cleanup, not defer: the stream body closes first, so Close does not wait on it.
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
@@ -161,25 +154,16 @@ func TestStatsStream_TerminalSendsOnceThenHeartbeat(t *testing.T) {
 func TestStatsStream_ClientDisconnectStops(t *testing.T) {
 	a := streamApp(t, 10*time.Millisecond, 10*time.Millisecond)
 	cj, ayse := a.startedVia(t)
-	done := make(chan struct{}, 1)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a.h.ServeHTTP(w, r)
-		if strings.HasSuffix(r.URL.Path, "/stream") {
-			done <- struct{}{}
-		}
-	}))
-	// Cleanup, not defer: the stream body closes first, so Close does not wait on it.
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	res := openStream(t, ctx, srv, ayse, cj.ID)
 	nextEvent(t, bufio.NewReader(res.Body))
+	closed := `"msg":"sse akisi kapandi","path":"/api` + path(cj.ID, "/stats/stream") + `"`
+	require.NotContains(t, a.logs.String(), closed)
 	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("the stream handler did not return after the client left")
-	}
+	require.Eventually(t, func() bool { return strings.Contains(a.logs.String(), closed) }, time.Second, 5*time.Millisecond,
+		"the stream did not end after the client left")
 }
 
 func TestStatsStream_NotFoundIsJSON(t *testing.T) {
@@ -195,8 +179,7 @@ func TestStatsStream_ScheduledKeepsPolling(t *testing.T) {
 	cj := a.approvedVia(t, ayse)
 	rec := a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), map[string]any{"scheduled_at": handlerT0.Add(time.Hour).Format(time.RFC3339)})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	srv := httptest.NewServer(a.h)
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
@@ -212,8 +195,7 @@ func TestStatsStream_PausedKeepsPolling(t *testing.T) {
 	cj := a.approvedVia(t, ayse)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/start"), nil).Code)
 	require.Equal(t, http.StatusOK, a.call(t, ayse, http.MethodPost, path(cj.ID, "/pause"), nil).Code)
-	srv := httptest.NewServer(a.h)
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
@@ -230,8 +212,7 @@ func TestStatsStream_EndsOnShutdown(t *testing.T) {
 	})
 	ayse := login(t, a.h, "ayse@demo")
 	cj := a.approvedVia(t, ayse)
-	srv := httptest.NewServer(a.h)
-	t.Cleanup(srv.Close)
+	srv := startServer(t, a.h)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

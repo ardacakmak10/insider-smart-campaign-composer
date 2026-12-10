@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -37,9 +38,9 @@ import (
 // app is a router with the real services over a seeded database: the four
 // demo accounts (password demo1234) and 300 customers.
 type app struct {
-	h     http.Handler
+	h     *fiber.App
 	store repository.CampaignStore
-	logs  *bytes.Buffer
+	logs  *syncBuffer
 	url   string
 	gdb   *gorm.DB
 }
@@ -61,7 +62,7 @@ func newAppWith(t *testing.T, client llm.Client, mod func(*handler.Deps)) *app {
 	dbtest.AddUsers(t, gdb, "demo1234")
 	cfg, err := config.Load(func(string) string { return "" })
 	require.NoError(t, err)
-	logs := &bytes.Buffer{}
+	logs := &syncBuffer{}
 	log := slog.New(slog.NewJSONHandler(logs, nil))
 	store := repository.NewCampaignStore(gdb)
 	camp := service.NewCampaignService(store,
@@ -245,17 +246,14 @@ func TestErrorMapping(t *testing.T) {
 		{&service.AudienceEmptyError{Channel: "email"}, 422, "audience_empty"},
 	}
 	for _, tc := range cases {
-		rec := httptest.NewRecorder()
-		handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)), tc.err)
+		rec := serviceError(t, slog.New(slog.NewJSONHandler(io.Discard, nil)), tc.err)
 		assert.Equal(t, tc.status, rec.Code, tc.code)
 		assert.Equal(t, tc.code, errorCode(t, rec))
 	}
 
-	rec := httptest.NewRecorder()
-	handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.SubmitBlockedError{Reasons: map[string]string{"content": "stale"}})
+	rec := serviceError(t, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.SubmitBlockedError{Reasons: map[string]string{"content": "stale"}})
 	assert.Contains(t, rec.Body.String(), `"fields":{"content":"stale"}`)
-	rec = httptest.NewRecorder()
-	handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.SegmentInvalidError{Errors: segment.Errors{{Path: "segment", Code: "empty", Message: "m"}}})
+	rec = serviceError(t, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.SegmentInvalidError{Errors: segment.Errors{{Path: "segment", Code: "empty", Message: "m"}}})
 	assert.Contains(t, rec.Body.String(), `"fields":{"segment":"m"}`)
 }
 
@@ -394,10 +392,9 @@ func TestContentSSE_ClientDisconnect(t *testing.T) {
 	c := login(t, a.h, "ayse@demo")
 	cj := a.draftWithSegment(t, c, demoBriefText(t, "normal"), "sms")
 
-	srv := httptest.NewServer(a.h)
-	defer srv.Close()
+	srv := startServer(t, a.h)
 	ctx, cancel := context.WithCancel(context.Background())
-	req, err := http.NewRequestWithContext(ctx, "POST", srv.URL+fmt.Sprintf("/api/campaigns/%d/content", cj.ID),
+	req, err := http.NewRequestWithContext(ctx, "POST", srv+fmt.Sprintf("/api/campaigns/%d/content", cj.ID),
 		strings.NewReader(fmt.Sprintf(`{"version":%d}`, cj.Version)))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
@@ -424,8 +421,7 @@ func TestContentSSE_ClientDisconnect(t *testing.T) {
 var _ = errors.New
 
 func TestApproveHandler_RenderTooLong422(t *testing.T) {
-	rec := httptest.NewRecorder()
-	handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)),
+	rec := serviceError(t, slog.New(slog.NewJSONHandler(io.Discard, nil)),
 		fmt.Errorf("wrapped: %w", &service.RenderLimitError{Field: "sms_body", Length: 168, Limit: 160}))
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	assert.Equal(t, "render_too_long", errorCode(t, rec))
@@ -433,8 +429,7 @@ func TestApproveHandler_RenderTooLong422(t *testing.T) {
 }
 
 func TestApproveHandler_AudienceEmpty422(t *testing.T) {
-	rec := httptest.NewRecorder()
-	handler.WriteServiceError(rec, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.AudienceEmptyError{Channel: "email"})
+	rec := serviceError(t, slog.New(slog.NewJSONHandler(io.Discard, nil)), &service.AudienceEmptyError{Channel: "email"})
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	assert.Equal(t, "audience_empty", errorCode(t, rec))
 	assert.Contains(t, rec.Body.String(), `"fields":{"audience.email":"empty"}`)
