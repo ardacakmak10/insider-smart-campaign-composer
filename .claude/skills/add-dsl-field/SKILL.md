@@ -13,8 +13,8 @@ her adımda önce testi yaz (TDD).
 
 1. **Karar.** Alan neden gerekli, değer aralığı ne? `docs/decisions.md` sonuna (ve `DECISIONS.md` dizinine bir satır) bir sonraki `Dn`
    numarasıyla yaz; tasarım dokümanı §9.4 kataloğu tablosunu güncelle.
-2. **Veri.** Alanın kolonu yoksa yeni bir migration (`migrations/000N_*.up.sql` + `.down.sql`;
-   uygulanmış migration düzenlenmez; adımlar `add-migration` skill'inde). Seed (`internal/seed/customers.go`) alan için gerçekçi
+2. **Veri.** Alanın kolonu yoksa yeni bir migration adımı (`migrations/000N_*.go`, GORM
+   Migrator; adımlar `add-migration` skill'inde). Seed (`internal/seed/customers.go`) alan için gerçekçi
    veri üretsin; yoksa oracle testi bir şey kanıtlamaz.
 3. **Katalog.** `internal/segment/catalog.go`: `Field*` / `Event*` sabiti, `fields` haritası
    (operatörler, değer türü, aralık ya da izinli değerler), `fieldOrder` / `eventOrder`.

@@ -11,10 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 const lease = 30 * time.Second
@@ -362,7 +360,7 @@ func TestQueueStats(t *testing.T) {
 func lockDB(t *testing.T) (string, *pgxpool.Pool) {
 	t.Helper()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	return url, pool
 }
 

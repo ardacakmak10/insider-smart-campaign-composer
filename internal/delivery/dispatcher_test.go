@@ -23,11 +23,9 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/mockprovider"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 const step = 10 * time.Millisecond
@@ -86,7 +84,7 @@ func newWorld(t *testing.T, n int) *world {
 	t.Helper()
 	ctx := context.Background()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	clk := clock.NewFake(t0)
 	w := &world{url: url, pool: pool, clk: clk, campaigns: repository.NewCampaignStore(pool),
 		store: repository.NewDeliveryStore(pool), logs: &syncBuffer{}}

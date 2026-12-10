@@ -10,18 +10,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/seed"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 func TestAudienceService_OnlySelectedChannels(t *testing.T) {
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	clk := clock.NewFake(now)
 	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "test-pass", Customers: 300}.
@@ -73,7 +71,7 @@ func TestAudienceService_OnlySelectedChannels(t *testing.T) {
 
 func TestAudienceService_RejectsZeroSegment(t *testing.T) {
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	svc := service.NewAudienceService(repository.NewAudienceStore(pool), clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)), nil)
 
 	_, err := svc.Count(context.Background(), segment.Valid{}, []string{"sms"})

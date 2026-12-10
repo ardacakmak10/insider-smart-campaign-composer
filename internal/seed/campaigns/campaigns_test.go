@@ -14,13 +14,11 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/domain"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/seed"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/seed/campaigns"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 type env struct {
@@ -36,7 +34,7 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	t.Helper()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	clk := clock.NewFake(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
 	client := fake.Demo(0)
 	store := repository.NewCampaignStore(pool)

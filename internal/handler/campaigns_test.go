@@ -26,14 +26,12 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/llm/fake"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/seed"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/segment"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 // app is a router with the real services over a seeded database: the four
@@ -55,7 +53,7 @@ func newApp(t *testing.T, client llm.Client, heartbeat time.Duration) *app {
 func newAppWith(t *testing.T, client llm.Client, mod func(*handler.Deps)) *app {
 	t.Helper()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	clk := clock.NewFake(handlerT0)
 	_, err := seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234", Customers: 300}.
 		Run(context.Background(), false)

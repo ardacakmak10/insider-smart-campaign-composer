@@ -10,5 +10,5 @@ import (
 
 func TestDeliveryStatuses_MatchMigrationCheck(t *testing.T) {
 	// Durum listesi en son 0009'da (D76) degisti.
-	assert.Equal(t, domain.DeliveryStatuses(), addedCheckList(t, readMigration(t, "0009_unknown_delivery.up.sql"), "status"))
+	assert.Equal(t, domain.DeliveryStatuses(), schemaCheckList(t, "deliveries_status_check"))
 }

@@ -9,9 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 // berlinSessionDB, oturum saat dilimi yaz saati uygulayan bir yerde
@@ -20,7 +18,7 @@ import (
 func berlinSessionDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	url, _ := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	cfg, err := pgxpool.ParseConfig(url)
 	require.NoError(t, err)
 	cfg.ConnConfig.RuntimeParams["timezone"] = "Europe/Berlin"

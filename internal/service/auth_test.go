@@ -12,11 +12,9 @@ import (
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/auth"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 var authT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
@@ -30,7 +28,7 @@ type authEnv struct {
 func newAuthEnv(t *testing.T, perMin int) authEnv {
 	t.Helper()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	h, err := auth.HashPassword("demo1234")
 	require.NoError(t, err)
 	_, err = pool.Exec(context.Background(),

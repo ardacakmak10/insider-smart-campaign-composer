@@ -16,7 +16,6 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 const (
@@ -44,6 +43,12 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	defer pool.Close()
 
 	clk := clock.System{}
+	// Plan 20 gecisi: GORM baglantisi pgx havuzunun yanindadir (Task 6'da tek kalir).
+	g, closeDB, err := openDB(ctx, cfg, clk)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
 	authSvc := service.NewAuthService(repository.NewUserStore(pool), repository.NewSessionStore(pool),
 		clk, cfg.Session.TTL, service.NewLoginLimiter(cfg.Auth.LoginAttemptsPerMin, clk))
 	llmClient := newLLMClient(cfg.LLM)
@@ -57,7 +62,7 @@ func runAPI(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	srv := newHTTPServer(cfg.HTTPAddr, handler.NewRouter(handler.Deps{
 		Shutdown:     streams,
 		Config:       service.NewConfigService(cfg),
-		Readiness:    service.NewDBReadiness(pool, migrations.FS, readyTimeout),
+		Readiness:    service.NewDBReadiness(g, readyTimeout),
 		Metrics:      metrics.NewRegistry(),
 		Logger:       log,
 		Auth:         authSvc,

@@ -14,10 +14,6 @@ import (
 // dbClock, veritabaninin kendi saatini okuyan SQL ifadeleri.
 var dbClock = regexp.MustCompile(`(?i)\bnow\s*\(\s*\)|\bcurrent_(timestamp|date|time)\b|\blocaltime(stamp)?\b|\b(clock|statement|transaction)_timestamp\s*\(`)
 
-// sqlComment: migration'lardaki "--" yorumlari taranmaz. Uygulanmis bir
-// migration duzenlenmez; 0001'in yorumunda kuralin kendisi ("now() yok") yazar.
-var sqlComment = regexp.MustCompile(`--[^\n]*`)
-
 func TestDBClockPattern_CatchesAllClockFunctions(t *testing.T) {
 	for _, sql := range []string{
 		"SELECT now()", "expires_at > NOW ( )", "DEFAULT CURRENT_TIMESTAMP", "current_date - 30",
@@ -41,24 +37,22 @@ func TestSQL_DoesNotUseDatabaseClock(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, segmentFiles)
 	goFiles = append(goFiles, segmentFiles...)
-	sqlFiles, err := filepath.Glob("../../migrations/*.sql")
+	migrationFiles, err := filepath.Glob("../../migrations/*.go")
 	require.NoError(t, err)
-	require.NotEmpty(t, sqlFiles)
+	require.NotEmpty(t, migrationFiles)
+	goFiles = append(goFiles, migrationFiles...)
 
 	checked := 0
-	for _, f := range append(goFiles, sqlFiles...) {
+	for _, f := range goFiles {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
 		b, err := os.ReadFile(f)
 		require.NoError(t, err)
-		if strings.HasSuffix(f, ".sql") {
-			b = sqlComment.ReplaceAll(b, nil)
-		}
 		checked++
 		if m := dbClock.Find(b); m != nil {
 			t.Errorf("%s icinde %q var; zamani parametre olarak gecin (D27)", f, m)
 		}
 	}
-	assert.Greater(t, checked, len(sqlFiles))
+	assert.Greater(t, checked, len(migrationFiles))
 }

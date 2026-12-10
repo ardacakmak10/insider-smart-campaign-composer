@@ -120,3 +120,11 @@ func NewGORM(t *testing.T, url string) *gorm.DB {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	return g
 }
+
+// Migrate, url'deki test veritabanina tum migration adimlarini uygular.
+func Migrate(t *testing.T, url string) {
+	t.Helper()
+	if err := db.MigrateUp(context.Background(), NewGORM(t, url)); err != nil {
+		t.Fatalf("dbtest: migration uygulanamadi: %v", err)
+	}
+}

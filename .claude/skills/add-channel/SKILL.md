@@ -15,12 +15,12 @@ onay al (`TestDependenciesAreApproved`).
 1. **Karar.** Kanalın izni (consent) hangi kolonda, içerik alanları ne, uzunluk sınırları ne,
    hız sınırı ayrı mı? `docs/decisions.md` sonuna (ve `DECISIONS.md` dizinine bir satır) bir sonraki `Dn` ile yaz.
 2. **Şema** (skill: `add-migration`). Bugün kanal adı şu CHECK'lerde sabit:
-   - `deliveries.channel` ve `channel_status.channel` (`0004_deliveries.up.sql`), ayrıca
-     `channel_status`'a kanalın satırı (`INSERT INTO channel_status`).
-   - `campaigns.channels <@ ARRAY[...]` (`0003_campaigns.up.sql`).
-   - `customers.<kanal>_consent` ve adres kolonu (`0002_customers.up.sql`).
-   - `campaign_contents` içerik kolonları (`0006_campaign_contents.up.sql`).
-   Bunlar yeni bir migration'la genişletilir; eski dosyalar düzenlenmez.
+   - `deliveries.channel` ve `channel_status.channel` (`migrations/0004_deliveries.go`), ayrıca
+     `channel_status`'a kanalın satırı (`up0004`'teki `channelStatus0004` satırları).
+   - `campaigns.channels <@ ARRAY[...]` (`migrations/0003_campaigns.go`).
+   - `customers.<kanal>_consent` ve adres kolonu (`migrations/0002_customers.go`).
+   - `campaign_contents` içerik kolonları (`migrations/0006_campaign_contents.go`).
+   Bunlar yeni bir migration adımıyla genişletilir; eski adımlar değiştirilmez.
 3. **Domain.** `internal/domain/audience.go`: `Channel*` sabiti ve `Channels()`.
    `internal/domain/campaign.go`: içerik dolu mu kontrolü. `internal/domain/recipients.go`
    ve `mask.go`: adresin loglarda maskelenmesi (CLAUDE.md "Güvenlik ve gizlilik"); maskelemesi

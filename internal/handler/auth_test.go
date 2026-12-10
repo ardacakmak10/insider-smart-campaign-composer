@@ -19,12 +19,10 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/handler"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/config"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 var handlerT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
@@ -34,7 +32,7 @@ var handlerT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 func newAuthRouter(t *testing.T, perMin int) http.Handler {
 	t.Helper()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	h, err := auth.HashPassword("demo1234")
 	require.NoError(t, err)
 	for _, u := range []struct{ email, name string }{

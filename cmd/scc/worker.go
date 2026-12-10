@@ -20,7 +20,6 @@ import (
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/metrics"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 // completeEvery: bitmis kampanyalarin completed yapilma sikligi.
@@ -45,13 +44,19 @@ func runWorker(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	defer pool.Close()
 
 	clk := clock.System{}
+	// Plan 20 gecisi: GORM baglantisi pgx havuzunun yanindadir (Task 6'da tek kalir).
+	g, closeDB, err := openDB(ctx, cfg, clk)
+	if err != nil {
+		return err
+	}
+	defer closeDB()
 	store := repository.NewDeliveryStore(pool)
 	reg := metrics.NewRegistry()
 	m := delivery.NewMetrics(reg, store, clk)
 	provider := delivery.NewHTTPProvider(cfg.Delivery.ProviderURL, cfg.Delivery.ProviderTimeout, clk)
 
 	srv := newHTTPServer(cfg.HTTPAddr, handler.NewOpsRouter(
-		service.NewDBReadiness(pool, migrations.FS, readyTimeout), reg))
+		service.NewDBReadiness(g, readyTimeout), reg))
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 

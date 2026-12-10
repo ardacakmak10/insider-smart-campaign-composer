@@ -6,6 +6,7 @@ package repocheck
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -54,7 +55,8 @@ var sqlLiteral = regexp.MustCompile(`\b(SELECT|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+
 var sqlAllowed = map[string]string{
 	"internal/repository/":  "repository katmani",
 	"internal/segment/":     "DSL derleyicisi: dogrulanmis DSL'den parametreli SQL uretir (D14)",
-	"internal/platform/db/": "migration altyapisi ve test veritabani",
+	"internal/platform/db/": "migration calistiricisi ve test veritabani",
+	"migrations/":           "migration adimlari (GORM Migrator ile ifade edilemeyen kisit ve veri adimlari)",
 }
 
 func sqlAllowedPath(p string) bool {
@@ -105,7 +107,7 @@ var untestedOK = map[string]string{
 	"cmd/mockprovider":            "yalnizca main; mantik internal/mockprovider'da test edilir",
 	"internal/platform/db/dbtest": "test yardimcisi; onu kullanan tum DB testleri calistirir",
 	"internal/platform/metrics":   "yalnizca Prometheus metrik tanimlari",
-	"migrations":                  "yalnizca embed; internal/platform/db/migrate_test.go test eder",
+	"migrations":                  "adimlar internal/platform/db/migrate_test.go ve schema_test.go'da (golden sema) test edilir",
 }
 
 func TestEveryPackageHasTests(t *testing.T) {
@@ -132,30 +134,34 @@ func TestEveryPackageHasTests(t *testing.T) {
 	}
 }
 
-// --- Uygulanmis migration duzenlenmez (CLAUDE.md "SQL") ---
+// --- Migration adimlari ardisik ve geri alinabilir (CLAUDE.md "SQL") ---
 
-var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.(up|down)\.sql$`)
+var migrationName = regexp.MustCompile(`^(\d{4})_[a-z0-9_]+\.go$`)
 
+// Her adim migrations/000N_ad.go dosyasidir; numaralar 1'den ardisiktir ve
+// dosya hem upN hem downN fonksiyonunu tanimlar (migrations.All bunlari siralar).
 func TestMigrationsArePairedAndSequential(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join(root, "migrations"))
 	require.NoError(t, err)
-	seen := map[int]map[string]bool{}
+	seen := map[int]string{}
 	for _, e := range entries {
-		if filepath.Ext(e.Name()) != ".sql" {
-			continue
-		}
 		m := migrationName.FindStringSubmatch(e.Name())
-		if !assert.NotNil(t, m, "%s: ad 000N_ad.up.sql / .down.sql olmali", e.Name()) {
+		if m == nil {
 			continue
 		}
 		n, _ := strconv.Atoi(m[1])
-		if seen[n] == nil {
-			seen[n] = map[string]bool{}
-		}
-		seen[n][m[2]] = true
+		b, err := os.ReadFile(filepath.Join(root, "migrations", e.Name()))
+		require.NoError(t, err)
+		seen[n] = string(b)
 	}
+	require.NotEmpty(t, seen)
 	for n := 1; n <= len(seen); n++ {
-		assert.True(t, seen[n]["up"] && seen[n]["down"], "migration %04d: hem .up.sql hem .down.sql olmali, numaralar ardisik olmali", n)
+		src, ok := seen[n]
+		if !assert.True(t, ok, "migration %04d yok; numaralar ardisik olmali", n) {
+			continue
+		}
+		assert.Contains(t, src, fmt.Sprintf("func up%04d(", n), "migration %04d: Up adimi yok", n)
+		assert.Contains(t, src, fmt.Sprintf("func down%04d(", n), "migration %04d: Down adimi yok", n)
 	}
 }
 

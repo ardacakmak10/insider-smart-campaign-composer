@@ -3,10 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 )
@@ -17,26 +16,29 @@ type ReadinessChecker interface {
 }
 
 type dbReadiness struct {
-	pool    *pgxpool.Pool
-	src     fs.FS
+	db      *gorm.DB
 	timeout time.Duration
 }
 
 // NewDBReadiness, DB'ye ulasilabildigini ve semanin bu binary ile birebir ayni
 // surumde oldugunu kontrol eder. Kontrol timeout'u asarsa hata doner; boylece
 // /readyz DB asili kaldiginda da cevap verir.
-func NewDBReadiness(pool *pgxpool.Pool, src fs.FS, timeout time.Duration) ReadinessChecker {
-	return &dbReadiness{pool: pool, src: src, timeout: timeout}
+func NewDBReadiness(g *gorm.DB, timeout time.Duration) ReadinessChecker {
+	return &dbReadiness{db: g, timeout: timeout}
 }
 
 func (r *dbReadiness) Ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 
-	if err := r.pool.Ping(ctx); err != nil {
+	sqlDB, err := r.db.DB()
+	if err != nil {
 		return fmt.Errorf("db'ye ulasilamiyor: %w", err)
 	}
-	current, latest, dirty, err := db.MigrationStatus(ctx, r.pool, r.src)
+	if err := sqlDB.PingContext(ctx); err != nil {
+		return fmt.Errorf("db'ye ulasilamiyor: %w", err)
+	}
+	current, latest, dirty, err := db.MigrationStatus(ctx, r.db)
 	if err != nil {
 		return err
 	}

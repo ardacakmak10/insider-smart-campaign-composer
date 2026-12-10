@@ -3,7 +3,6 @@ package domain_test
 import (
 	"os"
 	"regexp"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,49 +44,30 @@ func TestCampaign_ContentFor(t *testing.T) {
 	assert.Len(t, empty.Contents, 1)
 }
 
-// The language and variant CHECK lists of campaign_contents match the domain lists.
+// The language CHECK list of campaign_contents matches the domain list.
 func TestLanguages_MatchMigrationCheck(t *testing.T) {
-	sql := readMigration(t, "0006_campaign_contents.up.sql")
-	assert.Equal(t, domain.Languages(), checkList(t, sql, "language"))
+	assert.Equal(t, domain.Languages(), schemaCheckList(t, "campaign_contents_language_check"))
 }
 
-// checkList returns the quoted values of the IN (...) list that follows column in the migration.
-func checkList(t *testing.T, sql, column string) []string {
+// schemaCheckList, migration'larin kurdugu semanin golden dokumunden (plan 20)
+// adi verilen CHECK kisitinin IN listesini sirasiyla doner.
+func schemaCheckList(t *testing.T, constraint string) []string {
 	t.Helper()
-	m := regexp.MustCompile(`\s` + column + `\s+text NOT NULL[^\n]*CHECK \(` + column + ` IN \(([^)]*)\)\)`).FindStringSubmatch(sql)
-	require.NotNil(t, m, column)
-	var out []string
-	for _, v := range strings.Split(m[1], ",") {
-		out = append(out, strings.Trim(strings.TrimSpace(v), "'"))
-	}
-	return out
-}
-
-// addedCheckList returns the IN (...) list of an ADD CONSTRAINT ... CHECK on column.
-func addedCheckList(t *testing.T, sql, column string) []string {
-	t.Helper()
-	m := regexp.MustCompile(`ADD CONSTRAINT \S+ CHECK \(` + column + ` IN \(([^)]*)\)\)`).FindStringSubmatch(sql)
-	require.NotNil(t, m, column)
-	var out []string
-	for _, v := range strings.Split(m[1], ",") {
-		out = append(out, strings.Trim(strings.TrimSpace(v), "'"))
-	}
-	return out
-}
-
-func readMigration(t *testing.T, name string) string {
-	t.Helper()
-	b, err := os.ReadFile("../../migrations/" + name)
+	b, err := os.ReadFile("../platform/db/testdata/schema.golden")
 	require.NoError(t, err)
-	sql := strings.Join(strings.Fields(string(b)), " ")
-	return strings.ReplaceAll(sql, "( ", "(")
+	line := regexp.MustCompile(`(?m)^constraint \S+ ` + constraint + ` CHECK .*$`).Find(b)
+	require.NotNil(t, line, constraint)
+	var out []string
+	for _, m := range regexp.MustCompile(`'([^']*)'::text`).FindAllSubmatch(line, -1) {
+		out = append(out, string(m[1]))
+	}
+	return out
 }
 
-// The latest CHECK lists (0005 adds paused, D65) match the domain lists.
+// The latest CHECK lists (0005 adds paused, D65; 0008 adds edit events, D72) match the domain lists.
 func TestStatusesAndEvents_MatchMigrationCheck(t *testing.T) {
-	// Durum listesi en son 0005'te, olay listesi en son 0008'de (D72) degisti.
-	assert.Equal(t, domain.Statuses(), addedCheckList(t, readMigration(t, "0005_pause.up.sql"), "status"))
-	assert.Equal(t, domain.EventTypes(), addedCheckList(t, readMigration(t, "0008_segment_edit_events.up.sql"), "type"))
+	assert.Equal(t, domain.Statuses(), schemaCheckList(t, "campaigns_status_check"))
+	assert.Equal(t, domain.EventTypes(), schemaCheckList(t, "campaign_events_type_check"))
 }
 
 func TestRequiredLanguages(t *testing.T) {

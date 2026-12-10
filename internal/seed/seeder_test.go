@@ -11,12 +11,10 @@ import (
 
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/auth"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/clock"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/platform/db/dbtest"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/repository"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/seed"
 	"github.com/ardacakmak10/insider-smart-campaign-composer/internal/service"
-	"github.com/ardacakmak10/insider-smart-campaign-composer/migrations"
 )
 
 var seedT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
@@ -24,7 +22,7 @@ var seedT0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 func newSeeder(t *testing.T) (seed.Seeder, *pgxpool.Pool, *clock.Fake) {
 	t.Helper()
 	url, pool := dbtest.New(t)
-	require.NoError(t, db.MigrateUp(url, migrations.FS))
+	dbtest.Migrate(t, url)
 	clk := clock.NewFake(seedT0)
 	return seed.Seeder{Store: repository.NewSeedStore(pool), Clock: clk, DemoPassword: "demo1234", Customers: 50}, pool, clk
 }

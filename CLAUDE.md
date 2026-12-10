@@ -107,7 +107,7 @@ yazılır (`"\u0130stanbul"`).
 testler:
 
 - `add-dsl-field`: segment DSL'ine alan, operatör, olay ya da mod eklemek.
-- `add-migration`: şema değişikliği (yeni up/down çifti, test, özet satırı).
+- `add-migration`: şema değişikliği (yeni GORM Migrator adımı, test, golden şema).
 - `add-channel`: SMS ve e-postaya yeni bir kanal ya da sağlayıcı eklemek.
 
 ## Hook'lar
