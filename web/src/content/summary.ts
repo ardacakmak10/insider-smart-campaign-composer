@@ -1,6 +1,7 @@
 import type { SummaryRow } from '../composables/useConfirm'
 import { t } from '../i18n'
-import type { Campaign, CampaignView, Channel } from '../stores/campaigns'
+import type { Campaign, CampaignView, Channel, Content } from '../stores/campaigns'
+import { parsePath } from '../stores/composer'
 import { worstCaseLength } from './length'
 import { smsParts } from './sms'
 
@@ -31,14 +32,39 @@ function smsTotal(c: CampaignView): { parts: number; total: number; encoding: st
     }
     return n
   }
+  const partsFor = (lang: string) => {
+    const p = partsOf(lang)
+    return p === 0 && required[0] ? partsOf(required[0]) : p
+  }
+  for (const lang of required) worst = Math.max(worst, partsFor(lang))
+  const byLanguage = Object.entries(c.audience?.channels.sms?.by_language ?? {})
   let total = 0
-  for (const [lang, n] of Object.entries(c.audience?.channels.sms?.by_language ?? {})) {
-    let p = partsOf(lang)
-    if (p === 0 && required[0]) p = partsOf(required[0])
+  for (const [lang, n] of byLanguage) {
+    const p = partsFor(lang)
     worst = Math.max(worst, p)
     total += (n ?? 0) * p
   }
+  // Dil kirilimi olmayan (D66 oncesi) kitlede toplam, uygun alici x en kotu parca.
+  if (byLanguage.length === 0) total = (c.audience?.channels.sms?.eligible ?? 0) * worst
   return { parts: worst, total, encoding }
+}
+
+// withEdits kampanyanin icerigini ekranda gorunen degerlerle (kayitli metin +
+// kaydedilmemis duzenlemeler; Onayla ikisini birlikte gonderir) yeniden kurar.
+// Ozet boylece sunucunun onaylayacagi icerikten hesaplanir (final review, Important 2).
+export function withEdits(c: CampaignView, values: Partial<Record<string, string | null>>, abTest: boolean): CampaignView {
+  const rows = new Map<string, Content>()
+  for (const r of c.contents ?? []) rows.set(`${r.language}.${r.variant}`, { ...r })
+  for (const [path, v] of Object.entries(values)) {
+    const p = parsePath(path)
+    if (!p) continue
+    const [language, field, variant] = p
+    const key = `${language}.${variant}`
+    const row = rows.get(key) ?? { language, variant, sms_body: null, email_subject: null, email_body: null }
+    row[field] = v ?? null
+    rows.set(key, row)
+  }
+  return { ...c, ab_test: abTest, contents: [...rows.values()] }
 }
 
 // approveSummary "Onayla" penceresinin satirlaridir.

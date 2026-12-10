@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import { resolveConfirm } from './composables/useConfirm'
 import { useAuthStore } from './stores/auth'
 import CampaignListView from './views/CampaignListView.vue'
 import CampaignView from './views/CampaignView.vue'
@@ -32,6 +33,10 @@ export function createAppRouter(history: RouterHistory) {
       { path: '/:pathMatch(.*)*', redirect: '/' },
     ],
   })
+
+  // Sayfa degisince acik onay penceresi vazgecilmis sayilir: bir kampanyanin
+  // penceresi baska bir kampanyaya uygulanamaz (D73; final review, Important 3).
+  router.afterEach(() => resolveConfirm(false))
 
   router.beforeEach(async (to) => {
     const auth = useAuthStore()

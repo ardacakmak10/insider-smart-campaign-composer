@@ -20,7 +20,7 @@ import type { CampaignEvent, Channel } from '../stores/campaigns'
 import { type ContentPath, type EditFields, fieldValue, languages, missingContent, parsePath, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
 import { useConfirm } from '../composables/useConfirm'
-import { approveSummary } from '../content/summary'
+import { approveSummary, withEdits } from '../content/summary'
 import { useDashboardStore } from '../stores/dashboard'
 
 const route = useRoute()
@@ -220,11 +220,12 @@ async function generate() {
   void run(flow)
 }
 
-// Onayla once ozet gosteren pencereyle sorar (D73); ozet kayitli icerikten kurulur.
+// Onayla once ozet gosteren pencereyle sorar (D73); ozet ekranda gorunen (gonderilecek)
+// icerikten kurulur.
 async function send() {
   const cur = c.value
   if (!cur) return
-  const ok = await confirm({ title: t('summary.approveTitle'), body: t('summary.approveBody'), confirmLabel: t('confirm.approve'), summary: approveSummary(cur) })
+  const ok = await confirm({ title: t('summary.approveTitle'), body: t('summary.approveBody'), confirmLabel: t('confirm.approve'), summary: approveSummary(withEdits(cur, values.value, ab.value)) })
   if (ok) await run(() => guarded((sent, signal) => composer.send(sent, signal)))
 }
 

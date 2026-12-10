@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { autoConfirm } from '../testing/confirm'
+import { confirmState } from '../composables/useConfirm'
 import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
 import { createAppRouter } from '../router'
@@ -830,4 +831,22 @@ it('asks with a summary before approving and sends nothing when cancelled', asyn
   await flushPromises()
   expect(confirm).toHaveBeenCalledWith(tr.summary.approveBody)
   expect(methodCalls(w)).toEqual([])
+})
+
+// Final review Important 2: onay ozeti gonderilecek icerikten kurulur; alan odaktan
+// cikmadan (kaydedilmeden) uzatilan SMS de sayilir.
+it('builds the approve summary from unsaved edits', async () => {
+  let summary: { label: string; value: string }[] | undefined
+  autoConfirm(vi.fn(() => {
+    summary = confirmState.request?.summary
+    return false
+  }))
+  const w = await setup(ayse, {})
+  const el = w.get('textarea[data-test="field-sms_body"]')
+  ;(el.element as HTMLTextAreaElement).value = '\u015f'.repeat(150)
+  await el.trigger('input')
+  await w.get('[data-test="submit"]').trigger('click')
+  await flushPromises()
+  const parts = summary?.find((r) => r.label === tr.summary.smsEncoding)?.value
+  expect(parts).toBe(tr.summary.smsEncodingValue.replace('{encoding}', 'UCS-2').replace('{parts}', '3'))
 })

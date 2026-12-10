@@ -30,10 +30,13 @@ type Target = { item: number; inner: number | null } | 'new'
 const editing = ref<Target | null>(null)
 const form = ref<Condition | null>(null)
 
+// Taslak yalnizca kayitli kural gercekten degisince sifirlanir: baska bir alanin
+// autosave'i kampanyayi ayni kuralla (yeni nesne) yeniler ve kaydedilmemis chip
+// duzenlemeleri kaybolmamalidir (final review, Important 1).
 watch(
-  () => props.rule,
-  (r) => {
-    draft.value = clone(r?.conditions ?? [])
+  () => JSON.stringify(props.rule?.conditions ?? []),
+  () => {
+    draft.value = clone(props.rule?.conditions ?? [])
     editing.value = null
     form.value = null
   },

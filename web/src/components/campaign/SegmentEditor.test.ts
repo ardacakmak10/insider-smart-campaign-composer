@@ -89,3 +89,25 @@ it('is read-only when readonly', () => {
   expect(w.find('[data-test="save-segment"]').exists()).toBe(false)
   expect(w.find('[data-test="remove-1"]').exists()).toBe(false)
 })
+
+// Final review Important 1: baska bir alanin autosave'i kampanyayi yenileyince
+// (ayni kural, yeni nesne) kaydedilmemis chip duzenlemeleri kaybolmaz.
+it('keeps unsaved chip edits when the same rule arrives as a new object', async () => {
+  const w = editor()
+  await w.get('[data-test="chip-1"]').trigger('click')
+  await w.get('[data-test="form-days"]').setValue('7')
+  await w.get('[data-test="apply-condition"]').trigger('click')
+  await w.setProps({ rule: JSON.parse(JSON.stringify(rule)) })
+  expect(w.find('[data-test="segment-dirty"]').exists()).toBe(true)
+  await w.get('[data-test="save-segment"]').trigger('click')
+  expect((w.emitted('save')?.[0]?.[0] as SegmentRule).conditions[1]).toMatchObject({ within_days: 7 })
+})
+
+it('resets the draft when the saved rule really changes', async () => {
+  const w = editor()
+  await w.get('[data-test="remove-0"]').trigger('click')
+  const changed: SegmentRule = { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 30 }] }
+  await w.setProps({ rule: changed })
+  expect(w.findAll('[data-test="chip-0"]')).toHaveLength(1)
+  expect(w.find('[data-test="segment-dirty"]').exists()).toBe(false)
+})
