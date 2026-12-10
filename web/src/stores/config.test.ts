@@ -51,3 +51,25 @@ it('load reads the demo briefs and defaults to an empty list', async () => {
   await store.load()
   expect(store.demoBriefs).toEqual([])
 })
+
+it('load reads the segment catalog and defaults to null', async () => {
+  const catalog = {
+    fields: [{ name: 'city', ops: ['eq'], kind: 'string', values: ['Ankara'], min: 0, max: 0 }],
+    events: ['purchase'],
+    modes: ['did', 'did_not'],
+    within_days: [1, 365],
+    min_count: [1, 1000],
+    max_conditions: 10,
+    max_in_values: 10,
+  }
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ llm_mode: 'mock', segment_catalog: catalog }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  ))
+  const store = useConfigStore()
+  expect(store.segmentCatalog).toBeNull()
+  await store.load()
+  expect(store.segmentCatalog).toEqual(catalog)
+})

@@ -450,7 +450,7 @@ func (s *CampaignService) approve(ctx context.Context, u domain.User, c domain.C
 		Audience:  s.aud.CompileAt(v, at),
 		Render:    renderer(c),
 		Languages: domain.RequiredLanguages(c.Audience), Variants: c.Variants(),
-		SMS:       sms,
+		SMS: sms,
 	})
 	var empty *repository.EmptyAudienceError
 	if errors.As(err, &empty) {
