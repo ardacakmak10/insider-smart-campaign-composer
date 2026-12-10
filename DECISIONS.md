@@ -24,7 +24,7 @@
 - **D18** Mock LLM: iki katman
 - **D19** `llm_generations`: her LLM çağrısının kaydı
 - **D20** Kişiselleştirme ve karakter limitleri
-- **D21** Görünürlük ve yetki matrisi — D64 ile değişti
+- **D21** Görünürlük ve yetki matrisi — D64, D79 ile değişti
 - **D22** Gönderimi durdurma — D65 ile değişti
 - **D23** Kişisel verinin maskelenmesi
 - **D24** Canlı dashboard: SSE, bağlantıda tam özet
@@ -35,7 +35,7 @@
 - **D30** Mock provider davranışları
 - **D31** Segment sorgusunun performans kanıtı
 - **D32** Kanal seçimi: editor arayüzde seçer
-- **D33** Çoklu rol ve takım lideri hesabı — D64 ile değişti
+- **D33** Çoklu rol ve takım lideri hesabı — D64, D79 ile değişti
 - **D34** Gerçek Claude API kullanılmıyor
 - **D36** Brief, segment veya içerik değişince geçerlilik
 - **D37** Kitle sayıları: `campaigns.audience`
@@ -64,7 +64,7 @@
 - **D60** Zamanlanmış gönderim ve CI — D64 ile değişti
 - **D61** Plan 07 ve 08 incelemelerinden ertelenen düzeltmeler
 - **D63** Generate ve Onaya gönder ayrı; Tailwind ile sade arayüz — D64 ile değişti
-- **D64** Tek hesap: kampanyayı yazan onaylar ve başlatır
+- **D64** Tek hesap: kampanyayı yazan onaylar ve başlatır — D79 ile değişti
 - **D65** Duraklat, devam et, iptal et
 - **D66** Dile göre içerik
 - **D67** A/B varyantları: bölme ve gönderme
@@ -79,3 +79,4 @@
 - **D76** Teslimi belirsiz (`unknown`) gönderim
 - **D77** Mock sağlayıcının idempotency kaydı restart'tan sağ çıkar
 - **D78** Kararların yapısı ve sadeleştirme
+- **D79** Rol yok: yetki sahipliktir

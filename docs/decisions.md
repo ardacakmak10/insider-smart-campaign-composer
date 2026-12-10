@@ -247,6 +247,8 @@
   edilerek render edilir. LLM'in ürettiği HTML doğrudan gönderilmez.
 
 ## D21. Görünürlük ve yetki matrisi
+> D79 ile değişti: rol kalktı; yetki yalnızca sahipliktir.
+
 - **Herkes tüm kampanyaları görebilir; yalnızca sahibi düzenleyebilir.**
 - **Neden:** Four-eyes modelinde approver'ın her kampanyayı görmesi zaten gerekiyor. Editor'ler
   arasında gizlilik bu case'te bir gereksinim değil; ekip içi görünürlük ayrıca kopya ve çakışan
@@ -384,6 +386,8 @@ mock-provider (healthz) → worker
 > D66/D67 ile değişti: içerik şeması dile ve A/B'ye göre kodda kurulur.
 
 ## D33. Çoklu rol ve takım lideri hesabı
+> D79 ile değişti: rol kalktı; yetki yalnızca sahipliktir.
+
 - **Sorun:** Tek değerli `role` alanıyla approver kampanya oluşturamıyordu. Bu durumda
   "kimse kendi kampanyasını onaylayamaz" kuralı API üzerinden hiç oluşamaz; kural yalnızca
   testte DB'ye elle yazılarak kurulabilir ve kullanıcı onu hiç görmez.
@@ -794,6 +798,8 @@ mock-provider (healthz) → worker
 > D64 ile değişti: alttaki buton **Onayla**'dır; onaya göndermeyi ve onayı art arda yapar.
 
 ## D64. Tek hesap: kampanyayı yazan onaylar ve başlatır
+> D79 ile değişti: rol kalktı; yetki yalnızca sahipliktir.
+
 - **İstek:** Kullanıcı tüm işlemlerin tek hesaptan yapılmasını istedi. Case'in akışı da böyle:
   pazarlamacı önizler, düzenler, onaylar. Demo sırasında hesap değiştirmek zahmetliydi.
 - **Kaldırılan kural:** D2'deki "kimse kendi kampanyasını onaylayamaz". Onay, ret ve gönderimi
@@ -1117,3 +1123,22 @@ mock-provider (healthz) → worker
 - **Bilinçli olarak yapılmayan:** Placeholder uzunlukları karakter (rune) sayılır; emoji gibi UTF-16'da
   2 birim tutan karakterler SMS parça hesabında 1 sayılır. Ad ve şehir verisinde yok; düzeltmek SQL'de
   UTF-16 uzunluğu gerektirir.
+
+## D79. Rol yok: yetki sahipliktir
+- **Sorun:** D64'ten sonra tek hesap kaldı ama rol altyapısı (`users.roles`, `editor`/`approver`,
+  D21 matrisi, arayüzde rol rozetleri) duruyordu. Kodda kullanılmayan bir kavram ve okuyana yanlış
+  bir model anlatıyordu ("onaylayıcı rolü gerekir").
+- **Seçilen:** Rol tamamen kalktı. Giriş yapmış herkes kampanya oluşturur ve tüm kampanyaları
+  görür (D21'deki görünürlük aynı). Düzenleme, onaya gönderme, onay, ret, başlatma, zamanlama,
+  duraklatma, sürdürme ve durdurma yalnızca kampanyayı yazana açıktır
+  (`service/campaign_perms.go`: `c.CreatedBy == u.ID`). Başkasının kampanyasına karar veren yok.
+- **Şema:** `0010_drop_roles` `users.roles` kolonunu siler; down migration kolonu
+  `{editor,approver}` varsayılanıyla geri ekler (eski kurallar geri gelirse herkes eski "takım
+  lideri" olur). `/api/me` ve login yanıtında `roles` alanı yoktur.
+- **Arayüz:** Başlıkta yalnız ad görünür. **Onayla** ve gönderim paneli yalnızca sahibe görünür;
+  bu yüzden "onaylayıcı rolü gerekir" engel metni silindi. Başlatma engelinin nedeni
+  `start.notOwner`'dır.
+- **Eşzamanlılık:** İki onaylayıcının yarışması artık yok; aynı sahibin iki sekmeden gelen iki
+  isteğinden yalnızca biri geçer (`TestFlow_ConcurrentApprove`, `TestStart_ConcurrentOneWins`).
+- **Reddedilen:** Rolleri bırakıp yalnızca seed'den kaldırmak (D64'teki durum): ölü kod ve yanlış
+  dokümantasyon kalır. Four-eyes'ı geri getirmek: kullanıcının tek hesap isteğine (D64) aykırı.
