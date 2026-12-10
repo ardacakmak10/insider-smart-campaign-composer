@@ -280,7 +280,9 @@
       "stopped": "gönderimi durdurdu",
       "completed": "gönderim tamamlandı",
       "paused": "gönderimi duraklattı",
-      "resumed": "gönderime devam etti"
+      "resumed": "gönderime devam etti",
+      "segment_edited": "kuralı düzenledi",
+      "unmapped_dismissed": "anlaşılmayan ifadeyi kaldırdı"
     }
   },
   "rule": {
@@ -374,6 +376,9 @@
     "approveTitle": "Kampanya onaylansın mı?",
     "approveBody": "Onayladıktan sonra içerik değiştirilemez.",
     "startTitle": "Gönderim başlasın mı?",
-    "scheduleTitle": "Gönderim zamanlansın mı?"
+    "scheduleTitle": "Gönderim zamanlansın mı?",
+    "messagesValue": "{n} mesaj",
+    "startBody": "Mesajlar izinli alıcılara hemen gitmeye başlar. Gönderim başlayınca içerik değiştirilemez; duraklatılabilir.",
+    "scheduleBody": "Mesajlar seçilen saatte izinli alıcılara gitmeye başlar. Zamanlama iptal edilebilir."
   }
 }

@@ -359,7 +359,7 @@ it('asks before starting and sends nothing when cancelled', async () => {
   })
   await w.get('[data-test="start"]').trigger('click')
   await flushPromises()
-  expect(confirm).toHaveBeenCalledWith(tr.send.startConfirm)
+  expect(confirm).toHaveBeenCalledWith(tr.summary.startBody)
   expect(w.fn.mock.calls.some(([url]) => url === '/api/campaigns/5/start')).toBe(false)
 
   confirm.mockReturnValue(true)
@@ -673,10 +673,13 @@ it('does not autosave a rejected campaign and keeps the reason', async () => {
   expect(w.text()).toContain('ton')
 })
 
-it('points an empty segment to the generate button', async () => {
-  const w = await setup(ayse, { segment: null })
-  expect(tr.composer.segment.none).toContain(tr.composer.generate.button)
-  expect(w.text()).toContain(tr.composer.segment.none)
+// Plan 17: bos kural tek bir metinle anlatilir (kural editorunun bos durumu); eski
+// "Henuz segment yok" paragrafi ikinci kez gorunmez.
+it('points an empty segment to the generate button once', async () => {
+  const w = await withCatalog(await setup(ayse, { segment: null }))
+  expect(tr.rule.empty).toContain(tr.composer.generate.button)
+  expect(w.text()).toContain(tr.rule.empty)
+  expect(w.text()).not.toContain(tr.composer.segment.none)
 })
 
 // --- plan 10 final review ---

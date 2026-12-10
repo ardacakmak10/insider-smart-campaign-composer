@@ -100,7 +100,7 @@ export function startSummary(c: Campaign, scheduledAt?: string): SummaryRow[] {
     value: t('summary.people', { n: c.audience?.channels[ch]?.eligible ?? 0 }),
   }))
   const total = channels.reduce((sum, ch) => sum + (c.audience?.channels[ch]?.eligible ?? 0), 0)
-  rows.push({ label: t('summary.messages'), value: t('summary.people', { n: total }) })
+  rows.push({ label: t('summary.messages'), value: t('summary.messagesValue', { n: total }) })
   const when = scheduledAt
     ? new Date(scheduledAt).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     : t('summary.now')

@@ -131,3 +131,13 @@ it('blocks a chosen time once it passes while the panel stays open', async () =>
   expect(w.get('[data-test="schedule"]').attributes('disabled')).toBeDefined()
   expect(w.get('[data-test="schedule-reason"]').text()).toBe(tr.schedule.past)
 })
+
+// Plan 17: pencerenin govdesi basligi tekrarlamaz.
+it('asks to start with a body that does not repeat the title', async () => {
+  const confirm = autoConfirm(vi.fn((_m?: string) => true))
+  const w = panel()
+  await w.get('[data-test="start"]').trigger('click')
+  expect(confirm).toHaveBeenCalledWith(tr.summary.startBody)
+  expect(tr.summary.startBody).not.toContain(tr.summary.startTitle)
+  expect(w.emitted('start')).toHaveLength(1)
+})

@@ -370,7 +370,6 @@ onMounted(async () => {
           <ChannelPicker :model-value="c.channels" :readonly="!editable || busy || streaming" @update:model-value="setChannels" />
         </BriefBox>
 
-        <p v-if="!hasSegment" class="px-1 text-sm text-slate-500">{{ t('composer.segment.none') }}</p>
 
         <section v-if="hasSegment || c.name" class="card flex flex-col gap-2 p-6">
           <label for="campaign-name" class="text-lg font-semibold">{{ t('composer.name') }}</label>
