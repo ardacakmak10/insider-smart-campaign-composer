@@ -344,6 +344,11 @@
     "eventChip": {
       "did": "Son {days} günde en az {count} kez {event}",
       "did_not": "Son {days} günde hiç {event} yok"
+    },
+    "errors": {
+      "range": "{min} ile {max} arasında bir tam sayı girin.",
+      "order": "İlk değer ikinciden büyük olamaz.",
+      "values": "1 ile {max} arasında değer seçin."
     }
   },
   "confirm": {

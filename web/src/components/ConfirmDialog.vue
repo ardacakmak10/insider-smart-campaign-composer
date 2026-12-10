@@ -1,11 +1,27 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { confirmState, resolveConfirm } from '../composables/useConfirm'
 import { t } from '../i18n'
 
 // ConfirmDialog useConfirm isteklerini gosterir (D73). Acilinca odak vazgec'tedir:
 // yanlislikla Enter onaylamasin. Esc ve arka plan vazgecer.
 const cancelBtn = ref<HTMLButtonElement | null>(null)
+const okBtn = ref<HTMLButtonElement | null>(null)
+
+// Esc odak nerede olursa olsun vazgecer (odak pencereden ciksa bile).
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape' && confirmState.request) resolveConfirm(false)
+}
+onMounted(() => document.addEventListener('keydown', onKey))
+onUnmounted(() => document.removeEventListener('keydown', onKey))
+
+// trap Tab'i iki buton arasinda dondurur; odak arkadaki sayfaya gecmez.
+function trap(e: KeyboardEvent) {
+  if (e.key !== 'Tab') return
+  e.preventDefault()
+  const next = document.activeElement === cancelBtn.value ? okBtn.value : cancelBtn.value
+  next?.focus()
+}
 
 watch(
   () => confirmState.request,
@@ -28,7 +44,7 @@ watch(
       aria-labelledby="confirm-title"
       class="card relative flex w-full max-w-md flex-col gap-4 p-6"
       data-test="confirm-dialog"
-      @keydown.esc="resolveConfirm(false)"
+      @keydown="trap"
     >
       <h2 id="confirm-title" class="text-lg font-semibold">{{ confirmState.request.title }}</h2>
       <p v-if="confirmState.request.body" class="text-sm text-slate-700">{{ confirmState.request.body }}</p>
@@ -42,7 +58,7 @@ watch(
         <button ref="cancelBtn" type="button" class="btn btn-secondary" data-test="confirm-cancel" @click="resolveConfirm(false)">
           {{ t('confirm.cancel') }}
         </button>
-        <button type="button" class="btn btn-primary" data-test="confirm-ok" @click="resolveConfirm(true)">
+        <button ref="okBtn" type="button" class="btn btn-primary" data-test="confirm-ok" @click="resolveConfirm(true)">
           {{ confirmState.request.confirmLabel }}
         </button>
       </div>

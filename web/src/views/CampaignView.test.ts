@@ -801,7 +801,8 @@ it('shows a rule_invalid field error next to its chip', async () => {
     'PUT /api/campaigns/5/segment': () => json(422, { error: { code: 'rule_invalid', message: 'm', fields: { 'conditions[0].value': 'out of range' } } }),
   }))
   await w.get('[data-test="chip-0"]').trigger('click')
-  await w.get('[data-test="form-number"]').setValue('200')
+  // Yerelde gecerli bir deger; sunucu yine de reddederse hata chip'in altinda gorunur.
+  await w.get('[data-test="form-number"]').setValue('40')
   await w.get('[data-test="apply-condition"]').trigger('click')
   await w.get('[data-test="save-segment"]').trigger('click')
   await flushPromises()

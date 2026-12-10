@@ -111,3 +111,40 @@ it('resets the draft when the saved rule really changes', async () => {
   expect(w.findAll('[data-test="chip-0"]')).toHaveLength(1)
   expect(w.find('[data-test="segment-dirty"]').exists()).toBe(false)
 })
+
+// Plan 17: katalog sinirlari yerelde uygulanir; sunucuya 422 icin gidilmez.
+it('stops adding conditions at max_conditions', () => {
+  const many: SegmentRule = { conditions: Array.from({ length: 10 }, () => ({ kind: 'attribute' as const, field: 'age', op: 'gte', value: 20 })) }
+  const w = editor({ rule: many })
+  expect(w.get('[data-test="add-condition"]').attributes('disabled')).toBeDefined()
+})
+
+it('blocks applying an empty number or too many values', async () => {
+  const w = editor({ rule: { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 30 }] } })
+  await w.get('[data-test="chip-0"]').trigger('click')
+  await w.get('[data-test="form-number"]').setValue('')
+  expect(w.get('[data-test="apply-condition"]').attributes('disabled')).toBeDefined()
+  expect(w.find('[data-test="form-error"]').exists()).toBe(true)
+  await w.get('[data-test="form-number"]').setValue('200')
+  expect(w.get('[data-test="apply-condition"]').attributes('disabled')).toBeDefined()
+  await w.get('[data-test="form-number"]').setValue('40')
+  expect(w.get('[data-test="apply-condition"]').attributes('disabled')).toBeUndefined()
+})
+
+// Plan 17: operator degisince secilen deger korunur.
+it('keeps the chosen value when switching between eq and in', async () => {
+  const w = editor()
+  await w.get('[data-test="chip-0"]').trigger('click')
+  await w.get('[data-test="form-value"]').setValue('Izmir')
+  await w.get('[data-test="form-op"]').setValue('in')
+  await w.get('[data-test="apply-condition"]').trigger('click')
+  await w.get('[data-test="save-segment"]').trigger('click')
+  expect((w.emitted('save')?.[0]?.[0] as SegmentRule).conditions[0]).toEqual({ kind: 'attribute', field: 'city', op: 'in', value: ['Izmir'] })
+})
+
+// Plan 17: taslak degisince eski sunucu hatalari temizlenir (yanlis chip'e kaymasin).
+it('emits change when the draft changes', async () => {
+  const w = editor()
+  await w.get('[data-test="remove-0"]').trigger('click')
+  expect(w.emitted('change')).toHaveLength(1)
+})

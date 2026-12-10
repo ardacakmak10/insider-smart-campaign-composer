@@ -406,6 +406,7 @@ onMounted(async () => {
             :busy="busy || streaming"
             :errors="ruleErrors"
             @save="saveRule"
+            @change="ruleErrors = null"
           />
           <AudienceBox v-if="hasSegment" :channels="c.channels" :counts="c.audience?.channels ?? null" />
         </section>

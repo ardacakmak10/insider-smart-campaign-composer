@@ -137,3 +137,17 @@ func TestDismissUnmapped_BadIndex(t *testing.T) {
 		assert.ErrorAs(t, err, &ve, "%d", i)
 	}
 }
+
+// Plan 17: ayni kurali tekrar kaydetmek surum artirmaz, icerigi eskitmez, olay yazmaz.
+func TestEditSegment_SameRuleIsNoOp(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.ready(t, "ayse")
+	got, err := e.editSegment(t, c, age60)
+	require.NoError(t, err)
+	again, err := e.svc.EditSegment(context.Background(), e.users["ayse"], got.ID, got.Version, json.RawMessage(age60))
+	require.NoError(t, err)
+	assert.Equal(t, got.Version, again.Version)
+	n := len(eventTypes(t, e, c.ID))
+	assert.Equal(t, domain.EventSegmentEdited, eventTypes(t, e, c.ID)[n-1])
+	assert.Equal(t, n, len(eventTypes(t, e, again.ID)))
+}

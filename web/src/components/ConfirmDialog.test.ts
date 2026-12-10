@@ -45,3 +45,18 @@ it('focuses cancel and resolves false on cancel, Esc and backdrop', async () => 
     w.unmount()
   }
 })
+
+// Plan 17: odak pencerede kalir (Tab doner) ve Esc odak nerede olursa olsun vazgecer.
+it('traps Tab inside the dialog and handles Esc from the document', async () => {
+  const { w, p } = open()
+  await flushPromises()
+  const ok = w.get('[data-test="confirm-ok"]').element as HTMLElement
+  ok.focus()
+  await w.get('[data-test="confirm-ok"]').trigger('keydown', { key: 'Tab' })
+  expect(document.activeElement?.getAttribute('data-test')).toBe('confirm-cancel')
+  await w.get('[data-test="confirm-cancel"]').trigger('keydown', { key: 'Tab', shiftKey: true })
+  expect(document.activeElement?.getAttribute('data-test')).toBe('confirm-ok')
+  ;(document.activeElement as HTMLElement).blur()
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await expect(p).resolves.toBe(false)
+})
