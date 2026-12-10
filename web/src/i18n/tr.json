@@ -217,7 +217,8 @@
       "unmapped": "Anlaşılmayan: “{phrase}”",
       "accept": "Öneriyi kabul et",
       "noSuggestion": "Bu ifade için öneri yok; brief'i düzenleyip Generate'e basın.",
-      "dismiss": "Kuralda karşıladım, kaldır"
+      "dismiss": "Kuralda karşıladım, kaldır",
+      "dismissConfirm": "\"{phrase}\" ifadesi kuralda karşılandı sayılıp listeden kaldırılacak. Bu işlem geçmişte görünür."
     },
     "audience": {
       "title": "Kitle",
@@ -341,5 +342,17 @@
       "did": "Son {days} günde en az {count} kez {event}",
       "did_not": "Son {days} günde hiç {event} yok"
     }
+  },
+  "confirm": {
+    "title": "Emin misiniz?",
+    "cancel": "Vazgeç",
+    "start": "Başlat",
+    "schedule": "Zamanla",
+    "cancelSchedule": "Zamanlamayı iptal et",
+    "pause": "Duraklat",
+    "stop": "İptal et",
+    "regenerate": "Yeniden üret",
+    "dismiss": "Kaldır",
+    "approve": "Onayla"
   }
 }

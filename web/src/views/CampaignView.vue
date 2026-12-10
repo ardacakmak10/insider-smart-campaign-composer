@@ -19,6 +19,7 @@ import { useAuthStore } from '../stores/auth'
 import type { CampaignEvent, Channel } from '../stores/campaigns'
 import { type ContentPath, type EditFields, fieldValue, languages, missingContent, parsePath, useComposerStore } from '../stores/composer'
 import { useConfigStore } from '../stores/config'
+import { useConfirm } from '../composables/useConfirm'
 import { useDashboardStore } from '../stores/dashboard'
 
 const route = useRoute()
@@ -206,12 +207,15 @@ function dropSent(sent: Record<string, unknown>) {
   for (const [k, v] of Object.entries(sent)) if (edits[k as keyof typeof edits] === v) delete edits[k as keyof typeof edits]
 }
 
-function generate() {
+const { confirm } = useConfirm()
+const ask = (body: string, confirmLabel: string) => confirm({ title: t('confirm.title'), body, confirmLabel })
+
+async function generate() {
   // Var olan kitle ve icerik yeni brief'le yeniden uretilir; ayni brief'te yalnizca
-  // icerik yenilenir ve elle yapilan duzeltme kaybolur. Ikisinde de once sorulur.
+  // icerik yenilenir ve elle yapilan duzeltme kaybolur. Ikisinde de once sorulur (D73).
   if (briefChanged.value) {
-    if ((hasSegment.value || hasContent.value) && !window.confirm(t('composer.brief.replaceConfirm'))) return
-  } else if (hasContent.value && !window.confirm(t('composer.generate.regenerateConfirm'))) return
+    if ((hasSegment.value || hasContent.value) && !(await ask(t('composer.brief.replaceConfirm'), t('confirm.regenerate')))) return
+  } else if (hasContent.value && !(await ask(t('composer.generate.regenerateConfirm'), t('confirm.regenerate')))) return
   void run(flow)
 }
 
@@ -232,10 +236,14 @@ const saveRule = (rule: SegmentRule) => run(async () => {
 })
 
 // Anlasilmayan ifade kuralda karsilaninca acikca kapatilir (D72, D5).
-const dismiss = (i: number) => run(async () => {
-  await pendingSave
-  await composer.dismissUnmapped(i)
-})
+async function dismiss(i: number) {
+  const phrase = unmapped.value[i]?.phrase ?? ''
+  if (!(await ask(t('composer.segment.dismissConfirm', { phrase }), t('confirm.dismiss')))) return
+  await run(async () => {
+    await pendingSave
+    await composer.dismissUnmapped(i)
+  })
+}
 
 // Oneri kabul edilince anlasilmayan kalmadiysa icerik kendiliginden uretilir; onaya gitmez.
 const accept = (i: number) => run(async () => {

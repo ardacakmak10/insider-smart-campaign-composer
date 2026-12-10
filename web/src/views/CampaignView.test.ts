@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, getActivePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { autoConfirm } from '../testing/confirm'
 import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
 import { createAppRouter } from '../router'
@@ -222,16 +223,16 @@ it('blocks sending when the brief changed and says why', async () => {
 
 // Review Focus 2
 it('asks before regenerating the content and sends nothing when cancelled', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => false))
+  const confirm = autoConfirm(vi.fn((_m?: string) => false))
   const w = await setup(ayse, {})
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
-  expect(window.confirm).toHaveBeenCalledWith(tr.composer.generate.regenerateConfirm)
+  expect(confirm).toHaveBeenCalledWith(tr.composer.generate.regenerateConfirm)
   expect(methodCalls(w)).toEqual([])
 })
 
 it('regenerates only the content when confirmed', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = await setup(ayse, {}, {
     'POST /api/campaigns/5/content': () =>
       new Response('event: done\ndata: {"valid":true,"version":4}\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
@@ -276,12 +277,12 @@ it('continues with content after accepting the suggestion but does not send', as
 })
 
 it('asks before replacing existing work and sends nothing when cancelled', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => false))
+  const confirm = autoConfirm(vi.fn((_m?: string) => false))
   const w = await setup(ayse, {})
   await w.get('[data-test="brief"]').setValue('Baska brief')
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
-  expect(window.confirm).toHaveBeenCalledWith(tr.composer.brief.replaceConfirm)
+  expect(confirm).toHaveBeenCalledWith(tr.composer.brief.replaceConfirm)
   expect(w.fn.mock.calls.filter(([, i]) => i?.method)).toEqual([])
 })
 
@@ -348,7 +349,7 @@ it('shows start to an approver and the owner, and not to an editor', async () =>
 
 it('asks before starting and sends nothing when cancelled', async () => {
   const confirm = vi.fn((_message?: string) => false)
-  vi.stubGlobal('confirm', confirm)
+  autoConfirm(confirm)
   const w = await setup(mehmet, { status: 'approved' }, {
     'POST /api/campaigns/5/start': () => json(200, { campaign: { ...base, status: 'sending' } }),
   })
@@ -366,7 +367,7 @@ it('asks before starting and sends nothing when cancelled', async () => {
 
 // D65
 it('pauses and resumes from the send panel and keeps the live panel open', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = await setup(ayse, { status: 'sending' }, {
     'POST /api/campaigns/5/pause': () => json(200, { campaign: { ...base, version: 4, status: 'paused' } }),
     'POST /api/campaigns/5/resume': () => json(200, { campaign: { ...base, version: 5, status: 'sending' } }),
@@ -382,7 +383,7 @@ it('pauses and resumes from the send panel and keeps the live panel open', async
 })
 
 it('cancels a paused campaign after confirming', async () => {
-  vi.stubGlobal('confirm', vi.fn((_m?: string) => true))
+  autoConfirm(vi.fn((_m?: string) => true))
   const w = await setup(ayse, { status: 'paused' }, {
     'POST /api/campaigns/5/stop': () => json(200, { campaign: { ...base, version: 4, status: 'stopped' } }),
   })
@@ -460,7 +461,7 @@ it('shows audience_empty with the channel', async () => {
 // Final review, Minor 3: when another approver started it first, the screen
 // shows the error and the campaign's real state instead of a stale Start button.
 it('reloads the campaign after a 409 on start', async () => {
-  vi.stubGlobal('confirm', vi.fn(() => true))
+  autoConfirm(vi.fn(() => true))
   let gets = 0
   const w = await setup(mehmet, {}, {
     'GET /api/campaigns/5': () => json(200, { campaign: { ...base, status: gets++ === 0 ? 'approved' : 'sending' } }),
@@ -613,7 +614,7 @@ it('keeps the fields read-only while the flow runs', async () => {
   const w = await setup(ayse, { segment: null }, {
     'POST /api/campaigns/5/segment': (() => seg.promise) as unknown as () => Response,
   })
-  vi.stubGlobal('confirm', vi.fn(() => true))
+  autoConfirm(vi.fn(() => true))
   await w.get('[data-test="generate"]').trigger('click')
   await flushPromises()
   expect(w.get('[data-test="name"]').attributes('readonly')).toBeDefined()
@@ -801,12 +802,14 @@ it('shows a rule_invalid field error next to its chip', async () => {
   expect(w.text()).toContain(tr.errors.rule_invalid)
 })
 
-it('dismisses an unmapped phrase', async () => {
+it('dismisses an unmapped phrase after confirming', async () => {
+  const confirm = autoConfirm(vi.fn((_m?: string) => true))
   const w = await withCatalog(await setup(ayse, { unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: null }] }, {
     'POST /api/campaigns/5/unmapped/0/dismiss': () => json(200, { campaign: { ...base, version: 4, unmapped: [] } }),
   }))
   await w.get('[data-test="dismiss-0"]').trigger('click')
   await flushPromises()
+  expect(confirm).toHaveBeenCalledWith(tr.composer.segment.dismissConfirm.replace('{phrase}', 'VIP'))
   expect(methodCalls(w)).toContain('POST /api/campaigns/5/unmapped/0/dismiss')
 })
 
