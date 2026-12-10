@@ -1,8 +1,6 @@
 # AI Sessions
 
-Bu klasör, case boyunca yapılan AI çalışma oturumlarının ham export'larını içerir.
-API key'ler, şifreler ve kişisel bilgiler maskelenmiştir; konuşmaların kendisi silinmemiş,
-özetlenmemiş ya da düzenlenmemiştir.
+Bu klasör, proje geliştirme sürecindeki Claude Code çalışma oturumlarının exportlarını içerir.
 
 | # | Klasör | Araç | Kapsam |
 |---|--------|------|--------|
@@ -17,42 +15,15 @@ API key'ler, şifreler ve kişisel bilgiler maskelenmiştir; konuşmaların kend
 ## İçerik
 
 Claude Code oturumları satır satır JSON (`.jsonl`) olarak kaydedilir: kullanıcı mesajları,
-Claude'un cevapları, araç çağrıları ve çıktıları, ekran görüntüleri. Bu dosyalar uygulamanın
-yerelde tuttuğu oturum dosyalarının kendisidir (`~/.claude/projects/.../<oturum-id>.jsonl`);
-masaüstü uygulamasının **Export** özelliğinin zip'e koyduğu dosya da budur.
+Claude'un cevapları, araç çağrıları ve çıktıları.
 
-- `01-claude-code-main/transcript.jsonl`: Ana oturumun tamamı. Konuşma uzadıkça uygulama eski
-  kısmı özetleyip devam eder; özetler ve ham mesajlar dosyada birlikte durur.
-- `01-claude-code-main/subagents/`: Oturumun başlattığı alt ajanların (ör. son incelemeleri yapan
-  reviewer'lar) transcript'leri ve meta bilgileri.
+- `01-claude-code-main/transcript.jsonl`: Ana oturum.
+- `01-claude-code-main/subagents/`: Ana oturumun başlattığı alt ajanların kayıtları ve meta bilgileri.
 - `01-claude-code-main/metadata.json`, `local-session-state.json`, `custom-title.json`:
-  Uygulamanın oturum meta bilgisi (Export zip'inden).
-- `02`–`07`: Ana oturumdan yan soru sormak için açılmış çatallar (fork, "btw"). Her dosya çatal
-  anına kadar ana oturumun aynısını, sonunda da yalnızca o çatalda geçen birkaç soru-cevabı
-  içerir. Çatallardaki alt ajan dosyaları ana oturumdakilerin kopyası olduğu için eklenmedi.
+  uygulamanın oturum meta bilgileri.
+- `02`–`07`: Ana oturumdan yan soru sormak için açılmış çatallar. Her dosya çatal anına
+  kadar ana oturumun geçmişini ve sonunda o çataldaki soru-cevapları içerir.
 
-## Maskeleme
+## Araçlar
 
-- Kullanıcının e-posta adresi (ve tek başına geçen kullanıcı adı kısmı) `<email-masked>` ile
-  değiştirildi.
-- `05` numaralı çatalda kullanıcının sohbete yapıştırdığı bir GitHub token'ı vardı;
-  `<github-token-masked>` ile değiştirildi. Token repoya ya da git geçmişine hiç girmedi.
-- Case mailindeki takip bağlantısının kişiye özel `eid` ve `token` parametreleri `<masked>` ile
-  değiştirildi.
-- Gerçek bir Anthropic API key'i yok. Görünen anahtarlar testlerdeki sahte değerlerdir (ör.
-  `sk-ant-test-0123456789`); `demo1234` seed'in README'de yazan demo şifresidir; telefon numaraları
-  ve müşteri adları test verisidir. `.env` hiçbir zaman oluşturulmadı (uygulama mock modda).
-- Ekran görüntüleri tek tek kontrol edildi: içlerinde e-posta, token ya da şifre görünmüyor.
-  Kullanıcının paylaştığı 5 tarayıcı görüntüsünün üstündeki sekme ve adres çubuğu (case'le ilgisi
-  olmayan açık sekmeler) kırpıldı; sayfanın kendisine dokunulmadı.
-
-## Export'tan sonraki değişiklikler
-
-Bu export 9 Aralık 2026 18:01 UTC'de, teslimden hemen önce yeniden alındı ve ana oturumun o ana
-kadarki tamamını içerir (plan 13–15, son incelemeler ve doküman düzeltmeleri dahil). Export'tan
-sonra yalnızca bu klasörün commit'lenmesi ve push yapıldı; kodda değişiklik olmadı.
-
-## Claude dışında kullanılan araçlar
-
-Yok. Case boyunca yalnızca Claude Code (masaüstü uygulaması) kullanıldı; prompt'lar başka bir
-AI aracına yazdırılmadı.
+Bütün oturumlar Claude Code masaüstü uygulamasıyla yürütüldü.

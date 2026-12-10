@@ -1,10 +1,6 @@
 # AI Sessions
 
-Bu klasör, case boyunca yapılan AI çalışma oturumlarının ham export'larını içerir.
-API key'ler, şifreler ve kişisel bilgiler maskelenmiştir; konuşmaların kendisi düzenlenmemiştir.
+Bu klasör, proje geliştirme sürecindeki Claude Code oturum exportlarını içerir.
+Oturumların ayrıntılı listesi ve dosya yapısı `ai-sessions/README.md` içindedir.
 
-| # | Dosya | Araç | Konu |
-|---|-------|------|------|
-| 01 | `01-planning.md` | Claude Code (desktop) | Case'in okunması, superpowers değerlendirmesi, ilk plan, repo kurulumu |
-
-Claude dışında kullanılan araçlar: _(henüz yok)_
+Claude dışında kullanılan araçlar: _(yok)_
