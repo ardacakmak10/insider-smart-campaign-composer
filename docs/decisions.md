@@ -1118,3 +1118,43 @@ mock-provider (healthz) → worker
   her zaman ekler. Gerçek model yalnızca `make up` ve `make eval` ile, bilerek kullanılır.
 - **Reddedilen:** Testleri anahtara göre atlamak (anahtarı olan geliştiricide smoke hiç koşmaz);
   `.env`'i script içinde okumak ya da değiştirmek (D68: ajan `.env`'e dokunmaz).
+
+## D81. Fiber + GORM (plan 20)
+- **Sorun:** Backend elle yazılmış görünüyordu: chi router'ı üzerinde elle yazılmış middleware ve
+  SSE, veritabanında elle yazılmış pgx sorguları, `COPY` ile toplu yazma ve `golang-migrate` ile
+  SQL migration dosyaları. Kullanıcı yaygın bir web framework'ü ve bir ORM istedi; riskler
+  anlatıldıktan sonra geçişi ve yeni bağımlılıkları (Fiber v3.7.0, GORM v1.31.2,
+  `gorm.io/driver/postgres` v1.6.3) onayladı.
+- **Seçilen (A, GORM her yerde):** Tüm tablolar GORM modelidir (`internal/repository/models.go`).
+  Basit okuma ve yazma GORM sorgu kurucusuyla yapılır. Kuyruk kiralaması (`FOR UPDATE SKIP LOCKED`),
+  advisory lock'lar, koşullu durum geçişleri, istatistik toplamaları ve DSL'den derlenen segment
+  SQL'i GORM `Raw`/`Exec` ile, yine GORM bağlantısı ve transaction'ı üzerinden çalışır. Üretimde
+  ve testlerde pgx havuzu kullanılmaz; pgx yalnızca GORM'un sürücüsüdür (`pgtype` dizi okumak için
+  kaldı). Kanal kilidi tek bağlantılı ayrı bir GORM bağlantısıdır (`MaxOpenConns=1`).
+- **Toplu yazma:** `COPY` yerine `CreateInBatches` (1.000'lik parti, Postgres'in 65.535 parametre
+  sınırının altında). Ölçüm: 5.000 müşteri x 2 kanal = 10.000 teslimat satırı yazan onay test
+  Postgres'inde 0,38 sn sürdü (`TestApprove_LargeAudienceWritesAllRows`).
+- **Migration'lar:** 10 SQL dosyası birebir aynı şemayı kuran 10 GORM Migrator adımına çevrildi
+  (`migrations/000N_ad.go`, `upN`/`downN`); çalıştırıcı `internal/platform/db`'dedir ve sürümü
+  `schema_migrations`'ta tutar (eski kurulumlar olduğu gibi benimsenir). Golden şema dökümü
+  değişmedi. "Uygulanmış migration düzenlenmez" kuralı ve guard'ı geçiş süresince kaldırıldı;
+  geçiş bitince geri eklenecek.
+- **HTTP:** API, worker'ın ops uçları ve mock sağlayıcı Fiber v3 uygulamasıdır; `net/http`
+  sunucusu, `ServeMux` ve chi kalmadı. URL'ler, JSON gövdeleri, durum kodları ve tek hata formatı
+  aynı.
+- **Bilinçli davranış farkları:**
+  - 1 MB'ı aşan gövde artık api'de `413 payload_too_large` olarak tek hata formatında döner.
+  - fasthttp istemcinin gittiğini haber vermez: bir SSE akışı kopan istemciyi bir sonraki
+    yazımında (en geç bir heartbeat, 15 sn) fark eder ve kapanır; kapanışı loga yazar.
+    Kapanışta açık akışlar beklenmez.
+  - Oturum çerezi `Max-Age=0` yerine geçmiş `Expires` ile silinir (fasthttp sıfır `Max-Age`
+    yazmaz).
+  - Mock sağlayıcıda kayıp mesaj beklemesi istemci gidince değil, kapanışta kesilir.
+- **GORM tuzakları (`internal/repository/doc.go`):** SQL'de çıplak `@` GORM'un isimli parametre
+  ayrıştırmasını açar ve `$n` argümanlarını sessizce düşürür; `@ad::tip` yerine `CAST(@ad AS tip)`
+  yazılır. Fiber'de istekten okunan dizeler tamponla paylaşılır; uygulamalar `Immutable: true`
+  ile kurulur.
+- **Reddedilen:** B (GORM yalnız basit CRUD'da, gönderim ve kilit pgx'te): daha az iş ama iki
+  erişim biçimi kalırdı; kullanıcı "yarım yarım olmamalı" dedi. `COPY`'yi tutmak: hızlı ama eski
+  usul. Migration'ları SQL dosyası olarak bırakıp yalnız çalıştırıcıyı değiştirmek: kullanıcı
+  GORM Migrator istedi.

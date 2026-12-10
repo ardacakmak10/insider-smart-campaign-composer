@@ -37,17 +37,24 @@ CI (`.github/workflows/test.yml`) lint, test, smoke ve e2e'yi ayrı job'larda ko
 
 - `handler -> service -> repository`. Handler yalnızca isteği doğrular, service'i çağırır,
   cevabı yazar; iş mantığı handler'da olmaz.
+- HTTP Fiber v3'tür (api, worker ops uçları, mock sağlayıcı; D81). Handler `fiber.Ctx` alır ve
+  `error` döner; uygulamalar `Immutable: true` ile kurulur (istek dizeleri handler'dan sonra da
+  tutulur). Handler testleri `startServer` ile gerçek bir dinleyiciye istek atar.
 - Hata gövdesi tek format: `{"error":{"code","message","fields"}}` (`handler.WriteError`).
 - Zaman `clock.Clock`'tan gelir; `time.Now()` iş kodunda kullanılmaz.
 
 ## SQL
 
+- Veritabanı erişimi GORM'dur (D81); pgx yalnızca sürücüdür. Modeller
+  `internal/repository/models.go`'da; kilit, kuyruk ve istatistik SQL'i GORM `Raw`/`Exec` ile.
+  SQL'de çıplak `@` yazılmaz (GORM isimli parametre sanar ve `$n` argümanlarını düşürür); isimli
+  parametrede tip dönüşümü `CAST(@ad AS tip)` (`internal/repository/doc.go`).
 - SQL yalnızca repository katmanında yazılır. İki istisna: DSL derleyicisi (`internal/segment`,
-  parametreli SQL parçası üretir) ve migration altyapısı (`internal/platform/db`).
+  parametreli SQL parçası üretir) ve migration altyapısı (`internal/platform/db`, `migrations/`).
 - Hiçbir SQL `now()` kullanmaz; zaman parametre olarak geçilir (D27).
 - LLM çıktısı asla SQL olarak çalıştırılmaz: LLM yalnızca segment DSL'i üretir, SQL'i doğrulanmış
   DSL'den derleyici üretir.
-- Migration'lar `migrations/` altında numaralı dosyalardır. "Uygulanmış migration düzenlenmez"
+- Migration'lar `migrations/` altında numaralı GORM Migrator adımlarıdır (`000N_ad.go`, `upN`/`downN`). "Uygulanmış migration düzenlenmez"
   kuralı plan 20 (Fiber + GORM geçişi) boyunca kaldırıldı; geçiş bitince geri eklenecek.
 
 ## Frontend

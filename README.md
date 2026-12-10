@@ -85,7 +85,7 @@ Ayrıntılar tasarım dokümanında:
 D65, dile göre içerik D66, A/B D67) ve kararların gerekçeleri [docs/decisions.md](docs/decisions.md) içinde (kısa dizin: [DECISIONS.md](DECISIONS.md)).
 
 - **web:** nginx; Vue arayüzünü sunar ve `/api/` isteklerini api'ye iletir (tek origin).
-- **api:** Go (`scc api`); HTTP API.
+- **api:** Go (`scc api`); Fiber HTTP API, veritabanı erişimi GORM ile (D81).
 - **worker:** Go (`scc worker`); kuyruktaki mesajları gönderir. Kanal başına tek dispatcher
   (advisory lock), token bucket ile 100/sn, retry ve 429 beklemesi. Kuyruk Postgres'tedir.
 - **mock-provider:** SMS ve e-posta sağlayıcısının sahte hali; hata, 429 ve kayıp cevap oranları
