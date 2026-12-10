@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -36,8 +36,15 @@ func (a *app) startWorker(t *testing.T, concurrency int) *sender {
 	t.Helper()
 	discard := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	prov := mockprovider.New(mockprovider.Config{Seed: 1}, clock.System{}, discard)
-	ts := httptest.NewServer(prov)
-	t.Cleanup(ts.Close)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = prov.Serve(ln) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = prov.Shutdown(ctx)
+	})
+	providerURL := "http://" + ln.Addr().String()
 
 	cfg := config.DeliveryConfig{RatePerSec: 1000, Burst: 100, ProviderTimeout: 2 * time.Second,
 		LeaseDuration: 5 * time.Second, MaxAttempts: 3, BackoffBase: 50 * time.Millisecond,
@@ -46,7 +53,7 @@ func (a *app) startWorker(t *testing.T, concurrency int) *sender {
 	clk := clock.System{}
 	store := repository.NewDeliveryStore(a.gdb)
 	m := delivery.NewMetrics(metrics.NewRegistry(), store, clk)
-	p := delivery.NewHTTPProvider(ts.URL, cfg.ProviderTimeout, clk)
+	p := delivery.NewHTTPProvider(providerURL, cfg.ProviderTimeout, clk)
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	for _, ch := range domain.Channels() {
@@ -60,7 +67,7 @@ func (a *app) startWorker(t *testing.T, concurrency int) *sender {
 	go func() { defer wg.Done(); delivery.RunCompleter(ctx, store, clk, 50*time.Millisecond, discard) }()
 	// Before the database is dropped (dbtest cleanup runs after this one).
 	t.Cleanup(func() { cancel(); wg.Wait() })
-	return &sender{provider: prov, url: ts.URL}
+	return &sender{provider: prov, url: providerURL}
 }
 
 func (s *sender) sent(t *testing.T) []mockprovider.Message {

@@ -4,10 +4,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
-	"net/http"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -33,14 +32,14 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("config hatali: %w", err)
 	}
 	log := logger.New(os.Stdout, slog.LevelInfo)
-	srv := &http.Server{
-		Addr:              cfg.Addr,
-		Handler:           mockprovider.New(cfg, clock.System{}, log),
-		ReadHeaderTimeout: 5 * time.Second,
+	srv := mockprovider.New(cfg, clock.System{}, log)
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		return err
 	}
 	errCh := make(chan error, 1)
-	go func() { errCh <- srv.ListenAndServe() }()
-	log.Info("mock provider basladi", "addr", cfg.Addr, "fail_rate", cfg.FailRate,
+	go func() { errCh <- srv.Serve(ln) }()
+	log.Info("mock provider basladi", "addr", ln.Addr().String(), "fail_rate", cfg.FailRate,
 		"rate_limit_rate", cfg.RateLimitRate, "lost_rate", cfg.LostRate)
 	select {
 	case err := <-errCh:
@@ -52,8 +51,5 @@ func run(ctx context.Context) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
 	}
-	if err := <-errCh; !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	return <-errCh
 }

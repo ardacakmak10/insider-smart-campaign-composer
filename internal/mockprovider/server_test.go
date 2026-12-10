@@ -6,8 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,9 +40,46 @@ func newHarness(t *testing.T, cfg mockprovider.Config) *harness {
 	t.Helper()
 	logs := &bytes.Buffer{}
 	srv := mockprovider.New(cfg, clock.NewFake(t0), slog.New(slog.NewJSONHandler(&syncWriter{w: logs}, &slog.HandlerOptions{Level: slog.LevelDebug})))
-	ts := httptest.NewServer(srv)
-	t.Cleanup(ts.Close)
-	return &harness{srv: srv, url: ts.URL, logs: logs}
+	return &harness{srv: srv, url: start(t, srv), logs: logs}
+}
+
+// start srv'yi 127.0.0.1'de gercek bir dinleyiciyle calistirir; test bitince kapatir.
+func start(t *testing.T, srv *mockprovider.Server) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx)
+	})
+	return "http://" + ln.Addr().String()
+}
+
+// Kapanis, kayip mesaj icin bekleyen cevabi beklemez (LostDelay uretimde 7 sn).
+func TestShutdown_DoesNotWaitForLostDelay(t *testing.T) {
+	cfg := quiet()
+	cfg.LostDelay = time.Hour
+	h := newHarness(t, cfg)
+	h.srv.SetOverride(func(string, string, string) (mockprovider.Action, bool) { return mockprovider.Action{Lost: true}, true })
+	go func() { _, _ = h.send(t, &http.Client{Timeout: 2 * time.Second}, "sms", "k", sms(phone)) }()
+	require.Eventually(t, func() bool { return len(h.sent(t)) == 1 }, time.Second, 5*time.Millisecond)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	start := time.Now()
+	require.NoError(t, h.srv.Shutdown(ctx))
+	assert.Less(t, time.Since(start), time.Second)
+}
+
+// Uygulama Fiber'dir; bilinmeyen yol 404.
+func TestUnknownRoute_Is404(t *testing.T) {
+	h := newHarness(t, quiet())
+	resp, err := http.Get(h.url + "/yok")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
 }
 
 type syncWriter struct {

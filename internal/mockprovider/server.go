@@ -2,12 +2,14 @@ package mockprovider
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -15,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
@@ -50,8 +54,12 @@ type Server struct {
 	cfg      Config
 	clk      clock.Clock
 	log      *slog.Logger
-	mux      *http.ServeMux
+	app      *fiber.App
 	requests *prometheus.CounterVec
+	// stopping kapanista kapanir: kayip mesaj icin bekleyen cevaplar beklemeyi
+	// birakir, kapanis LostDelay kadar surmez.
+	stopping chan struct{}
+	stopOnce sync.Once
 
 	mu       sync.Mutex
 	rnd      *rand.Rand
@@ -64,7 +72,7 @@ type Server struct {
 func New(cfg Config, clk clock.Clock, log *slog.Logger) *Server {
 	reg := prometheus.NewRegistry()
 	s := &Server{
-		cfg: cfg, clk: clk, log: log, mux: http.NewServeMux(),
+		cfg: cfg, clk: clk, log: log, stopping: make(chan struct{}),
 		requests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "mock_provider_requests_total", Help: "Mock provider'a gelen istekler, sonuca gore.",
 		}, []string{"channel", "outcome"}),
@@ -73,18 +81,37 @@ func New(cfg Config, clk clock.Clock, log *slog.Logger) *Server {
 	}
 	s.loadState()
 	reg.MustRegister(s.requests)
-	s.mux.HandleFunc("POST /v1/sms", s.send(domain.ChannelSMS))
-	s.mux.HandleFunc("POST /v1/email", s.send(domain.ChannelEmail))
-	s.mux.HandleFunc("GET /sent", s.listSent)
-	s.mux.HandleFunc("DELETE /sent", s.resetSent)
-	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	// Immutable: Idempotency-Key ve govde handler'dan sonra da (byKey,
+	// messages) tutulur; fasthttp tamponu yeniden kullanir.
+	s.app = fiber.New(fiber.Config{
+		Immutable:   true,
+		AppName:     "mockprovider",
+		BodyLimit:   1 << 20,
+		ReadTimeout: 5 * time.Second,
+		IdleTimeout: 120 * time.Second,
 	})
-	s.mux.Handle("GET /metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	s.app.Post("/v1/sms", s.send(domain.ChannelSMS))
+	s.app.Post("/v1/email", s.send(domain.ChannelEmail))
+	s.app.Get("/sent", s.listSent)
+	s.app.Delete("/sent", s.resetSent)
+	s.app.Get("/healthz", func(c fiber.Ctx) error {
+		return writeJSON(c, http.StatusOK, map[string]string{"status": "ok"})
+	})
+	s.app.Get("/metrics", adaptor.HTTPHandler(promhttp.HandlerFor(reg, promhttp.HandlerOpts{})))
 	return s
 }
 
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
+// Serve uclari ln uzerinde sunar; Shutdown cagrilana kadar doner.
+func (s *Server) Serve(ln net.Listener) error {
+	return s.app.Listener(ln, fiber.ListenConfig{DisableStartupMessage: true})
+}
+
+// Shutdown yeni istek almayi keser, bekleyen kayip cevaplari birakir ve
+// suren isteklerin bitmesini ctx kadar bekler.
+func (s *Server) Shutdown(ctx context.Context) error {
+	s.stopOnce.Do(func() { close(s.stopping) })
+	return s.app.ShutdownWithContext(ctx)
+}
 
 // SetOverride testler icindir; nil secimi yeniden rastgele yapar.
 func (s *Server) SetOverride(o Override) {
@@ -106,52 +133,49 @@ func mask(channel, to string) string {
 	return domain.MaskPhone(to)
 }
 
-func (s *Server) send(channel string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+func (s *Server) send(channel string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		key := strings.TrimSpace(c.Get("Idempotency-Key"))
 		if key == "" {
-			s.reply(w, channel, "missing_key", http.StatusBadRequest, map[string]any{"error": "missing_idempotency_key"})
-			return
+			return s.reply(c, channel, "missing_key", http.StatusBadRequest, map[string]any{"error": "missing_idempotency_key"})
 		}
 		var in sendRequest
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil ||
+		if err := json.Unmarshal(c.Body(), &in); err != nil ||
 			in.To == "" || in.Body == "" || (channel == domain.ChannelEmail && in.Subject == "") {
-			s.reply(w, channel, "invalid_request", http.StatusBadRequest, map[string]any{"error": "invalid_request"})
-			return
+			return s.reply(c, channel, "invalid_request", http.StatusBadRequest, map[string]any{"error": "invalid_request"})
 		}
 		log := s.log.With("channel", channel, "to", mask(channel, in.To), "idempotency_key", key)
 		if domain.IsInvalidRecipient(channel, in.To) {
 			log.Info("gecersiz alici reddedildi")
-			s.reply(w, channel, "invalid_recipient", http.StatusBadRequest, map[string]any{"error": "invalid_recipient"})
-			return
+			return s.reply(c, channel, "invalid_recipient", http.StatusBadRequest, map[string]any{"error": "invalid_recipient"})
 		}
 
 		act, latency, id, dup := s.decide(channel, key, in)
 		if dup {
 			log.Info("ayni key tekrar geldi; ilk cevap donuyor", "message_id", id)
-			s.reply(w, channel, "duplicate", http.StatusOK, map[string]any{"message_id": id, "duplicate": true})
-			return
+			return s.reply(c, channel, "duplicate", http.StatusOK, map[string]any{"message_id": id, "duplicate": true})
 		}
 		wait := latency
 		if act.Lost {
 			wait = s.cfg.LostDelay
 		}
-		if !sleep(r, wait) {
-			return
+		if !s.sleep(wait) {
+			// Kapanis: cevap yazilmaz, baglanti kapanir (istemci icin kayip mesaj).
+			return nil
 		}
 		switch {
 		case act.Lost || act.Status == http.StatusAccepted:
 			log.Debug("mesaj kabul edildi", "message_id", id, "lost", act.Lost)
-			s.reply(w, channel, "accepted", http.StatusAccepted, map[string]any{"message_id": id})
+			return s.reply(c, channel, "accepted", http.StatusAccepted, map[string]any{"message_id": id})
 		case act.Status == http.StatusTooManyRequests:
 			if act.RetryAfter != "" {
-				w.Header().Set("Retry-After", act.RetryAfter)
+				c.Set(fiber.HeaderRetryAfter, act.RetryAfter)
 			}
 			log.Info("hiz siniri: 429")
-			s.reply(w, channel, "rate_limited", act.Status, map[string]any{"error": "rate_limited"})
+			return s.reply(c, channel, "rate_limited", act.Status, map[string]any{"error": "rate_limited"})
 		default:
 			log.Info("saglayici hatasi", "status", act.Status)
-			s.reply(w, channel, "error", act.Status, map[string]any{"error": "unavailable"})
+			return s.reply(c, channel, "error", act.Status, map[string]any{"error": "unavailable"})
 		}
 	}
 }
@@ -201,8 +225,10 @@ func (s *Server) random() Action {
 	}
 }
 
-// sleep d kadar bekler; istemci giderse false doner (cevap yazilmaz).
-func sleep(r *http.Request, d time.Duration) bool {
+// sleep d kadar bekler; kapanis baslarsa false doner (cevap yazilmaz).
+// fasthttp istemcinin gittigini haber vermez; giden istemciye yazilan cevap
+// sessizce kaybolur, kayit zaten yapilmistir.
+func (s *Server) sleep(d time.Duration) bool {
 	if d <= 0 {
 		return true
 	}
@@ -211,35 +237,33 @@ func sleep(r *http.Request, d time.Duration) bool {
 	select {
 	case <-t.C:
 		return true
-	case <-r.Context().Done():
+	case <-s.stopping:
 		return false
 	}
 }
 
-func (s *Server) reply(w http.ResponseWriter, channel, outcome string, status int, body any) {
+func (s *Server) reply(c fiber.Ctx, channel, outcome string, status int, body any) error {
 	s.requests.WithLabelValues(channel, outcome).Inc()
-	writeJSON(w, status, body)
+	return writeJSON(c, status, body)
 }
 
-func (s *Server) listSent(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) listSent(c fiber.Ctx) error {
 	s.mu.Lock()
 	out := append([]Message{}, s.messages...)
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"messages": out})
+	return writeJSON(c, http.StatusOK, map[string]any{"messages": out})
 }
 
-func (s *Server) resetSent(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) resetSent(c fiber.Ctx) error {
 	s.mu.Lock()
 	s.messages, s.byKey = nil, map[string]string{}
 	s.clearState()
 	s.mu.Unlock()
-	w.WriteHeader(http.StatusNoContent)
+	return c.SendStatus(http.StatusNoContent)
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
+func writeJSON(c fiber.Ctx, status int, v any) error {
+	return c.Status(status).JSON(v, fiber.MIMEApplicationJSON)
 }
 
 // --- kalici idempotency kaydi (D77) ---

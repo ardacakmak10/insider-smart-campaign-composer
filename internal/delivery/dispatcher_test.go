@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -125,9 +126,15 @@ func newWorld(t *testing.T, n int) *world {
 	w.provider = mockprovider.New(mockprovider.Config{Seed: 1, LostDelay: 400 * time.Millisecond}, clk,
 		slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	w.setOverride(nil)
-	ts := httptest.NewServer(w.provider)
-	t.Cleanup(ts.Close)
-	w.provURL = ts.URL
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	go func() { _ = w.provider.Serve(ln) }()
+	t.Cleanup(func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = w.provider.Shutdown(sctx)
+	})
+	w.provURL = "http://" + ln.Addr().String()
 	return w
 }
 
