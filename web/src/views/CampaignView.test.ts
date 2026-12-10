@@ -1,69 +1,17 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { createPinia, getActivePinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getActivePinia } from 'pinia'
+import { expect, it, vi } from 'vitest'
 import { autoConfirm } from '../testing/confirm'
-import { confirmState } from '../composables/useConfirm'
 import { createMemoryHistory } from 'vue-router'
 import tr from '../i18n/tr.json'
 import { createAppRouter } from '../router'
 import { useComposerStore } from '../stores/composer'
-import { useConfigStore } from '../stores/config'
-import { catalog } from '../segment/catalog.fixture'
 import { FakeEventSource } from '../testing/eventsource'
-import { json, routeFetch } from '../testing/fetch'
+import { json } from '../testing/fetch'
 import CampaignView from './CampaignView.vue'
+import { ayse, base, can, later, mehmet, methodCalls, setup, trRow, useCampaignViewHooks, withCatalog, zeynep } from '../testing/campaignView'
 
-beforeEach(() => {
-  FakeEventSource.all = []
-  vi.stubGlobal('EventSource', FakeEventSource)
-})
-afterEach(() => vi.unstubAllGlobals())
-beforeEach(() => {
-  autoConfirm(vi.fn((_m?: string) => true))
-})
-
-const ayse = { id: 1, email: 'ayse@demo', name: 'Ayse', roles: ['editor', 'approver'] }
-const can = { id: 3, email: 'can@demo', name: 'Can', roles: ['editor'] }
-const zeynep = { id: 4, email: 'zeynep@demo', name: 'Zeynep', roles: ['editor', 'approver'] }
-const mehmet = { id: 2, email: 'mehmet@demo', name: 'Mehmet', roles: ['approver'] }
-
-// trRow kampanyanin tr icerik satirlarini kurar; tum alanlar bossa satir yoktur.
-const trRow = (f: { sms_body?: string | null; email_subject?: string | null; email_body?: string | null }) =>
-  Object.values(f).every((v) => v == null) ? [] : [{ language: 'tr', variant: 'A', sms_body: null, email_subject: null, email_body: null, ...f }]
-
-const base = {
-  id: 5, name: 'Sepet', created_by: 1, created_by_name: 'Ayse', version: 3, channels: ['sms'], brief: 'b',
-  segment: { conditions: [] }, unmapped: [], segment_description: 'Istanbul',
-  audience: { as_of: '', channels: { sms: { eligible: 412, excluded_no_consent: 31 } } },
-  contents: trRow({ sms_body: 'Merhaba' }), content_errors: null, content_stale: false,
-  status: 'draft', placeholder_max: { first_name: 18, city: 10 }, rejection_reason: null,
-}
-
-async function setup(user: object, campaign: object, extra: Record<string, () => Response> = {}) {
-  const fn = routeFetch({
-    'GET /api/me': () => json(200, { user }),
-    'GET /api/campaigns/5': () => json(200, { campaign: { ...base, ...campaign } }),
-    'GET /api/campaigns/5/events': () => json(200, { events: [
-      { id: 1, campaign_id: 5, actor_id: 1, actor_name: 'Ayse', type: 'created', payload: null, created_at: '2026-12-04T10:00:00Z' },
-    ] }),
-    ...extra,
-  })
-  const pinia = createPinia()
-  setActivePinia(pinia)
-  const router = createAppRouter(createMemoryHistory())
-  await router.push('/campaigns/5')
-  const wrapper = mount(CampaignView, { global: { plugins: [pinia, router] } })
-  await flushPromises()
-  return Object.assign(wrapper, { fn })
-}
-
-function later() {
-  let resolve!: (r: Response) => void
-  const promise = new Promise<Response>((r) => (resolve = r))
-  return { promise, resolve }
-}
-const methodCalls = (w: { fn: { mock: { calls: unknown[][] } } }) =>
-  w.fn.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method).map(([u, i]) => `${(i as RequestInit).method} ${u}`)
+useCampaignViewHooks()
 
 // Final review, Important 1: the server refuses approve without the approver role.
 it('blocks Onayla for an owner without the approver role and says why', async () => {
@@ -773,84 +721,4 @@ it('blocks Onayla on a pending campaign when A/B is switched on and B is empty',
   await b.trigger('input')
   expect(w.get('[data-test="submit"]').attributes('disabled')).toBeUndefined()
   expect(methodCalls(w)).toEqual([])
-})
-
-// D72: kural editoru katalogu config store'dan alir.
-async function withCatalog(w: Awaited<ReturnType<typeof setup>>) {
-  useConfigStore().segmentCatalog = catalog
-  await flushPromises()
-  return w
-}
-
-const age30 = { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 30 }] }
-
-it('saves an edited rule with PUT', async () => {
-  const w = await withCatalog(await setup(ayse, { segment: age30 }, {
-    'PUT /api/campaigns/5/segment': () => json(200, { campaign: { ...base, version: 4, segment: { conditions: [{ kind: 'attribute', field: 'age', op: 'gte', value: 40 }] } } }),
-  }))
-  await w.get('[data-test="chip-0"]').trigger('click')
-  await w.get('[data-test="form-number"]').setValue('40')
-  await w.get('[data-test="apply-condition"]').trigger('click')
-  await w.get('[data-test="save-segment"]').trigger('click')
-  await flushPromises()
-  expect(methodCalls(w)).toContain('PUT /api/campaigns/5/segment')
-})
-
-it('shows a rule_invalid field error next to its chip', async () => {
-  const w = await withCatalog(await setup(ayse, { segment: age30 }, {
-    'PUT /api/campaigns/5/segment': () => json(422, { error: { code: 'rule_invalid', message: 'm', fields: { 'conditions[0].value': 'out of range' } } }),
-  }))
-  await w.get('[data-test="chip-0"]').trigger('click')
-  // Yerelde gecerli bir deger; sunucu yine de reddederse hata chip'in altinda gorunur.
-  await w.get('[data-test="form-number"]').setValue('40')
-  await w.get('[data-test="apply-condition"]').trigger('click')
-  await w.get('[data-test="save-segment"]').trigger('click')
-  await flushPromises()
-  expect(w.get('[data-test="chip-error-0"]').text()).toContain('out of range')
-  expect(w.text()).toContain(tr.errors.rule_invalid)
-})
-
-it('dismisses an unmapped phrase after confirming', async () => {
-  const confirm = autoConfirm(vi.fn((_m?: string) => true))
-  const w = await withCatalog(await setup(ayse, { unmapped: [{ phrase: 'VIP', reason: 'r', suggestion: null }] }, {
-    'POST /api/campaigns/5/unmapped/0/dismiss': () => json(200, { campaign: { ...base, version: 4, unmapped: [] } }),
-  }))
-  await w.get('[data-test="dismiss-0"]').trigger('click')
-  await flushPromises()
-  expect(confirm).toHaveBeenCalledWith(tr.composer.segment.dismissConfirm.replace('{phrase}', 'VIP'))
-  expect(methodCalls(w)).toContain('POST /api/campaigns/5/unmapped/0/dismiss')
-})
-
-it('offers to build a rule when a draft has none', async () => {
-  const w = await withCatalog(await setup(ayse, { segment: null, contents: [] }))
-  expect(w.find('[data-test="segment-empty"]').exists()).toBe(true)
-  expect(w.find('[data-test="add-condition"]').exists()).toBe(true)
-})
-
-// D73: Onayla ozet gosteren pencereyle sorar; vazgecilince hicbir istek gitmez.
-it('asks with a summary before approving and sends nothing when cancelled', async () => {
-  const confirm = autoConfirm(vi.fn((_m?: string) => false))
-  const w = await setup(ayse, {})
-  await w.get('[data-test="submit"]').trigger('click')
-  await flushPromises()
-  expect(confirm).toHaveBeenCalledWith(tr.summary.approveBody)
-  expect(methodCalls(w)).toEqual([])
-})
-
-// Final review Important 2: onay ozeti gonderilecek icerikten kurulur; alan odaktan
-// cikmadan (kaydedilmeden) uzatilan SMS de sayilir.
-it('builds the approve summary from unsaved edits', async () => {
-  let summary: { label: string; value: string }[] | undefined
-  autoConfirm(vi.fn(() => {
-    summary = confirmState.request?.summary
-    return false
-  }))
-  const w = await setup(ayse, {})
-  const el = w.get('textarea[data-test="field-sms_body"]')
-  ;(el.element as HTMLTextAreaElement).value = '\u015f'.repeat(150)
-  await el.trigger('input')
-  await w.get('[data-test="submit"]').trigger('click')
-  await flushPromises()
-  const parts = summary?.find((r) => r.label === tr.summary.smsEncoding)?.value
-  expect(parts).toBe(tr.summary.smsEncodingValue.replace('{encoding}', 'UCS-2').replace('{parts}', '3'))
 })
