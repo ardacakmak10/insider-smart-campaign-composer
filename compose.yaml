@@ -88,6 +88,10 @@ services:
       MOCK_LATENCY_MAX: ${MOCK_LATENCY_MAX:-120ms}
       MOCK_LOST_RATE: ${MOCK_LOST_RATE:-0.002}
       MOCK_LOST_DELAY: ${MOCK_LOST_DELAY:-7s}
+      # Kabul edilen idempotency key'leri restart'tan sag cikar (D77); alici yazilmaz.
+      MOCK_STATE_FILE: /var/lib/mockprovider/state.jsonl
+    volumes:
+      - mockstate:/var/lib/mockprovider
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -155,3 +159,4 @@ services:
 
 volumes:
   pgdata:
+  mockstate:

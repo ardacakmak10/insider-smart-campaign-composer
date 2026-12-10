@@ -27,6 +27,9 @@ type Config struct {
 	// LostDelay sonra gelir (worker'in timeout'undan uzun olmali).
 	LostRate  float64
 	LostDelay time.Duration
+	// StateFile doluysa kabul edilen idempotency key'leri bu dosyaya yazilir ve
+	// acilista okunur; restart'tan sonra ayni key tekrar kabul edilmez (D77).
+	StateFile string
 }
 
 // LoadConfig ayarlari getenv'den okur; hatalarin hepsi tek hatada toplanir.
@@ -68,6 +71,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		LatencyMax:    dur("MOCK_LATENCY_MAX", "120ms"),
 		LostRate:      rate("MOCK_LOST_RATE", "0.002"),
 		LostDelay:     dur("MOCK_LOST_DELAY", "7s"),
+		StateFile:     str("MOCK_STATE_FILE", ""),
 	}
 	if c.FailRate+c.RateLimitRate+c.LostRate > 1 {
 		errs = append(errs, errors.New("MOCK_FAIL_RATE + MOCK_RATE_LIMIT_RATE + MOCK_LOST_RATE en fazla 1 olmali"))

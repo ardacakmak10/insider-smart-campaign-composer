@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -315,4 +317,51 @@ func TestSend_LogsMasked(t *testing.T) {
 	assert.NotContains(t, logs, "ayse.yilmaz@example.com")
 	assert.NotContains(t, logs, domain.InvalidPhonePrefix+"1234567")
 	assert.Contains(t, logs, domain.MaskPhone(phone))
+}
+
+// D77: MOCK_STATE_FILE doluysa kabul edilen key'ler dosyaya yazilir; yeniden baslayan
+// saglayici ayni key'i tekrar kabul etmez (restart'ta cift gonderim yok). Dosyaya
+// alici adresi ve metin yazilmaz.
+func TestSend_StateFileSurvivesRestart(t *testing.T) {
+	cfg := quiet()
+	cfg.StateFile = filepath.Join(t.TempDir(), "state.jsonl")
+
+	first := newHarness(t, cfg)
+	r1, err := first.send(t, nil, "sms", "k1", sms(phone))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusAccepted, r1.Status)
+
+	again := newHarness(t, cfg)
+	dup, err := again.send(t, nil, "sms", "k1", sms(phone))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, dup.Status)
+	assert.True(t, dup.Duplicate)
+	assert.Equal(t, r1.MessageID, dup.MessageID)
+	r2, err := again.send(t, nil, "sms", "k2", sms(phone))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusAccepted, r2.Status)
+	assert.NotEqual(t, r1.MessageID, r2.MessageID, "numbering continues after a restart")
+
+	b, err := os.ReadFile(cfg.StateFile)
+	require.NoError(t, err)
+	assert.NotContains(t, string(b), phone)
+	assert.NotContains(t, string(b), "Merhaba")
+}
+
+func TestDeleteSent_ClearsStateFile(t *testing.T) {
+	cfg := quiet()
+	cfg.StateFile = filepath.Join(t.TempDir(), "state.jsonl")
+	h := newHarness(t, cfg)
+	_, err := h.send(t, nil, "sms", "k1", sms(phone))
+	require.NoError(t, err)
+	req, err := http.NewRequest(http.MethodDelete, h.url+"/sent", nil)
+	require.NoError(t, err)
+	res, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	res.Body.Close()
+
+	fresh := newHarness(t, cfg)
+	r, err := fresh.send(t, nil, "sms", "k1", sms(phone))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusAccepted, r.Status, "a reset forgets the keys")
 }
