@@ -11,7 +11,7 @@ her adımda önce testi yaz (TDD).
 
 ## Checklist
 
-1. **Karar.** Alan neden gerekli, değer aralığı ne? `DECISIONS.md` sonuna bir sonraki `Dn`
+1. **Karar.** Alan neden gerekli, değer aralığı ne? `docs/decisions.md` sonuna (ve `DECISIONS.md` dizinine bir satır) bir sonraki `Dn`
    numarasıyla yaz; tasarım dokümanı §9.4 kataloğu tablosunu güncelle.
 2. **Veri.** Alanın kolonu yoksa yeni bir migration (`migrations/000N_*.up.sql` + `.down.sql`;
    uygulanmış migration düzenlenmez; adımlar `add-migration` skill'inde). Seed (`internal/seed/customers.go`) alan için gerçekçi

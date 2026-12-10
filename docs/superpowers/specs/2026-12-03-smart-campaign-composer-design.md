@@ -5,7 +5,7 @@
 - **Not:** Bu ilk tasarımdır. Sonraki değişiklikler (tek hesap ve dört göz kuralının kalkması D64,
   duraklatma D65, dile göre içerik D66, A/B D67, mock'ta kural tabanlı brief ayrıştırıcısı D71) `DECISIONS.md`'de ve sonraki spec'lerdedir.
 - **İlgili dokümanlar:** [`docs/CASE.md`](../../CASE.md) (case özeti ve proje kuralları),
-  [`DECISIONS.md`](../../../DECISIONS.md) (kararların gerekçeleri; bu dokümanda `Dn` olarak anılır),
+  [`DECISIONS.md`](../../../DECISIONS.md) (kararların dizini; tam gerekçeler [`docs/decisions.md`](../../decisions.md)'de; bu dokümanda `Dn` olarak anılır),
   [`docs/design/`](../../design/) (UI mockup'ları)
 
 Bu doküman, bir geliştiricinin tasarımı yazan kişiye dönmeden uygulama planı çıkarabileceği

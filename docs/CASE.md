@@ -65,7 +65,7 @@ Tasarım ve kod bu kurallara uymak zorunda:
 - **Frontend state management:** Vue + **Pinia** store'ları. Component'ler API'yi doğrudan değil,
   store/servis üzerinden çağırır.
 - **DB index'leri:** Segment sorgularında ve kuyruk/gönderim tablolarında kullanılan kolonlara
-  bilinçli index; gerekçesi DECISIONS.md'de.
+  bilinçli index; gerekçesi docs/decisions.md'de.
 - **DB seeder + factory:** Seed verisi factory ile üretilir (deterministik seed, tekrar çalıştırılabilir).
 - **Her şey dockerize:** Servisler, seed, testler.
 - **AI geliştirme yapılandırması:** `CLAUDE.md` ve superpowers iş akışı. `.claude/` altındaki

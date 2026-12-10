@@ -13,7 +13,7 @@ onay al (`TestDependenciesAreApproved`).
 ## Checklist
 
 1. **Karar.** Kanalın izni (consent) hangi kolonda, içerik alanları ne, uzunluk sınırları ne,
-   hız sınırı ayrı mı? `DECISIONS.md` sonuna bir sonraki `Dn` ile yaz.
+   hız sınırı ayrı mı? `docs/decisions.md` sonuna (ve `DECISIONS.md` dizinine bir satır) bir sonraki `Dn` ile yaz.
 2. **Şema** (skill: `add-migration`). Bugün kanal adı şu CHECK'lerde sabit:
    - `deliveries.channel` ve `channel_status.channel` (`0004_deliveries.up.sql`), ayrıca
      `channel_status`'a kanalın satırı (`INSERT INTO channel_status`).
