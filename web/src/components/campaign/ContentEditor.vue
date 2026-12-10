@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../../i18n'
 import ContentPreview from './ContentPreview.vue'
 import { worstCaseLength, type PlaceholderMax } from '../../content/length'
+import { smsParts } from '../../content/sms'
 import type { Channel, ChannelCount, FieldError, Language, Variant } from '../../stores/campaigns'
 
 export type ContentField = 'sms_body' | 'email_subject' | 'email_body'
@@ -48,6 +49,8 @@ const fields = computed<ContentField[]>(() => (tab.value === 'sms' ? ['sms_body'
 const value = (f: ContentField) => props.values[path(f)] ?? null
 const current = computed<ContentValues>(() => ({ sms_body: value('sms_body'), email_subject: value('email_subject'), email_body: value('email_body') }))
 const length = (f: ContentField) => worstCaseLength(value(f) ?? '', props.max)
+// SMS'in en kotu durumdaki kodlamasi ve parca sayisi (D74); sinir yine 160 karakterdir.
+const sms = computed(() => smsParts(value('sms_body') ?? '', props.max))
 const errorOf = (f: ContentField) => props.errors?.find((e) => e.field === path(f))?.message
 const langHasError = (l: Language) => !!props.errors?.some((e) => e.field.startsWith(`${l}.`))
 // A'nin hatasi "tr.<alan>", B'ninki "tr.B.<alan>"dir.
@@ -138,6 +141,9 @@ const langCount = (l: Language) => props.counts?.[tab.value]?.by_language?.[l] ?
             :class="length(f) > LIMITS[f] ? 'text-rose-700' : 'text-slate-500'"
           >
             {{ t('composer.content.counter', { n: length(f), max: LIMITS[f] }) }}
+          </small>
+          <small v-if="f === 'sms_body'" class="text-xs text-slate-500" data-test="sms-parts">
+            {{ t('composer.content.smsParts', { encoding: t(`composer.content.encoding.${sms.encoding}`), parts: sms.parts }) }}
           </small>
           <small v-if="length(f) > LIMITS[f]" class="text-xs text-rose-700" :data-test="`over-${f}`">{{ t('composer.content.overLimit') }}</small>
           <small v-if="errorOf(f)" class="text-xs text-rose-700">{{ errorOf(f) }}</small>

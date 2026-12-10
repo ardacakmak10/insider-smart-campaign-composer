@@ -234,6 +234,8 @@
       "retrying": "İçerik kontrolden geçmedi, yeniden deneniyor…",
       "counter": "En kötü durumda {n} / {max}",
       "overLimit": "Karakter sınırı aşılıyor.",
+      "smsParts": "{encoding} · {parts} SMS",
+      "encoding": { "gsm7": "GSM-7", "ucs2": "UCS-2" },
       "sms_body": "SMS metni",
       "email_subject": "E-posta konusu",
       "email_body": "E-posta metni",
